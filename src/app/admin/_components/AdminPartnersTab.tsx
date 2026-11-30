@@ -108,6 +108,20 @@ export default function AdminPartnersTab({
     if (!confirm(`Hapus ${label} secara permanen?`)) return
     setBusyId(id)
     const res = await adminDeleteDocument(id)
+    if (!res.success && (res as { requiresForce?: boolean }).requiresForce) {
+      const okForce = confirm(
+        `${res.error}\n\nGunakan HAPUS PAKSA?\n• Data ${label} (serta produk/jasanya jika UMKM) akan dihapus.\n• Riwayat transaksi & laporan keuangan yang sudah ada TETAP DIPERTAHANKAN sebagai arsip.`
+      )
+      if (okForce) {
+        const forceRes = await adminDeleteDocument(id, { force: true })
+        setBusyId(null)
+        if (forceRes.success) await onRefresh()
+        else alert(forceRes.error || 'Gagal menghapus paksa dokumen.')
+        return
+      }
+      setBusyId(null)
+      return
+    }
     setBusyId(null)
     if (res.success) await onRefresh()
     else alert(res.error)

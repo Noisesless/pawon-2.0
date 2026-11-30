@@ -96,29 +96,53 @@ export async function fetchAllOrders() {
       exceededFloatCash,
       settlementId,
       serviceDate,
-      serviceItem->{
-        _id,
-        name,
-        price,
-        "vendorName": vendor->name,
-        "vendorPhone": vendor->phone
-      },
+      "serviceItem": coalesce(
+        serviceItem->{
+          _id,
+          name,
+          price,
+          "vendorName": vendor->name,
+          "vendorPhone": vendor->phone
+        },
+        select(defined(serviceNameSnapshot) => {
+          "_id": null,
+          "name": serviceNameSnapshot,
+          "price": productSubtotal,
+          "vendorName": vendorNameSnapshot,
+          "vendorPhone": null
+        })
+      ),
       items[]{
         _key,
         quantity,
         price,
-        product->{
+        "product": coalesce(
+          product->{
+            _id,
+            name,
+            "vendorName": vendor->name,
+            "vendorPhone": vendor->phone
+          },
+          select(defined(productNameSnapshot) => {
+            "_id": null,
+            "name": productNameSnapshot,
+            "vendorName": vendorNameSnapshot,
+            "vendorPhone": null
+          })
+        )
+      },
+      "courier": coalesce(
+        courier->{
           _id,
           name,
-          "vendorName": vendor->name,
-          "vendorPhone": vendor->phone
-        }
-      },
-      courier->{
-        _id,
-        name,
-        phone
-      }
+          phone
+        },
+        select(defined(courierNameSnapshot) => {
+          "_id": null,
+          "name": courierNameSnapshot,
+          "phone": null
+        })
+      )
     }`
     const orders = await writeClient.fetch(query, {}, { cache: 'no-store' })
     return { success: true, data: orders }
@@ -465,16 +489,229 @@ export async function uploadAdminImage(formData: FormData) {
   }
 }
 
+function isSanityReferenceError(err: unknown): boolean {
+  const e = err as { statusCode?: number; message?: string; details?: { type?: string } } | null
+  if (!e) return false
+  if (e.statusCode === 409) return true
+  const msg = String(e.message || '').toLowerCase()
+  return (
+    msg.includes('cannot be deleted') ||
+    msg.includes('referencing') ||
+    msg.includes('reference') ||
+    e.details?.type === 'documentHasReferrersError'
+  )
+}
+
+function isSanityNotFoundError(err: unknown): boolean {
+  const e = err as { statusCode?: number; message?: string } | null
+  if (!e) return false
+  if (e.statusCode === 404) return true
+  return String(e.message || '').toLowerCase().includes('not found')
+}
+
+async function deleteWithDraftSafe(id: string) {
+  const clean = canonicalId(id)
+  const targets = [clean, `drafts.${clean}`]
+  for (const t of targets) {
+    try {
+      await writeClient.delete(t)
+    } catch (err) {
+      if (isSanityNotFoundError(err)) continue
+      throw err
+    }
+  }
+}
+
+async function detachCatalogRefsFromOrders(
+  catalogDocs: Array<{ _id: string; _type: string; name?: string; vendorName?: string }>
+) {
+  if (!catalogDocs.length) return
+  const ids = catalogDocs.flatMap((d) => {
+    const c = canonicalId(d._id)
+    return [c, `drafts.${c}`]
+  })
+  const byId = new Map<string, { name?: string; vendorName?: string }>()
+  for (const d of catalogDocs) {
+    const c = canonicalId(d._id)
+    byId.set(c, { name: d.name, vendorName: d.vendorName })
+    byId.set(`drafts.${c}`, { name: d.name, vendorName: d.vendorName })
+  }
+
+  const orders = await writeClient.fetch<
+    Array<{
+      _id: string
+      serviceItem?: { _ref?: string }
+      items?: Array<{ _key: string; product?: { _ref?: string }; productNameSnapshot?: string; vendorNameSnapshot?: string }>
+    }>
+  >(
+    `*[_type == "order" && references($ids)]{
+      _id,
+      serviceItem,
+      items[]{ _key, product, productNameSnapshot, vendorNameSnapshot }
+    }`,
+    { ids }
+  )
+
+  for (const ord of orders) {
+    const patch = writeClient.patch(ord._id)
+    let changed = false
+
+    if (ord.serviceItem?._ref && byId.has(ord.serviceItem._ref)) {
+      const meta = byId.get(ord.serviceItem._ref)!
+      patch.set({
+        serviceNameSnapshot: `${meta.name || 'Jasa'} (Arsip)`,
+        ...(meta.vendorName ? { vendorNameSnapshot: meta.vendorName } : {}),
+      })
+      patch.unset(['serviceItem'])
+      changed = true
+    }
+
+    if (Array.isArray(ord.items) && ord.items.some((it) => it.product?._ref && byId.has(it.product._ref))) {
+      const nextItems = ord.items.map((it) => {
+        if (it.product?._ref && byId.has(it.product._ref)) {
+          const meta = byId.get(it.product._ref)!
+          const { product: _removed, ...rest } = it
+          return {
+            ...rest,
+            productNameSnapshot: it.productNameSnapshot || `${meta.name || 'Produk'} (Arsip)`,
+            ...(meta.vendorName && !it.vendorNameSnapshot ? { vendorNameSnapshot: meta.vendorName } : {}),
+          }
+        }
+        return it
+      })
+      patch.set({ items: nextItems })
+      changed = true
+    }
+
+    if (changed) {
+      await patch.commit()
+    }
+  }
+}
+
 /**
- * Hapus dokumen apapun beserta draft bayangannya (Zero-Draft Delete)
+ * Hapus dokumen beserta draft bayangannya (Zero-Draft Delete).
+ * Jika terhalang referensi Sanity dan `force !== true`, kembalikan `requiresForce: true`.
+ * Jika `force === true`, lepaskan referensi pada order/settlement sambil menyimpan snapshot nama agar histori transaksi tetap utuh.
  */
-export async function adminDeleteDocument(docId: string) {
+export async function adminDeleteDocument(docId: string, options?: { force?: boolean }) {
   try {
     const clean = canonicalId(docId)
-    await Promise.allSettled([
-      writeClient.delete(clean),
-      writeClient.delete(`drafts.${clean}`),
-    ])
+    if (!options?.force) {
+      try {
+        await deleteWithDraftSafe(clean)
+        return { success: true }
+      } catch (err) {
+        if (isSanityReferenceError(err)) {
+          const refCount = await writeClient.fetch<number>(
+            `count(*[references($clean) || references($draft)])`,
+            { clean, draft: `drafts.${clean}` }
+          )
+          return {
+            success: false,
+            requiresForce: true,
+            refCount,
+            error: `Tidak bisa dihapus langsung karena masih terhubung ke ${refCount} data lain (produk, jasa, atau riwayat transaksi).`,
+          }
+        }
+        throw err
+      }
+    }
+
+    // Mode Hapus Paksa (Pertahankan Histori Transaksi)
+    const targetDoc = await writeClient.fetch<{
+      _id: string
+      _type: string
+      name?: string
+      title?: string
+      vendorName?: string
+    } | null>(
+      `*[_id in [$clean, $draft]][0]{ _id, _type, name, title, "vendorName": vendor->name }`,
+      { clean, draft: `drafts.${clean}` }
+    )
+
+    if (!targetDoc) {
+      return { success: true }
+    }
+
+    const docIds = [clean, `drafts.${clean}`]
+
+    if (targetDoc._type === 'vendor') {
+      const catalogDocs = await writeClient.fetch<
+        Array<{ _id: string; _type: string; name?: string; vendorName?: string }>
+      >(
+        `*[_type in ["product", "service"] && vendor._ref in $docIds]{ _id, _type, name, "vendorName": $vName }`,
+        { docIds, vName: targetDoc.name || 'UMKM' }
+      )
+      await detachCatalogRefsFromOrders(catalogDocs)
+      for (const item of catalogDocs) {
+        await deleteWithDraftSafe(item._id)
+      }
+      await deleteWithDraftSafe(clean)
+      return { success: true, detachedOrders: true }
+    }
+
+    if (targetDoc._type === 'product' || targetDoc._type === 'service') {
+      await detachCatalogRefsFromOrders([targetDoc])
+      await deleteWithDraftSafe(clean)
+      return { success: true, detachedOrders: true }
+    }
+
+    if (targetDoc._type === 'courier') {
+      const refOrders = await writeClient.fetch<Array<{ _id: string }>>(
+        `*[_type == "order" && courier._ref in $docIds]{ _id }`,
+        { docIds }
+      )
+      for (const ord of refOrders) {
+        await writeClient
+          .patch(ord._id)
+          .set({ courierNameSnapshot: `${targetDoc.name || 'Kurir'} (Arsip)` })
+          .unset(['courier'])
+          .commit()
+      }
+      const refSettlements = await writeClient.fetch<Array<{ _id: string }>>(
+        `*[_type == "courierSettlement" && courier._ref in $docIds]{ _id }`,
+        { docIds }
+      )
+      for (const st of refSettlements) {
+        await writeClient
+          .patch(st._id)
+          .set({ courierNameSnapshot: `${targetDoc.name || 'Kurir'} (Arsip)` })
+          .unset(['courier'])
+          .commit()
+      }
+      await deleteWithDraftSafe(clean)
+      return { success: true, detachedOrders: true }
+    }
+
+    if (targetDoc._type === 'customer') {
+      const refOrders = await writeClient.fetch<Array<{ _id: string }>>(
+        `*[_type == "order" && customer._ref in $docIds]{ _id }`,
+        { docIds }
+      )
+      for (const ord of refOrders) {
+        await writeClient.patch(ord._id).unset(['customer']).commit()
+      }
+      await deleteWithDraftSafe(clean)
+      return { success: true, detachedOrders: true }
+    }
+
+    if (targetDoc._type === 'category') {
+      const refItems = await writeClient.fetch<Array<{ _id: string }>>(
+        `*[_type in ["product", "service"] && references($docIds)]{ _id }`,
+        { docIds }
+      )
+      for (const item of refItems) {
+        await writeClient
+          .patch(item._id)
+          .unset([`categories[_ref=="${clean}"]`, `categories[_ref=="drafts.${clean}"]`])
+          .commit()
+      }
+      await deleteWithDraftSafe(clean)
+      return { success: true }
+    }
+
+    await deleteWithDraftSafe(clean)
     return { success: true }
   } catch (error: any) {
     console.error('adminDeleteDocument error:', error)

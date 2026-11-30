@@ -66,6 +66,20 @@ export default function AdminCatalogTab({
     if (!confirm(`Hapus ${title} secara permanen?`)) return
     setBusyId(id)
     const res = await adminDeleteDocument(id)
+    if (!res.success && (res as { requiresForce?: boolean }).requiresForce) {
+      const okForce = confirm(
+        `${res.error}\n\nGunakan HAPUS PAKSA?\n• ${title} akan dihapus dari katalog.\n• Riwayat transaksi yang sudah ada TETAP DIPERTAHANKAN sebagai arsip.`
+      )
+      if (okForce) {
+        const forceRes = await adminDeleteDocument(id, { force: true })
+        setBusyId(null)
+        if (forceRes.success) await onRefresh()
+        else alert(forceRes.error || 'Gagal menghapus paksa item.')
+        return
+      }
+      setBusyId(null)
+      return
+    }
     setBusyId(null)
     if (res.success) await onRefresh()
     else alert(res.error)
