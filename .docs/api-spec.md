@@ -81,7 +81,7 @@ Semua mutasi menulis langsung dokumen *published* di Sanity via `SANITY_API_WRIT
 | `executeOrderSopAction` | SOP Worker | Mengeksekusi `runOrderSopEvaluation({ dryRun: false, force: true, sendWaForRecent })` langsung dari modal admin. |
 | `syncCourierSettlementsAction`, `confirmCourierSettlementAction`, `resetCourierFinanceLedgerAction` | Keuangan Kurir | Menjalankan rekap tutup buku `16:00 WIB`, mengonfirmasi setoran/refill (*Lanjut Kas Besok* vs *Tutup Kas Penuh*) + buka blokir kurir, atau reset buku kas (`financeLedgerStartedAt`). |
 | `uploadAdminImage` | Media | Mengunggah aset gambar dari form admin langsung ke Sanity Image Asset Pipeline. |
-| `adminDeleteDocument` | Utility | Menghapus dokumen published maupun sisa draft secara bersih. |
+| `adminDeleteDocument` | Utility | Menghapus dokumen published + draft secara aman; mendeteksi referensi Sanity (`requiresForce: true`) dan mendukung mode `force: true` (Hapus Paksa) dengan menyimpan snapshot nama produk/jasa/UMKM/kurir pada histori `order` & `courierSettlement`. |
 | `saveAppSettings` | Settings & QRIS | Menyimpan WA admin, ongkir (`6000`), upah kurir (`4000`), kas Kalurahan (`2000`), kas awal kurir (`100000`), jam reset (`16`), maks tunda (`48`), QRIS, serta SOP SLA (mempertahankan `sopLastRunAt` & `financeLedgerStartedAt`). |
 | `saveVendor`, `saveCourier`, `saveCustomer`, `saveProduct`, `saveService`, `saveCategory`, `saveBanner`, `saveArticle`, `saveIncubatorService`, `saveIncubatorSettings` | Full CRUD | Create/Update dokumen langsung berstatus *published* untuk seluruh entitas marketplace, konten, dan inkubator UMKM. |
 

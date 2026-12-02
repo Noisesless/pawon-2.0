@@ -53,7 +53,7 @@ Seluruh spesifikasi teknis terpusat di direktori [`.docs/`](.docs/architecture.m
 8. [Pelacak Isu Teknis](.docs/issues.md) — Isu aktif (`ISS-*`) dan riwayat perbaikan (`RES-*`).
 9. [Sistem Desain Visual](.docs/design-system.md) — Token CSS `:root`, tipografi, ikonografi, dan ritme UI.
 
-*(Dokumen operasional lawas yang tidak lagi dipakai diarsipkan di folder `temp/`.)*
+*(Dokumen operasional lawas yang tidak lagi dipakai diarsipkan di folder `temp/`. Dokumen SOP Word siap pakai tersedia di [`SOP_PAWON_Admin_Penjual_Kurir.docx`](SOP_PAWON_Admin_Penjual_Kurir.docx).)*
 
 ---
 

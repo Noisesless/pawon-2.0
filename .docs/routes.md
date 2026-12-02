@@ -67,6 +67,8 @@ Dokumen ini memetakan seluruh rute aktif pada aplikasi **PAWON**, baik tampilan 
 
 | Method / Hook | Route / File | Auth | Purpose |
 |---|---|---|---|
+| `GET` | `/robots.txt` (`src/app/robots.ts`) | Publik | Aturan crawler SEO (blokir `/admin`, `/studio`, `/api/`, `/kurir`, `/lapak`, `/cart`, `/checkout`, `/track`, `/order/`, `/mobile/`) |
+| `GET` | `/sitemap.xml` (`src/app/sitemap.ts`) | Publik | Peta URL dinamis produk, jasa, UMKM, kabar kalurahan, & inkubator (revalidate 1 jam) |
 | `GET` | `/api/version` (`src/app/api/version/route.ts`) | Publik | Diagnostik anti-cache & pengecekan versi runtime server |
 | `GET` | `/api/debug-couriers` (`src/app/api/debug-couriers/route.ts`) | Internal Admin | Pengecekan daftar kurir aktif & Magic Link COD |
 | `GET` | `/api/cron/order-sop` (`src/app/api/cron/order-sop/route.ts`) | `CRON_SECRET` (Bearer/Query) | Trigger eksternal SOP auto-cancel/auto-complete pesanan (`?dryRun=true`, `?force=true`) |
