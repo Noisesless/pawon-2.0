@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { sanityFetch } from "@/sanity/lib/live";
 import { SERVICE_BY_SLUG_QUERY } from "@/sanity/lib/queries";
 import { urlFor } from "@/sanity/lib/image";
@@ -10,6 +11,45 @@ import ServiceBookingForm from "@/components/ServiceBookingForm";
 
 interface Props {
   params: Promise<{ slug: string }>;
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { slug } = await params;
+  const { data: service } = (await sanityFetch({
+    query: SERVICE_BY_SLUG_QUERY,
+    params: { slug },
+  })) as { data: Service | null };
+
+  if (!service) {
+    return { title: "Jasa Tidak Ditemukan" };
+  }
+
+  const ogImage = service.image
+    ? urlFor(service.image).width(1200).height(630).url()
+    : "/logo.webp";
+  const priceText = `Rp${Number(service.price || 0).toLocaleString("id-ID")}`;
+  const description =
+    service.description?.slice(0, 155) ||
+    `Pesan layanan ${service.name} (${priceText}) dari ${service.vendor?.name || "Mitra Pondokrejo"} di PAWON.`;
+
+  return {
+    title: service.name,
+    description,
+    alternates: { canonical: `/service/${slug}` },
+    openGraph: {
+      type: "website",
+      title: `${service.name} — ${priceText}`,
+      description,
+      url: `/service/${slug}`,
+      images: [{ url: ogImage, width: 1200, height: 630, alt: service.name }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${service.name} — ${priceText}`,
+      description,
+      images: [ogImage],
+    },
+  };
 }
 
 const priceTypeLabels: Record<string, string> = {

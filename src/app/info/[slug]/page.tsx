@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { sanityFetch } from "@/sanity/lib/live";
 import { ARTICLE_BY_SLUG_QUERY } from "@/sanity/lib/queries";
 import { Article } from "@/types";
@@ -10,6 +11,45 @@ import Link from "next/link";
 
 interface Props {
   params: Promise<{ slug: string }>;
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { slug } = await params;
+  const { data: article } = (await sanityFetch({
+    query: ARTICLE_BY_SLUG_QUERY,
+    params: { slug },
+  })) as { data: Article | null };
+
+  if (!article) {
+    return { title: "Kabar Tidak Ditemukan" };
+  }
+
+  const ogImage = article.image
+    ? urlFor(article.image).width(1200).height(630).url()
+    : "/logo.webp";
+  const description =
+    article.excerpt?.slice(0, 155) ||
+    `${article.title} — Kabar & Panduan Kalurahan Pondokrejo di PAWON.`;
+
+  return {
+    title: article.title,
+    description,
+    alternates: { canonical: `/info/${slug}` },
+    openGraph: {
+      type: "article",
+      title: article.title,
+      description,
+      url: `/info/${slug}`,
+      publishedTime: article.publishedAt || undefined,
+      images: [{ url: ogImage, width: 1200, height: 630, alt: article.title }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: article.title,
+      description,
+      images: [ogImage],
+    },
+  };
 }
 
 const components = {

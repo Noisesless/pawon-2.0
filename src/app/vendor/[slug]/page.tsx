@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { sanityFetch } from "@/sanity/lib/live";
 import { VENDOR_BY_SLUG_QUERY, PRODUCTS_BY_VENDOR_QUERY, SERVICES_BY_VENDOR_QUERY } from "@/sanity/lib/queries";
 import { Vendor, Product, Service } from "@/types";
@@ -10,6 +11,44 @@ import { BadgeCheck, MapPin, MessageCircle, Store, Briefcase, Package } from "lu
 
 interface Props {
   params: Promise<{ slug: string }>;
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { slug } = await params;
+  const { data: vendor } = (await sanityFetch({
+    query: VENDOR_BY_SLUG_QUERY,
+    params: { slug },
+  })) as { data: Vendor | null };
+
+  if (!vendor) {
+    return { title: "Lapak Tidak Ditemukan" };
+  }
+
+  const ogImage = vendor.logo
+    ? urlFor(vendor.logo).width(1200).height(630).url()
+    : "/logo.webp";
+  const description =
+    vendor.description?.slice(0, 155) ||
+    `Profil lapak UMKM ${vendor.name} di Kalurahan Pondokrejo${vendor.address ? ` (${vendor.address})` : ""}.`;
+
+  return {
+    title: vendor.name,
+    description,
+    alternates: { canonical: `/vendor/${slug}` },
+    openGraph: {
+      type: "website",
+      title: `${vendor.name} — UMKM Pondokrejo`,
+      description,
+      url: `/vendor/${slug}`,
+      images: [{ url: ogImage, width: 1200, height: 630, alt: vendor.name }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${vendor.name} — UMKM Pondokrejo`,
+      description,
+      images: [ogImage],
+    },
+  };
 }
 
 export default async function VendorShopPage({ params }: Props) {
@@ -25,8 +64,32 @@ export default async function VendorShopPage({ params }: Props) {
     notFound();
   }
 
+  const siteUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://pawon.pondokrejo.id";
+  const vendorJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "LocalBusiness",
+    name: vendor.name,
+    description:
+      vendor.description ||
+      `UMKM Lokal di Kalurahan Pondokrejo, Tempel, Sleman.`,
+    image: vendor.logo ? urlFor(vendor.logo).width(800).url() : `${siteUrl}/logo.webp`,
+    address: vendor.address
+      ? {
+          "@type": "PostalAddress",
+          streetAddress: vendor.address,
+          addressLocality: "Pondokrejo, Tempel",
+          addressRegion: "DI Yogyakarta",
+          addressCountry: "ID",
+        }
+      : undefined,
+  };
+
   return (
     <div className="container mx-auto px-4 py-12">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(vendorJsonLd) }}
+      />
       {/* Vendor Header Header */}
       <header className="bg-white rounded-[4rem] p-8 md:p-16 border border-slate-100 shadow-2xl shadow-slate-200/50 mb-16 relative overflow-hidden">
         <div className="relative z-10 flex flex-col md:flex-row gap-12 items-center md:items-start">

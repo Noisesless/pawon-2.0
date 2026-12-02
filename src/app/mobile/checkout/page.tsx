@@ -144,7 +144,7 @@ export default function MobileCheckoutPage() {
           <div>
             <h2 className="text-xs font-black uppercase tracking-[0.2em] text-slate-400 mb-6 flex items-center gap-2">
               <User className="w-4 h-4 text-green-600" />
-              Data Pengiriman
+              Data Pembeli
             </h2>
             <div className="space-y-5">
               <div className="relative">

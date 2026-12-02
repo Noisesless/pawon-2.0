@@ -136,7 +136,7 @@ export default function CheckoutPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
         {/* Form */}
         <div className="bg-white p-8 rounded-3xl shadow-sm border border-gray-100">
-          <h2 className="text-xl font-bold mb-6">Informasi Pengiriman</h2>
+          <h2 className="text-xl font-bold mb-6">Data Pembeli</h2>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="block text-sm font-bold text-gray-700 mb-1">Nama Lengkap</label>

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { sanityFetch } from "@/sanity/lib/live";
 import { PRODUCT_BY_SLUG_QUERY } from "@/sanity/lib/queries";
 import { urlFor } from "@/sanity/lib/image";
@@ -12,6 +13,46 @@ interface Props {
   params: Promise<{ slug: string }>;
 }
 
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { slug } = await params;
+  const { data: product } = (await sanityFetch({
+    query: PRODUCT_BY_SLUG_QUERY,
+    params: { slug },
+  })) as { data: Product | null };
+
+  if (!product) {
+    return { title: "Produk Tidak Ditemukan" };
+  }
+
+  const ogImage = product.image
+    ? urlFor(product.image).width(1200).height(630).url()
+    : "/logo.webp";
+  const priceText = `Rp${Number(product.price || 0).toLocaleString("id-ID")}`;
+  const vendorName = product.vendor?.name || "UMKM Pondokrejo";
+  const description =
+    product.description?.slice(0, 155) ||
+    `Beli ${product.name} (${priceText}) dari ${vendorName} di PAWON — Pasar Warga Pondokrejo.`;
+
+  return {
+    title: product.name,
+    description,
+    alternates: { canonical: `/product/${slug}` },
+    openGraph: {
+      type: "website",
+      title: `${product.name} — ${priceText}`,
+      description,
+      url: `/product/${slug}`,
+      images: [{ url: ogImage, width: 1200, height: 630, alt: product.name }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${product.name} — ${priceText}`,
+      description,
+      images: [ogImage],
+    },
+  };
+}
+
 export default async function ProductPage({ params }: Props) {
   const { slug } = await params;
   const { data: product } = await sanityFetch({
@@ -23,8 +64,35 @@ export default async function ProductPage({ params }: Props) {
     notFound();
   }
 
+  const siteUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://pawon.pondokrejo.id";
+  const productJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: product.name,
+    description:
+      product.description ||
+      `${product.name} dari ${product.vendor?.name || "UMKM Pondokrejo"}`,
+    image: product.image ? urlFor(product.image).width(800).url() : `${siteUrl}/logo.webp`,
+    offers: {
+      "@type": "Offer",
+      priceCurrency: "IDR",
+      price: product.price,
+      availability:
+        (product.stock ?? 1) > 0
+          ? "https://schema.org/InStock"
+          : "https://schema.org/OutOfStock",
+      seller: product.vendor?.name
+        ? { "@type": "Organization", name: product.vendor.name }
+        : undefined,
+    },
+  };
+
   return (
     <div className="container mx-auto px-4 py-12">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }}
+      />
       <Link href="/" className="inline-flex items-center gap-2 text-slate-400 font-bold mb-8 hover:text-green-700 transition-colors group">
         <div className="p-2 rounded-lg bg-white border border-slate-100 group-hover:border-green-100 group-hover:bg-green-50 transition-all">
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M15 19l-7-7 7-7"></path></svg>

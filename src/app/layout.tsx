@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
@@ -19,11 +19,71 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-export const metadata: Metadata = {
-  title: "Pasar Pondokrejo - Marketplace Desa",
-  description: "Marketplace lokal untuk warga Kalurahan Pondokrejo",
-  manifest: "/manifest.json",
+const SITE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://pawon.pondokrejo.id";
+
+export const viewport: Viewport = {
   themeColor: "#16a34a",
+};
+
+export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: "PAWON — Pasar Warga Pondokrejo | Marketplace UMKM Kalurahan",
+    template: "%s | PAWON — Pasar Warga Pondokrejo",
+  },
+  description:
+    "Marketplace digital resmi milik Kalurahan Pondokrejo, Tempel, Sleman. Belanja produk UMKM lokal, kuliner warga, hasil tani, dan layanan jasa terpercaya dengan kurir desa.",
+  keywords: [
+    "PAWON",
+    "Pasar Warga Pondokrejo",
+    "UMKM Pondokrejo",
+    "Kalurahan Pondokrejo",
+    "Marketplace Desa",
+    "Tempel Sleman",
+    "Produk Lokal Sleman",
+    "Jasa Warga Pondokrejo",
+  ],
+  authors: [{ name: "Kalurahan Pondokrejo" }],
+  creator: "Pemerintah Kalurahan Pondokrejo",
+  publisher: "PAWON — Pasar Warga Pondokrejo",
+  manifest: "/manifest.json",
+  alternates: {
+    canonical: "/",
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
+  },
+  openGraph: {
+    type: "website",
+    locale: "id_ID",
+    url: "/",
+    siteName: "PAWON — Pasar Warga Pondokrejo",
+    title: "PAWON — Pasar Warga Pondokrejo | Marketplace UMKM Kalurahan",
+    description:
+      "Marketplace digital resmi milik Kalurahan Pondokrejo, Tempel, Sleman untuk menghubungkan produk dan jasa UMKM warga langsung ke pembeli.",
+    images: [
+      {
+        url: "/logo.webp",
+        width: 512,
+        height: 512,
+        alt: "Logo PAWON — Pasar Warga Pondokrejo",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "PAWON — Pasar Warga Pondokrejo",
+    description:
+      "Marketplace digital resmi milik Kalurahan Pondokrejo untuk produk dan jasa UMKM warga.",
+    images: ["/logo.webp"],
+  },
   icons: {
     icon: "/logo.webp",
     apple: "/logo.webp",
@@ -31,7 +91,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "PasarRejo",
+    title: "PAWON Pondokrejo",
   },
 };
 
@@ -43,13 +103,27 @@ export default async function RootLayout({
   const headerList = await headers();
   const isMobile = headerList.get("x-is-mobile") === "true";
 
+  const orgJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: "PAWON — Pasar Warga Pondokrejo",
+    url: SITE_URL,
+    logo: `${SITE_URL}/logo.webp`,
+    description:
+      "Marketplace digital resmi milik Kalurahan Pondokrejo, Tempel, Sleman untuk produk dan jasa UMKM warga.",
+  };
+
   return (
     <html
-      lang="en"
+      lang="id"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col bg-gray-50">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }}
+        />
         <CartProvider>
           {!isMobile && <Navbar />}
           <main className="flex-grow">

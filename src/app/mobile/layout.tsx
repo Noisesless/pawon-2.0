@@ -1,4 +1,12 @@
+import type { Metadata } from "next";
 import BottomNav from "@/components/mobile/BottomNav";
+
+export const metadata: Metadata = {
+  robots: {
+    index: false,
+    follow: true,
+  },
+};
 
 export default function MobileLayout({
   children,

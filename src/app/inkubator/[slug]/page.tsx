@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { sanityFetch } from "@/sanity/lib/live";
 import { INCUBATOR_SERVICE_BY_SLUG_QUERY } from "@/sanity/lib/queries";
 import { IncubatorService } from "@/types";
@@ -19,6 +20,34 @@ import Link from "next/link";
 
 interface Props {
   params: Promise<{ slug: string }>;
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { slug } = await params;
+  const { data: service } = (await sanityFetch({
+    query: INCUBATOR_SERVICE_BY_SLUG_QUERY,
+    params: { slug },
+  })) as { data: IncubatorService | null };
+
+  if (!service) {
+    return { title: "Layanan Inkubator Tidak Ditemukan" };
+  }
+
+  const description =
+    service.description?.slice(0, 155) ||
+    `Program pendampingan UMKM ${service.title} di Inkubator Bisnis Kalurahan Pondokrejo.`;
+
+  return {
+    title: service.title,
+    description,
+    alternates: { canonical: `/inkubator/${slug}` },
+    openGraph: {
+      type: "website",
+      title: `${service.title} — Inkubator UMKM PAWON`,
+      description,
+      url: `/inkubator/${slug}`,
+    },
+  };
 }
 
 const iconMap: Record<string, any> = {
