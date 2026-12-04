@@ -291,17 +291,37 @@ export default async function OrderResultPage({ params }: Props) {
                 )}
 
                 {!isService && isCourierConfirmedForOrder(order) ? (
-                  <div className="bg-green-50 p-4 rounded-2xl border border-green-100">
-                    <h3 className="text-xs font-bold text-green-700 uppercase tracking-wider mb-2 flex items-center gap-2">
-                      <PackageCheck className="w-4 h-4" /> Kurir yang Bertugas
-                    </h3>
-                    <p className="font-bold text-green-900">{order.courier.name}</p>
-                    <a
-                      href={`https://wa.me/${order.courier.phone}`}
-                      className="text-green-600 text-sm font-bold hover:underline block mt-1"
-                    >
-                      Hubungi Kurir (WA)
-                    </a>
+                  <div className="bg-green-50 p-4 rounded-2xl border border-green-100 flex items-center gap-3.5">
+                    {order.courier.photoUrl ? (
+                      <img
+                        src={order.courier.photoUrl}
+                        alt={order.courier.name}
+                        className="w-14 h-14 rounded-2xl object-cover border border-green-200 flex-shrink-0"
+                      />
+                    ) : (
+                      <div className="w-14 h-14 rounded-2xl bg-green-100 flex items-center justify-center flex-shrink-0 text-green-700">
+                        <PackageCheck className="w-6 h-6" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <h3 className="text-xs font-bold text-green-700 uppercase tracking-wider mb-1">
+                        Kurir yang Bertugas
+                      </h3>
+                      <p className="font-black text-green-900">{order.courier.name}</p>
+                      {(order.courier.vehicleInfo || order.courier.plateNumber) && (
+                        <p className="text-xs font-bold text-green-800 mt-0.5">
+                          {[order.courier.vehicleInfo, order.courier.plateNumber]
+                            .filter(Boolean)
+                            .join(' • ')}
+                        </p>
+                      )}
+                      <a
+                        href={`https://wa.me/${order.courier.phone}`}
+                        className="text-green-600 text-xs font-black hover:underline inline-block mt-1"
+                      >
+                        Hubungi Kurir (WA)
+                      </a>
+                    </div>
                   </div>
                 ) : (
                   !isService &&

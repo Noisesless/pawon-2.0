@@ -335,15 +335,33 @@ export default function AdminPartnersTab({
               className="bg-[var(--vibe-surface)] p-5 rounded-2xl border border-[var(--vibe-border)] flex flex-col justify-between gap-4"
             >
               <div>
-                <div className="flex items-center justify-between gap-2">
-                  <h4 className="text-base font-black text-[var(--vibe-text-main)]">
-                    {c.name}
-                  </h4>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-3 min-w-0">
+                    {c.photoUrl ? (
+                      <img
+                        src={c.photoUrl}
+                        alt={c.name}
+                        className="w-11 h-11 rounded-full object-cover border border-[var(--vibe-border)] flex-shrink-0"
+                      />
+                    ) : (
+                      <div className="w-11 h-11 rounded-full bg-[var(--vibe-surface-sub)] flex items-center justify-center flex-shrink-0 text-[var(--vibe-text-sub)]">
+                        <Truck className="w-5 h-5" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <h4 className="text-base font-black text-[var(--vibe-text-main)] truncate">
+                        {c.name}
+                      </h4>
+                      <p className="text-xs font-bold text-[var(--vibe-text-sub)]">
+                        WA: {c.phone}
+                      </p>
+                    </div>
+                  </div>
                   <button
                     type="button"
                     disabled={busyId === c._id}
                     onClick={() => handleQuickToggleCourier(c)}
-                    className={`px-3 py-1 rounded-full text-xs font-black ${
+                    className={`px-3 py-1 rounded-full text-xs font-black flex-shrink-0 ${
                       c.isActive
                         ? 'bg-green-100 text-green-700'
                         : 'bg-slate-200 text-slate-600'
@@ -352,10 +370,12 @@ export default function AdminPartnersTab({
                     {c.isActive ? 'Aktif Bertugas' : 'Libur / Nonaktif'}
                   </button>
                 </div>
-                <p className="text-xs font-bold text-[var(--vibe-text-sub)] mt-1">
-                  WA: {c.phone}
-                </p>
-                <p className="text-xs font-bold text-[var(--vibe-text-sub)] inline-flex items-center gap-1 mt-0.5">
+                {(c.vehicleInfo || c.plateNumber) && (
+                  <p className="text-xs font-bold text-[var(--vibe-text-main)] bg-[var(--vibe-surface-sub)] px-2.5 py-1.5 rounded-xl mt-2">
+                    Kendaraan: {c.vehicleInfo || '-'} {c.plateNumber ? `(${c.plateNumber})` : ''}
+                  </p>
+                )}
+                <p className="text-xs font-bold text-[var(--vibe-text-sub)] inline-flex items-center gap-1 mt-1.5">
                   <KeyRound className="w-3.5 h-3.5" />
                   <span>PIN Portal: {c.pin || '123456'}</span>
                 </p>
@@ -753,6 +773,74 @@ export default function AdminPartnersTab({
                 }
                 className="w-full p-2.5 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
               />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-[var(--vibe-text-sub)] mb-1">
+                Foto Profil Kurir
+              </label>
+              <div className="flex items-center gap-3">
+                {courierModal.photoUrl && (
+                  <img
+                    src={courierModal.photoUrl}
+                    alt="Preview"
+                    className="w-12 h-12 rounded-full object-cover border border-[var(--vibe-border)]"
+                  />
+                )}
+                <label className="cursor-pointer px-3.5 py-2 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-xs font-black inline-flex items-center gap-1.5 hover:bg-slate-200">
+                  {uploading ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Upload className="w-3.5 h-3.5" />
+                  )}
+                  <span>{uploading ? 'Mengunggah...' : 'Unggah Foto Kurir'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) =>
+                      handleImageUpload(e, (assetId, url) =>
+                        setCourierModal((prev: any) => ({
+                          ...prev,
+                          photoAssetId: assetId,
+                          photoUrl: url,
+                        }))
+                      )
+                    }
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-[var(--vibe-text-sub)] mb-1">
+                  Jenis &amp; Warna Kendaraan
+                </label>
+                <input
+                  type="text"
+                  placeholder="Honda Beat Hitam"
+                  value={courierModal.vehicleInfo || ''}
+                  onChange={(e) =>
+                    setCourierModal({ ...courierModal, vehicleInfo: e.target.value })
+                  }
+                  className="w-full p-2.5 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[var(--vibe-text-sub)] mb-1">
+                  Plat Nomor
+                </label>
+                <input
+                  type="text"
+                  placeholder="AB 1234 XY"
+                  value={courierModal.plateNumber || ''}
+                  onChange={(e) =>
+                    setCourierModal({ ...courierModal, plateNumber: e.target.value })
+                  }
+                  className="w-full p-2.5 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold uppercase"
+                />
+              </div>
             </div>
 
             <div>

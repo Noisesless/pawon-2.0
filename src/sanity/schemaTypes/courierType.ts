@@ -19,6 +19,24 @@ export const courierType = defineType({
       validation: (rule) => rule.required(),
     }),
     defineField({
+      name: 'photo',
+      title: 'Foto Profil Kurir',
+      type: 'image',
+      options: { hotspot: true },
+    }),
+    defineField({
+      name: 'vehicleInfo',
+      title: 'Jenis & Warna Kendaraan',
+      type: 'string',
+      description: 'Contoh: Honda Beat Hitam / Yamaha Mio Merah',
+    }),
+    defineField({
+      name: 'plateNumber',
+      title: 'Nomor Polisi / Plat Kendaraan',
+      type: 'string',
+      description: 'Contoh: AB 1234 XY',
+    }),
+    defineField({
       name: 'pin',
       title: 'PIN Akses Portal',
       type: 'string',

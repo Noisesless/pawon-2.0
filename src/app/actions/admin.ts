@@ -240,7 +240,11 @@ export async function fetchAdminDashboardData() {
           customFloatCash,
           isSettlementBlocked,
           settlementBlockedReason,
-          lastSettledAt
+          lastSettledAt,
+          vehicleInfo,
+          plateNumber,
+          "photoAssetId": photo.asset._ref,
+          "photoUrl": photo.asset->url
         }`,
         {},
         { cache: 'no-store' }
@@ -1403,6 +1407,9 @@ export async function saveCourier(data: {
   pin: string
   isActive: boolean
   statusMessage?: string
+  vehicleInfo?: string
+  plateNumber?: string
+  photoAssetId?: string
 }) {
   try {
     if (!data.name.trim() || !data.phone.trim()) {
@@ -1410,7 +1417,7 @@ export async function saveCourier(data: {
     }
 
     const active = Boolean(data.isActive)
-    const payload = {
+    const payload: { _type: string; [key: string]: any } = {
       _type: 'courier',
       name: data.name.trim(),
       phone: data.phone.trim(),
@@ -1418,6 +1425,19 @@ export async function saveCourier(data: {
       isActive: active,
       status: active ? 'active' : 'inactive',
       statusMessage: data.statusMessage?.trim() || '',
+    }
+
+    if (data.vehicleInfo !== undefined) {
+      payload.vehicleInfo = data.vehicleInfo.trim()
+    }
+    if (data.plateNumber !== undefined) {
+      payload.plateNumber = data.plateNumber.trim().toUpperCase()
+    }
+    if (data.photoAssetId) {
+      payload.photo = {
+        _type: 'image',
+        asset: { _type: 'reference', _ref: data.photoAssetId },
+      }
     }
 
     if (data._id) {

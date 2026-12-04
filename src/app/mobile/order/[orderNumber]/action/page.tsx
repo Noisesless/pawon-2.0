@@ -1,8 +1,8 @@
 'use client'
 
-import { useState, use } from 'react'
-import { updateOrderStatus } from '@/app/actions/order'
-import { CheckCircle, AlertTriangle, Loader2, ChevronLeft } from 'lucide-react'
+import { useState, useEffect, use } from 'react'
+import { updateOrderStatus, getOrderPickupDetails, PickupLocationGroup } from '@/app/actions/order'
+import { CheckCircle, AlertTriangle, Loader2, ChevronLeft, Store, MapPin, Phone } from 'lucide-react'
 import { useRouter, useSearchParams } from 'next/navigation'
 
 interface Props {
@@ -33,6 +33,71 @@ export default function MobileOrderActionPage({ params }: Props) {
   const [done, setDone] = useState(false)
   const [doneMessage, setDoneMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [pickupInfo, setPickupInfo] = useState<{
+    customerName?: string
+    deliveryAddress?: string
+    pickups: PickupLocationGroup[]
+  } | null>(null)
+
+  useEffect(() => {
+    if (role !== 'courier' || !orderNumber) return
+    getOrderPickupDetails(orderNumber).then((res) => {
+      if (res.success && res.data) {
+        setPickupInfo({
+          customerName: res.data.customerName,
+          deliveryAddress: res.data.deliveryAddress,
+          pickups: res.data.pickups,
+        })
+      }
+    })
+  }, [role, orderNumber])
+
+  const renderPickupSummary = () => {
+    if (role !== 'courier' || !pickupInfo || pickupInfo.pickups.length === 0) return null
+    return (
+      <div className="bg-blue-50 border border-blue-100 p-4 rounded-3xl text-left space-y-3 mb-6 w-full max-w-sm">
+        <p className="text-[11px] font-black uppercase tracking-wider text-blue-800 flex items-center gap-1.5">
+          <Store className="w-3.5 h-3.5" /> Lokasi Pengambilan Barang (Penjual)
+        </p>
+        {pickupInfo.pickups.map((p, idx) => (
+          <div key={idx} className="bg-white p-3 rounded-2xl border border-blue-100 space-y-1">
+            <p className="font-black text-sm text-slate-900">{p.vendorName}</p>
+            <p className="text-xs font-medium text-slate-600">{p.vendorAddress}</p>
+            <p className="text-[11px] font-bold text-slate-500">
+              Barang: {p.items.map((it) => `${it.name} (x${it.quantity})`).join(', ')}
+            </p>
+            <div className="flex flex-wrap gap-2 pt-1">
+              {p.vendorPhone && (
+                <a
+                  href={`https://wa.me/${p.vendorPhone.replace(/\D/g, '').replace(/^0/, '62')}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-green-50 text-green-700 text-[11px] font-black"
+                >
+                  <Phone className="w-3 h-3" /> WA Penjual
+                </a>
+              )}
+              {typeof p.lat === 'number' && typeof p.lng === 'number' && (
+                <a
+                  href={`https://maps.google.com/?q=${p.lat},${p.lng}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-600 text-white text-[11px] font-black"
+                >
+                  <MapPin className="w-3 h-3" /> Buka Maps Toko
+                </a>
+              )}
+            </div>
+          </div>
+        ))}
+        {pickupInfo.deliveryAddress && (
+          <p className="text-xs font-bold text-slate-700 pt-1 border-t border-blue-100">
+            Antar ke: {pickupInfo.customerName} ({pickupInfo.deliveryAddress})
+          </p>
+        )}
+      </div>
+    )
+  }
 
   const handleAction = async () => {
     if (!orderNumber || !status) return
@@ -59,16 +124,16 @@ export default function MobileOrderActionPage({ params }: Props) {
 
   if (done) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen p-6 text-center bg-white">
-        <div className="bg-green-100 p-8 rounded-[3rem] mb-6 shadow-lg shadow-green-100/50">
-          <CheckCircle className="w-16 h-16 text-green-600" />
+      <div className="flex flex-col items-center justify-center min-h-[100dvh] p-6 text-center bg-white">
+        <div className="bg-green-100 p-6 rounded-[2.5rem] mb-4 shadow-lg shadow-green-100/50">
+          <CheckCircle className="w-14 h-14 text-green-600" />
         </div>
-        <h1 className="text-3xl font-black text-slate-900 mb-2">Berhasil</h1>
-        <p className="text-slate-500 mb-10 px-4">{doneMessage}</p>
-
+        <h1 className="text-2xl font-black text-slate-900 mb-2">Berhasil</h1>
+        <p className="text-slate-500 text-sm mb-6 px-4">{doneMessage}</p>
+        {renderPickupSummary()}
         <button
           onClick={() => window.close()}
-          className="w-full max-w-sm bg-slate-900 text-white text-center font-black py-5 rounded-3xl shadow-xl active:scale-95 transition-all"
+          className="w-full max-w-sm bg-slate-900 text-white text-center font-black py-4 rounded-3xl shadow-xl active:scale-95 transition-all"
         >
           Tutup Halaman
         </button>
@@ -77,7 +142,7 @@ export default function MobileOrderActionPage({ params }: Props) {
   }
 
   return (
-    <div className="flex flex-col min-h-screen bg-white">
+    <div className="flex flex-col min-h-[100dvh] bg-white">
       <header className="sticky top-0 bg-white/80 backdrop-blur-md z-40 border-b border-slate-100 p-4 flex items-center gap-4">
         <button
           onClick={() => router.back()}
@@ -99,12 +164,14 @@ export default function MobileOrderActionPage({ params }: Props) {
           </p>
         </div>
 
-        <div className="bg-slate-50 p-6 rounded-[2rem] mb-8 w-full max-w-sm border border-slate-100 text-center">
+        <div className="bg-slate-50 p-6 rounded-[2rem] mb-6 w-full max-w-sm border border-slate-100 text-center">
           <p className="text-xs font-black text-slate-400 uppercase tracking-widest mb-2">
             Tindakan yang Dipilih:
           </p>
           <p className="text-lg font-black text-slate-800">{label || 'Perbarui Status'}</p>
         </div>
+
+        {renderPickupSummary()}
 
         {error && (
           <div className="bg-red-50 text-red-600 p-5 rounded-3xl mb-8 text-sm font-bold w-full max-w-sm border border-red-100 text-center">

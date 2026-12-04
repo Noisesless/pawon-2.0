@@ -135,7 +135,11 @@ export async function getCourierOrders(courierId: string) {
         quantity,
         "product": product->{
           name,
-          "vendorName": vendor->name
+          "vendorName": vendor->name,
+          "vendorAddress": vendor->address,
+          "vendorPhone": vendor->phone,
+          "vendorLat": vendor->latitude,
+          "vendorLng": vendor->longitude
         }
       }
     }`

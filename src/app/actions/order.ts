@@ -390,6 +390,9 @@ export async function createOrder(
           vendorId: meta?.vendor?._id,
           vendorName: meta?.vendor?.name || i.vendorName,
           vendorPhone: meta?.vendor?.phone,
+          vendorAddress: meta?.vendor?.address,
+          vendorLat: meta?.vendor?.latitude ?? null,
+          vendorLng: meta?.vendor?.longitude ?? null,
         }
       })
 
@@ -489,7 +492,7 @@ export async function updateOrderStatus(
           productSubtotal, courierCommissionAmount, kalurahanFeeAmount, exceededFloatCash,
           courierOfferedAt, rejectedCourierIds,
           "customerId": customer._ref,
-          courier->{_id, phone, name, customFloatCash},
+          courier->{_id, phone, name, customFloatCash, vehicleInfo, plateNumber},
           items[]{
             quantity,
             price,
@@ -497,7 +500,7 @@ export async function updateOrderStatus(
               _id,
               name,
               stock,
-              vendor->{_id, phone, name}
+              vendor->{_id, phone, name, address, latitude, longitude}
             }
           }
         }`,
@@ -545,8 +548,18 @@ export async function updateOrderStatus(
       name: i.product?.name || 'Produk',
       quantity: i.quantity || 1,
       vendorName: i.product?.vendor?.name,
+      vendorAddress: i.product?.vendor?.address,
+      vendorPhone: i.product?.vendor?.phone,
+      vendorLat: i.product?.vendor?.latitude ?? null,
+      vendorLng: i.product?.vendor?.longitude ?? null,
     }))
     const itemsText = cleanItems.map((i) => `- ${i.name} (x${i.quantity})`).join('\n')
+
+    const courierVehicleLabel = [order.courier?.vehicleInfo, order.courier?.plateNumber]
+      .filter(Boolean)
+      .join(' - ')
+    const formatCourierLabel = (name: string) =>
+      courierVehicleLabel ? `${name} (${courierVehicleLabel})` : name
 
     const enrichedForSeller = (order.items || []).map((i: any) => ({
       name: i.product?.name || 'Produk',
@@ -757,9 +770,10 @@ export async function updateOrderStatus(
         .commit()
 
       const activeCourierName = order.courier?.name || 'Kurir PAWON'
+      const activeCourierLabel = formatCourierLabel(activeCourierName)
       const activeCourierId = order.courier?._id || courierId || ''
 
-      // Kabari Kurir dengan langkah lanjutan (Ambil / Antar)
+      // Kabari Kurir dengan langkah lanjutan (Ambil / Antar + Lokasi Penjemputan Toko)
       if (order.courier?.phone) {
         const nextCourierMsg = buildCourierNextStepMessage({
           baseUrl,
@@ -769,11 +783,12 @@ export async function updateOrderStatus(
           stage: 'accepted',
           customerName: order.customerName,
           deliveryAddress: order.deliveryAddress,
+          items: cleanItems,
         })
         await sendWhatsAppNotification(order.courier.phone, nextCourierMsg)
       }
 
-      // Kabari Penjual agar bersiap diserahkan ke kurir
+      // Kabari Penjual agar bersiap diserahkan ke kurir beserta identitas kendaraan
       const sellerPhones = Array.from(
         new Set(
           enrichedForSeller
@@ -784,11 +799,11 @@ export async function updateOrderStatus(
       for (const sPhone of sellerPhones) {
         await sendWhatsAppNotification(
           sPhone,
-          `*PAWON PONDOKREJO - INFO KURIR*\n--------------------------------\nNo. Pesanan : ${orderNumber}\nKurir       : ${activeCourierName}\n\nKurir telah menerima tugas dan sedang menuju lapak Anda untuk mengambil pesanan atas nama ${order.customerName}.`
+          `*PAWON PONDOKREJO - INFO KURIR*\n--------------------------------\nNo. Pesanan : ${orderNumber}\nKurir       : ${activeCourierLabel}\nNo. WA Kurir: ${order.courier?.phone || '-'}\n\nKurir telah menerima tugas dan sedang menuju lapak Anda untuk mengambil pesanan atas nama ${order.customerName}.\nPantau foto & detail kurir: ${baseUrl}/lapak`
         )
       }
 
-      // Kabari Pembeli nama kurir yang sudah resmi menyanggupi pengantaran
+      // Kabari Pembeli nama + kendaraan kurir yang sudah resmi menyanggupi pengantaran
       await sendWhatsAppNotification(
         order.customerPhone,
         buildBuyerStatusMessage({
@@ -796,7 +811,7 @@ export async function updateOrderStatus(
           orderNumber,
           customerName: order.customerName,
           headline: 'KURIR MENJEMPUT PESANAN',
-          body: `Kurir ${activeCourierName} telah menerima tugas pengantaran dan sedang menuju penjual untuk mengambil pesanan Anda.`,
+          body: `Kurir ${activeCourierLabel} telah menerima tugas pengantaran dan sedang menuju penjual untuk mengambil pesanan Anda. Cek foto & profil kurir di tautan Lacak Pesanan.`,
           items: cleanItems,
         })
       )
@@ -828,6 +843,7 @@ export async function updateOrderStatus(
       await writeClient.patch(order._id).set(shippedUpdates).commit()
 
       const activeCourierName = order.courier?.name || 'Kurir PAWON'
+      const activeCourierLabel = formatCourierLabel(activeCourierName)
       const activeCourierId = order.courier?._id || courierId || ''
 
       if (order.courier?.phone) {
@@ -855,6 +871,7 @@ export async function updateOrderStatus(
             stage: 'shipped',
             customerName: order.customerName,
             deliveryAddress: order.deliveryAddress,
+            items: cleanItems,
           })
           await sendWhatsAppNotification(order.courier.phone, nextCourierMsg)
         }
@@ -871,7 +888,7 @@ export async function updateOrderStatus(
           headline: 'PESANAN SIAP DIANTAR',
           body: stillWaitingCourier
             ? 'Barang pesanan Anda sudah disiapkan penjual dan sedang menunggu konfirmasi kurir pengantar.'
-            : `Barang pesanan Anda sudah siap dan diserahkan ke kurir (${activeCourierName}) untuk segera dikirim ke alamat Anda.`,
+            : `Barang pesanan Anda sudah siap dan diserahkan ke kurir (${activeCourierLabel}) untuk segera dikirim ke alamat Anda.`,
           items: cleanItems,
         })
       )
@@ -1091,5 +1108,87 @@ export async function updateOrderStatus(
   } catch (error) {
     console.error('Update status failed:', error)
     return { success: false, error: 'Gagal memperbarui status pesanan.' }
+  }
+}
+
+export async function getOrderPaymentStatus(orderNumber: string) {
+  try {
+    const order = await writeClient.fetch<{ status?: string; paymentStatus?: string } | null>(
+      `*[_type == "order" && orderNumber == $orderNumber][0]{ status, paymentStatus }`,
+      { orderNumber },
+      { cache: 'no-store' }
+    )
+    if (!order) return { success: false }
+    return { success: true, data: order }
+  } catch {
+    return { success: false }
+  }
+}
+
+export interface PickupLocationGroup {
+  vendorName: string
+  vendorAddress: string
+  vendorPhone: string
+  lat: number | null
+  lng: number | null
+  items: Array<{ name: string; quantity: number }>
+}
+
+export async function getOrderPickupDetails(orderNumber: string) {
+  try {
+    const ord = await writeClient.fetch<any>(
+      `*[_type == "order" && orderNumber == $orderNumber][0]{
+        orderNumber,
+        customerName,
+        customerPhone,
+        deliveryAddress,
+        paymentMethod,
+        totalAmount,
+        items[]{
+          quantity,
+          product->{
+            name,
+            vendor->{ name, address, phone, latitude, longitude }
+          }
+        }
+      }`,
+      { orderNumber },
+      { cache: 'no-store' }
+    )
+    if (!ord) return { success: false }
+
+    const map = new Map<string, PickupLocationGroup>()
+    for (const it of ord.items || []) {
+      const vName = it.product?.vendor?.name || 'Lapak UMKM'
+      if (!map.has(vName)) {
+        map.set(vName, {
+          vendorName: vName,
+          vendorAddress: it.product?.vendor?.address || 'Hubungi penjual untuk titik persis',
+          vendorPhone: it.product?.vendor?.phone || '',
+          lat: typeof it.product?.vendor?.latitude === 'number' ? it.product.vendor.latitude : null,
+          lng: typeof it.product?.vendor?.longitude === 'number' ? it.product.vendor.longitude : null,
+          items: [],
+        })
+      }
+      map.get(vName)!.items.push({
+        name: it.product?.name || 'Produk',
+        quantity: it.quantity || 1,
+      })
+    }
+
+    return {
+      success: true,
+      data: {
+        orderNumber: ord.orderNumber,
+        customerName: ord.customerName,
+        customerPhone: ord.customerPhone,
+        deliveryAddress: ord.deliveryAddress,
+        paymentMethod: ord.paymentMethod,
+        totalAmount: ord.totalAmount,
+        pickups: Array.from(map.values()),
+      },
+    }
+  } catch {
+    return { success: false }
   }
 }

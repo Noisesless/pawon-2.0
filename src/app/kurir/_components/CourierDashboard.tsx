@@ -261,10 +261,62 @@ export default function CourierDashboard({ initialData, onLogout }: Props) {
                     </div>
                   </div>
 
-                  <div className="space-y-2">
+                  <div className="space-y-2.5">
+                    {Array.isArray(order.items) && order.items.length > 0 && (
+                      <div className="bg-blue-50/70 border border-blue-100 p-3.5 rounded-2xl space-y-2">
+                        <p className="text-[10px] font-black uppercase tracking-wider text-blue-800">
+                          Ambil Barang di Penjual:
+                        </p>
+                        {Object.values(
+                          (order.items as any[]).reduce((acc: Record<string, any>, it: any) => {
+                            const vName = it.product?.vendorName || 'Penjual UMKM'
+                            if (!acc[vName]) {
+                              acc[vName] = {
+                                name: vName,
+                                address: it.product?.vendorAddress,
+                                phone: it.product?.vendorPhone,
+                                lat: it.product?.vendorLat,
+                                lng: it.product?.vendorLng,
+                                items: [],
+                              }
+                            }
+                            acc[vName].items.push(`${it.product?.name || 'Produk'} (x${it.quantity || 1})`)
+                            return acc
+                          }, {})
+                        ).map((v: any, idx: number) => (
+                          <div key={idx} className="text-xs text-slate-700 space-y-1">
+                            <p className="font-black text-slate-900">{v.name}</p>
+                            {v.address && <p className="text-[11px] font-medium text-slate-600">{v.address}</p>}
+                            <p className="text-[11px] font-bold text-slate-500">{v.items.join(', ')}</p>
+                            <div className="flex flex-wrap gap-2 pt-0.5">
+                              {v.phone && (
+                                <a
+                                  href={`https://wa.me/${String(v.phone).replace(/\D/g, '').replace(/^0/, '62')}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-blue-200 text-green-700 text-[10px] font-black"
+                                >
+                                  <Phone className="w-3 h-3" /> WA Toko
+                                </a>
+                              )}
+                              {typeof v.lat === 'number' && typeof v.lng === 'number' && (
+                                <a
+                                  href={`https://maps.google.com/?q=${v.lat},${v.lng}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-600 text-white text-[10px] font-black"
+                                >
+                                  <MapPin className="w-3 h-3" /> Maps Toko
+                                </a>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                     <div className="flex items-start gap-3 text-sm text-slate-500 font-medium leading-relaxed">
                       <MapPin className="w-4 h-4 text-slate-300 flex-shrink-0 mt-0.5" />
-                      <p>{order.deliveryAddress}</p>
+                      <p>Antar ke: {order.deliveryAddress}</p>
                     </div>
                     <div className="flex items-center gap-3 text-sm text-slate-500 font-bold">
                       <Phone className="w-4 h-4 text-slate-300 flex-shrink-0" />

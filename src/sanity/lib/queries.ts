@@ -370,7 +370,10 @@ export const ORDER_BY_NUMBER_QUERY = defineQuery(`
     },
     "courier": courier->{
       name,
-      phone
+      phone,
+      vehicleInfo,
+      plateNumber,
+      "photoUrl": photo.asset->url
     }
   }
 `)

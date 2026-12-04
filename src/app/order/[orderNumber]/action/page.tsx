@@ -1,8 +1,8 @@
 'use client'
 
-import { useState, use } from 'react'
-import { updateOrderStatus } from '@/app/actions/order'
-import { CheckCircle, AlertTriangle, Loader2 } from 'lucide-react'
+import { useState, useEffect, use } from 'react'
+import { updateOrderStatus, getOrderPickupDetails, PickupLocationGroup } from '@/app/actions/order'
+import { CheckCircle, AlertTriangle, Loader2, Store, MapPin, Phone } from 'lucide-react'
 import { useRouter, useSearchParams } from 'next/navigation'
 
 interface Props {
@@ -33,6 +33,71 @@ export default function OrderActionPage({ params }: Props) {
   const [done, setDone] = useState(false)
   const [doneMessage, setDoneMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [pickupInfo, setPickupInfo] = useState<{
+    customerName?: string
+    deliveryAddress?: string
+    pickups: PickupLocationGroup[]
+  } | null>(null)
+
+  useEffect(() => {
+    if (role !== 'courier' || !orderNumber) return
+    getOrderPickupDetails(orderNumber).then((res) => {
+      if (res.success && res.data) {
+        setPickupInfo({
+          customerName: res.data.customerName,
+          deliveryAddress: res.data.deliveryAddress,
+          pickups: res.data.pickups,
+        })
+      }
+    })
+  }, [role, orderNumber])
+
+  const renderPickupSummary = () => {
+    if (role !== 'courier' || !pickupInfo || pickupInfo.pickups.length === 0) return null
+    return (
+      <div className="bg-blue-50/70 border border-blue-100 p-4 rounded-2xl text-left space-y-3 mb-6">
+        <p className="text-[11px] font-black uppercase tracking-wider text-blue-800 flex items-center gap-1.5">
+          <Store className="w-3.5 h-3.5" /> Lokasi Pengambilan Barang (Penjual)
+        </p>
+        {pickupInfo.pickups.map((p, idx) => (
+          <div key={idx} className="bg-white p-3 rounded-xl border border-blue-100 space-y-1">
+            <p className="font-black text-sm text-slate-900">{p.vendorName}</p>
+            <p className="text-xs font-medium text-slate-600">{p.vendorAddress}</p>
+            <p className="text-[11px] font-bold text-slate-500">
+              Barang: {p.items.map((it) => `${it.name} (x${it.quantity})`).join(', ')}
+            </p>
+            <div className="flex flex-wrap gap-2 pt-1">
+              {p.vendorPhone && (
+                <a
+                  href={`https://wa.me/${p.vendorPhone.replace(/\D/g, '').replace(/^0/, '62')}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-green-50 text-green-700 text-[11px] font-black"
+                >
+                  <Phone className="w-3 h-3" /> WA Penjual
+                </a>
+              )}
+              {typeof p.lat === 'number' && typeof p.lng === 'number' && (
+                <a
+                  href={`https://maps.google.com/?q=${p.lat},${p.lng}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-black"
+                >
+                  <MapPin className="w-3 h-3" /> Buka Maps Toko
+                </a>
+              )}
+            </div>
+          </div>
+        ))}
+        {pickupInfo.deliveryAddress && (
+          <p className="text-xs font-bold text-slate-700 pt-1 border-t border-blue-100">
+            Antar ke: {pickupInfo.customerName} ({pickupInfo.deliveryAddress})
+          </p>
+        )}
+      </div>
+    )
+  }
 
   const handleAction = async () => {
     if (!orderNumber || !status) return
@@ -59,11 +124,12 @@ export default function OrderActionPage({ params }: Props) {
 
   if (done) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6 bg-slate-50">
-        <div className="bg-white p-12 rounded-[3rem] shadow-xl text-center max-w-sm w-full">
-          <CheckCircle className="w-16 h-16 text-green-500 mx-auto mb-6" />
+      <div className="min-h-[100dvh] flex items-center justify-center p-6 bg-slate-50">
+        <div className="bg-white p-8 sm:p-10 rounded-[2.5rem] shadow-xl text-center max-w-md w-full">
+          <CheckCircle className="w-16 h-16 text-green-500 mx-auto mb-4" />
           <h1 className="text-2xl font-black mb-2">Berhasil</h1>
-          <p className="text-slate-500 font-bold mb-8">{doneMessage}</p>
+          <p className="text-slate-500 font-bold mb-6 text-sm">{doneMessage}</p>
+          {renderPickupSummary()}
           <button
             onClick={() => window.close()}
             className="w-full bg-slate-900 text-white font-black py-4 rounded-2xl"
@@ -76,7 +142,7 @@ export default function OrderActionPage({ params }: Props) {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-6 bg-slate-50">
+    <div className="min-h-[100dvh] flex items-center justify-center p-6 bg-slate-50">
       <div className="bg-white p-10 rounded-[3rem] shadow-xl w-full max-w-md">
         <div className="text-center mb-8">
           <div className="inline-block p-4 bg-blue-50 rounded-3xl mb-4">
@@ -86,12 +152,14 @@ export default function OrderActionPage({ params }: Props) {
           <p className="text-slate-400 font-bold mt-2">Pesanan: {orderNumber}</p>
         </div>
 
-        <div className="bg-slate-50 p-6 rounded-[2rem] mb-8">
+        <div className="bg-slate-50 p-6 rounded-[2rem] mb-6">
           <p className="text-xs font-black text-slate-400 uppercase tracking-widest mb-1">
             Tindakan yang dipilih:
           </p>
           <p className="text-lg font-black text-slate-800">{label || 'Perbarui Status'}</p>
         </div>
+
+        {renderPickupSummary()}
 
         {error && (
           <div className="bg-red-50 text-red-600 p-4 rounded-2xl mb-6 text-sm font-bold text-center">

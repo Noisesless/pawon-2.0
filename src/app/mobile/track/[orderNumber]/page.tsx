@@ -237,12 +237,24 @@ export default async function MobileOrderDetailPage({ params }: Props) {
                   Informasi Kurir
                 </h4>
                 <div className="flex items-center gap-4 mb-6">
-                  <div className="bg-white/20 p-3 rounded-2xl">
-                    <Truck className="w-6 h-6 text-white" />
-                  </div>
+                  {order.courier.photoUrl ? (
+                    <img
+                      src={order.courier.photoUrl}
+                      alt={order.courier.name}
+                      className="w-14 h-14 rounded-2xl object-cover border border-white/20 flex-shrink-0"
+                    />
+                  ) : (
+                    <div className="bg-white/20 p-3 rounded-2xl flex-shrink-0">
+                      <Truck className="w-6 h-6 text-white" />
+                    </div>
+                  )}
                   <div>
                     <p className="font-black text-lg">{order.courier.name}</p>
-                    <p className="text-slate-400 text-xs font-medium">Kurir Kalurahan Pondokrejo</p>
+                    <p className="text-slate-300 text-xs font-bold">
+                      {[order.courier.vehicleInfo, order.courier.plateNumber]
+                        .filter(Boolean)
+                        .join(' • ') || 'Kurir Kalurahan Pondokrejo'}
+                    </p>
                   </div>
                 </div>
                 <a

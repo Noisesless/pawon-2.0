@@ -237,9 +237,40 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
 
                     {!isService &&
                       (isCourierConfirmedForOrder(ord) ? (
-                        <div className="flex items-center gap-2 text-xs font-bold text-slate-600">
-                          <Truck className="w-4 h-4 text-green-600" />
-                          <span>Kurir: {ord.courier.name}</span>
+                        <div className="flex items-center gap-3 p-3 rounded-2xl bg-green-50 border border-green-100">
+                          {ord.courier.photoUrl ? (
+                            <img
+                              src={ord.courier.photoUrl}
+                              alt={ord.courier.name}
+                              className="w-11 h-11 rounded-full object-cover border border-green-200 flex-shrink-0"
+                            />
+                          ) : (
+                            <div className="w-11 h-11 rounded-full bg-green-100 flex items-center justify-center flex-shrink-0 text-green-700">
+                              <Truck className="w-5 h-5" />
+                            </div>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-black text-green-900 truncate">
+                              Kurir: {ord.courier.name}
+                            </p>
+                            {(ord.courier.vehicleInfo || ord.courier.plateNumber) && (
+                              <p className="text-[11px] font-bold text-green-700 truncate">
+                                {[ord.courier.vehicleInfo, ord.courier.plateNumber]
+                                  .filter(Boolean)
+                                  .join(' • ')}
+                              </p>
+                            )}
+                            {ord.courier.phone && (
+                              <a
+                                href={`https://wa.me/${String(ord.courier.phone).replace(/\D/g, '').replace(/^0/, '62')}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-[11px] font-black text-green-700 hover:underline"
+                              >
+                                Hubungi Kurir (WA)
+                              </a>
+                            )}
+                          </div>
                         </div>
                       ) : (
                         <div className="flex items-center gap-2 text-xs font-bold text-amber-700">

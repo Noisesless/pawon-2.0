@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { useCart } from '@/context/CartContext'
-import { createOrder, estimateOrderShipping, getPublicPaymentSettings } from '@/app/actions/order'
+import { createOrder, estimateOrderShipping, getPublicPaymentSettings, getOrderPaymentStatus } from '@/app/actions/order'
 import { getOrCreateCustomer, getCustomerById } from '@/app/actions/customer'
 import { useRouter } from 'next/navigation'
 import { Loader2, CheckCircle, ChevronLeft, User, Info, ShoppingBag, MessageCircle, MapPin, AlertTriangle } from 'lucide-react'
@@ -17,7 +17,13 @@ export default function MobileCheckoutPage() {
   const router = useRouter()
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState(false)
-  const [orderInfo, setOrderInfo] = useState<{ orderNumber: string } | null>(null)
+  const [orderInfo, setOrderInfo] = useState<{
+    orderNumber: string
+    amount: number
+    paymentMethod: 'cod' | 'qris'
+    paymentStatus: string
+  } | null>(null)
+  const [checkingPayment, setCheckingPayment] = useState(false)
 
   const [formData, setFormData] = useState<OrderFormData>({
     name: '',
@@ -143,8 +149,11 @@ export default function MobileCheckoutPage() {
     )
 
     if (result.success && result.orderNumber) {
-      setOrderInfo({ 
-        orderNumber: result.orderNumber
+      setOrderInfo({
+        orderNumber: result.orderNumber,
+        amount: effectiveGrandTotal,
+        paymentMethod: formData.paymentMethod === 'qris' ? 'qris' : 'cod',
+        paymentStatus: formData.paymentMethod === 'qris' ? 'unpaid' : 'cod',
       })
       setSuccess(true)
       clearCart()
@@ -154,40 +163,122 @@ export default function MobileCheckoutPage() {
     setLoading(false)
   }
 
+  const refreshQrisPaymentStatus = async (manual = false) => {
+    if (!orderInfo || orderInfo.paymentMethod !== 'qris') return
+    if (manual) setCheckingPayment(true)
+    const res = await getOrderPaymentStatus(orderInfo.orderNumber)
+    if (manual) setCheckingPayment(false)
+    if (res.success && res.data?.paymentStatus === 'paid') {
+      setOrderInfo((prev) => (prev ? { ...prev, paymentStatus: 'paid' } : prev))
+    } else if (manual) {
+      alert('Pembayaran QRIS masih menunggu verifikasi Admin. Selesaikan scan/transfer QRIS lalu cek kembali sebentar lagi.')
+    }
+  }
+
+  useEffect(() => {
+    if (!success || !orderInfo || orderInfo.paymentMethod !== 'qris' || orderInfo.paymentStatus === 'paid') {
+      return
+    }
+    const timer = setInterval(() => {
+      refreshQrisPaymentStatus(false)
+    }, 5000)
+    return () => clearInterval(timer)
+  }, [success, orderInfo])
+
   if (items.length === 0 && !success) {
     router.push('/cart')
     return null
   }
 
   if (success && orderInfo) {
+    const isWaitingQris = orderInfo.paymentMethod === 'qris' && orderInfo.paymentStatus !== 'paid'
+
+    if (isWaitingQris) {
+      return (
+        <div className="min-h-[100dvh] p-6 pb-[max(2rem,env(safe-area-inset-bottom))] bg-white flex flex-col justify-center">
+          <div className="max-w-sm w-full mx-auto space-y-5 text-center">
+            <div>
+              <span className="inline-block px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-[11px] font-black uppercase tracking-wider mb-2">
+                Menunggu Pembayaran QRIS
+              </span>
+              <h1 className="text-2xl font-black text-slate-900 leading-tight">
+                Selesaikan Pembayaran Dulu
+              </h1>
+              <p className="text-xs font-medium text-slate-500 mt-1.5 leading-relaxed">
+                Order <span className="font-black text-slate-900">{orderInfo.orderNumber}</span>.
+                Pesanan baru diteruskan ke penjual &amp; kurir setelah QRIS diverifikasi lunas.
+              </p>
+            </div>
+
+            <DynamicQrisCard
+              amount={orderInfo.amount}
+              merchantName={qrisConfig.qrisMerchantName}
+              nmid={qrisConfig.qrisNmid}
+              staticPayload={qrisConfig.qrisStaticPayload}
+            />
+
+            <div className="space-y-3 pt-1">
+              <button
+                type="button"
+                disabled={checkingPayment}
+                onClick={() => refreshQrisPaymentStatus(true)}
+                className="w-full bg-green-600 text-white font-black py-4 rounded-3xl shadow-lg shadow-green-600/20 active:scale-95 transition-all flex items-center justify-center gap-2 disabled:opacity-60"
+              >
+                {checkingPayment ? <Loader2 className="w-5 h-5 animate-spin" /> : null}
+                <span>{checkingPayment ? 'Memeriksa...' : 'Saya Sudah Bayar / Cek Status'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => router.push(`/track/${orderInfo.orderNumber}`)}
+                className="w-full bg-slate-100 text-slate-800 font-black py-3.5 rounded-3xl text-sm active:scale-95 transition-all"
+              >
+                Lacak Status Pesanan
+              </button>
+            </div>
+          </div>
+        </div>
+      )
+    }
+
     return (
       <div className="flex flex-col items-center justify-center min-h-[100dvh] p-6 text-center bg-white">
         <div className="bg-green-100 p-8 rounded-[3rem] mb-6">
           <CheckCircle className="w-16 h-16 text-green-600" />
         </div>
-        <h1 className="text-3xl font-black text-slate-900 mb-2">Berhasil!</h1>
+        <h1 className="text-3xl font-black text-slate-900 mb-2">
+          {orderInfo.paymentMethod === 'qris' ? 'Pembayaran Lunas!' : 'Berhasil!'}
+        </h1>
         <p className="text-slate-500 mb-8 px-4">
-          Pesanan <span className="font-black text-slate-900">{orderInfo.orderNumber}</span> telah diterima.
+          Pesanan <span className="font-black text-slate-900">{orderInfo.orderNumber}</span>{' '}
+          {orderInfo.paymentMethod === 'qris' ? 'sudah lunas & diproses.' : 'telah diterima.'}
         </p>
         
-        <div className="bg-green-50 p-6 rounded-[2.5rem] mb-10 text-left w-full max-w-sm border border-green-100">
+        <div className="bg-green-50 p-6 rounded-[2.5rem] mb-8 text-left w-full max-w-sm border border-green-100">
           <h4 className="text-sm font-black uppercase tracking-widest text-green-700 mb-3 flex items-center gap-2">
             <MessageCircle className="w-4 h-4" />
             NOTIFIKASI TERKIRIM
           </h4>
           <p className="text-xs font-bold text-green-800 leading-relaxed">
-            {formData.paymentMethod === 'qris' 
-              ? 'Kami telah mengirimkan detail pesanan ke WhatsApp Anda. Admin Desa sedang memverifikasi pembayaran Anda.'
-              : 'Kami telah mengirimkan detail pesanan ke WhatsApp Anda. Admin Desa akan segera memproses pesanan ini.'}
+            {orderInfo.paymentMethod === 'qris'
+              ? 'Pembayaran QRIS terverifikasi lunas dan pesanan telah diteruskan ke penjual serta kurir.'
+              : 'Detail pesanan COD sudah dikirim ke penjual dan kurir via WhatsApp.'}
           </p>
         </div>
 
-        <button 
-          onClick={() => router.push('/')}
-          className="w-full max-w-sm bg-slate-900 text-white font-black py-5 rounded-3xl shadow-xl active:scale-95 transition-all"
-        >
-          Kembali ke Beranda
-        </button>
+        <div className="w-full max-w-sm space-y-3">
+          <button
+            onClick={() => router.push(`/track/${orderInfo.orderNumber}`)}
+            className="w-full bg-green-600 text-white font-black py-4 rounded-3xl shadow-xl active:scale-95 transition-all"
+          >
+            Lacak Pesanan Ini
+          </button>
+          <button
+            onClick={() => router.push('/')}
+            className="w-full bg-slate-100 text-slate-800 font-black py-4 rounded-3xl active:scale-95 transition-all text-sm"
+          >
+            Kembali ke Beranda
+          </button>
+        </div>
       </div>
     )
   }
@@ -377,7 +468,7 @@ export default function MobileCheckoutPage() {
           ) : (
             <>
               <CheckCircle className="w-6 h-6" />
-              <span>{formData.paymentMethod === 'qris' ? 'Buat Pesanan & Sudah Bayar' : 'Konfirmasi Pesanan (COD)'}</span>
+              <span>{formData.paymentMethod === 'qris' ? 'Lanjut ke Pembayaran QRIS' : 'Konfirmasi Pesanan (COD)'}</span>
             </>
           )}
         </button>

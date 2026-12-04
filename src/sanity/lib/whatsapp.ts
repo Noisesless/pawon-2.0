@@ -7,6 +7,44 @@ export interface WaItemSummary {
   quantity: number
   price?: number
   vendorName?: string
+  vendorAddress?: string
+  vendorPhone?: string
+  vendorLat?: number | null
+  vendorLng?: number | null
+}
+
+function formatPickupLocationsBlock(items?: WaItemSummary[]): string {
+  if (!items || items.length === 0) return ''
+  const seen = new Map<
+    string,
+    { name: string; address?: string; phone?: string; lat?: number | null; lng?: number | null }
+  >()
+  for (const it of items) {
+    const name = it.vendorName?.trim()
+    if (!name) continue
+    if (!seen.has(name)) {
+      seen.set(name, {
+        name,
+        address: it.vendorAddress?.trim(),
+        phone: it.vendorPhone?.trim(),
+        lat: it.vendorLat,
+        lng: it.vendorLng,
+      })
+    }
+  }
+  if (seen.size === 0) return ''
+  const lines: string[] = ['Lokasi Pengambilan Barang (Penjual):']
+  for (const v of seen.values()) {
+    const addr = v.address || 'Alamat lengkap hubungi penjual'
+    lines.push(`- *${v.name}* (${addr})`)
+    const meta: string[] = []
+    if (v.phone) meta.push(`WA: ${normalizePhoneTo62(v.phone)}`)
+    if (typeof v.lat === 'number' && typeof v.lng === 'number') {
+      meta.push(`Maps: https://maps.google.com/?q=${v.lat},${v.lng}`)
+    }
+    if (meta.length > 0) lines.push(`  ${meta.join(' | ')}`)
+  }
+  return `\n${lines.join('\n')}`
 }
 
 export function getStatusLabelId(status: string): string {
@@ -223,6 +261,7 @@ export function buildCourierOfferMessage(params: {
   const itemLines = params.items
     .map((i) => `- ${i.name} (x${i.quantity}) dari ${i.vendorName || 'Penjual'}`)
     .join('\n')
+  const pickupBlock = formatPickupLocationsBlock(params.items)
 
   const acceptUrl = buildOrderActionUrl(params.baseUrl, {
     orderNumber: params.orderNumber,
@@ -250,7 +289,7 @@ Alamat      : ${params.deliveryAddress}
 Tagihan     : ${billingText}
 ${LINE}
 Barang yang diambil:
-${itemLines}
+${itemLines}${pickupBlock ? `\n${pickupBlock}` : ''}
 
 Mohon segera pilih tindakan berikut:
 [1] Terima Order (Menuju Penjual):
@@ -273,6 +312,7 @@ export function buildCourierNextStepMessage(params: {
   stage: 'accepted' | 'shipped' | 'delivering'
   customerName: string
   deliveryAddress: string
+  items?: WaItemSummary[]
 }): string {
   const cleanBase = params.baseUrl.replace(/\/+$/, '')
 
@@ -284,11 +324,11 @@ export function buildCourierNextStepMessage(params: {
       label: 'Barang Diambil dan Mulai Jalan Antar ke Pembeli',
       courierId: params.courierId,
     })
+    const pickupBlock = formatPickupLocationsBlock(params.items)
 
     return `*PAWON PONDOKREJO - LANGKAH PENGANTARAN*
 ${LINE}
-Tugas pesanan ${params.orderNumber} tercatat atas nama ${params.courierName}.
-
+Tugas pesanan ${params.orderNumber} tercatat atas nama ${params.courierName}.${pickupBlock ? `\n${pickupBlock}\n` : '\n'}
 Tujuan antar : ${params.customerName} (${params.deliveryAddress})
 
 Saat barang sudah diambil dari penjual dan mulai berangkat mengantar, klik tautan berikut:

@@ -140,7 +140,13 @@ export async function getVendorOrders(vendorId: string) {
           serviceDate,
           _createdAt,
           "serviceItem": serviceItem->{ name, price, "vendorId": vendor._ref },
-          "courier": courier->{ name, phone },
+          "courier": courier->{
+            name,
+            phone,
+            "photoUrl": photo.asset->url,
+            vehicleInfo,
+            plateNumber
+          },
           items[]{
             quantity,
             price,
@@ -152,19 +158,21 @@ export async function getVendorOrders(vendorId: string) {
       )) || []
 
     const matchingOrders = rawOrders
+      .filter((ord) => !(ord.paymentMethod === 'qris' && ord.paymentStatus !== 'paid'))
       .map((ord) => {
-        if (ord.orderCategory === 'service') {
-          if (ord.serviceItem?.vendorId?.replace(/^drafts\./, '') === cleanVendorId) {
-            return ord
+        const safeOrd = ord.courierOfferedAt ? { ...ord, courier: null } : ord
+        if (safeOrd.orderCategory === 'service') {
+          if (safeOrd.serviceItem?.vendorId?.replace(/^drafts\./, '') === cleanVendorId) {
+            return safeOrd
           }
           return null
         }
 
-        const vendorItems = (ord.items || []).filter(
+        const vendorItems = (safeOrd.items || []).filter(
           (i: any) => i?.product?.vendorId?.replace(/^drafts\./, '') === cleanVendorId
         )
         if (vendorItems.length === 0) return null
-        return { ...ord, items: vendorItems }
+        return { ...safeOrd, items: vendorItems }
       })
       .filter(Boolean)
 
