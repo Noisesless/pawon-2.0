@@ -180,12 +180,17 @@ export default function CheckoutPage() {
     }
     const timer = setInterval(() => {
       refreshQrisPaymentStatus(false)
-    }, 5000)
+    }, 4000)
     return () => clearInterval(timer)
   }, [success, orderInfo])
 
+  useEffect(() => {
+    if (items.length === 0 && !success) {
+      router.push('/cart')
+    }
+  }, [items.length, success, router])
+
   if (items.length === 0 && !success) {
-    router.push('/cart')
     return null
   }
 
@@ -222,15 +227,11 @@ export default function CheckoutPage() {
                 className="w-full bg-green-600 text-white font-bold py-4 rounded-2xl hover:bg-green-700 transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
               >
                 {checkingPayment ? <Loader2 className="w-5 h-5 animate-spin" /> : null}
-                <span>{checkingPayment ? 'Memeriksa Status...' : 'Saya Sudah Bayar / Cek Status'}</span>
+                <span>{checkingPayment ? 'Memeriksa Status...' : 'Cek Status Pembayaran QRIS'}</span>
               </button>
-              <button
-                type="button"
-                onClick={() => router.push(`/track/${orderInfo.orderNumber}`)}
-                className="w-full bg-slate-100 text-slate-800 font-bold py-3.5 rounded-2xl hover:bg-slate-200 transition-colors text-sm"
-              >
-                Pantau di Lacak Pesanan
-              </button>
+              <p className="text-xs font-medium text-gray-500">
+                Halaman ini otomatis lanjut ke tahap berikutnya setelah Admin mengonfirmasi pembayaran Anda masuk.
+              </p>
             </div>
           </div>
         </div>
@@ -311,12 +312,14 @@ export default function CheckoutPage() {
               />
             </div>
             <div>
-              <label className="block text-sm font-bold text-gray-700 mb-1">Alamat Lengkap (Pondokrejo)</label>
+              <label className="block text-sm font-bold text-gray-700 mb-1">
+                Alamat dan Ciri-Ciri / Patokan Rumah
+              </label>
               <textarea
                 required
                 rows={3}
                 className="w-full p-4 bg-gray-50 border rounded-2xl focus:ring-2 focus:ring-green-500 outline-none transition-all"
-                placeholder="Contoh: Dusun Glagahmalang RT 01 RW 02"
+                placeholder="Contoh: Dusun Glagahmalang RT 01 RW 02, rumah cat hijau dekat Masjid / timur perempatan"
                 value={formData.address}
                 onChange={(e) => setFormData({ ...formData, address: e.target.value })}
               />
@@ -400,7 +403,7 @@ export default function CheckoutPage() {
               type="submit"
               className="w-full bg-green-600 text-white font-bold py-4 rounded-2xl hover:bg-green-700 transition-colors shadow-lg shadow-green-100 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {loading ? <Loader2 className="w-6 h-6 animate-spin" /> : formData.paymentMethod === 'qris' ? 'Lanjut ke Pembayaran QRIS' : 'Buat Pesanan Sekarang (COD)'}
+              {loading ? <Loader2 className="w-6 h-6 animate-spin" /> : formData.paymentMethod === 'qris' ? 'Buat Pesanan & Bayar QRIS' : 'Buat Pesanan Sekarang (COD)'}
             </button>
           </form>
         </div>
@@ -443,13 +446,10 @@ export default function CheckoutPage() {
               </div>
             )}
             {formData.paymentMethod === 'qris' && (
-              <div className="border-t pt-6 mt-4">
-                <DynamicQrisCard
-                  amount={effectiveGrandTotal}
-                  merchantName={qrisConfig.qrisMerchantName}
-                  nmid={qrisConfig.qrisNmid}
-                  staticPayload={qrisConfig.qrisStaticPayload}
-                />
+              <div className="bg-green-50 p-4 rounded-2xl text-xs text-green-900 border border-green-100">
+                <p className="font-bold">
+                  Kode QRIS Dinamis sesuai nominal di atas akan muncul setelah Anda menekan tombol Buat Pesanan &amp; Bayar QRIS. Pembayaran wajib diverifikasi Admin sebelum diteruskan ke penjual dan kurir.
+                </p>
               </div>
             )}
           </div>

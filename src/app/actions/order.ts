@@ -375,9 +375,9 @@ export async function createOrder(
         formData.phone,
         formData.address,
         items.map((i) => ({ name: i.name, quantity: i.quantity, price: i.price })),
-        totalAmount - shippingFee,
-        shippingFee,
-        totalAmount,
+        computedProductSubtotal,
+        effectiveShippingFee,
+        effectiveTotalAmount,
         isQris ? 'qris' : 'cod'
       )
 
@@ -402,7 +402,7 @@ export async function createOrder(
           baseUrl,
           orderNumber,
           baseMessage: baseOrderMessage,
-          totalAmount,
+          totalAmount: effectiveTotalAmount,
         })
         await sendWhatsAppNotification(adminPhone, adminQrisMsg)
 
@@ -411,7 +411,7 @@ export async function createOrder(
           orderNumber,
           customerName: formData.name,
           headline: 'MENUNGGU VERIFIKASI PEMBAYARAN QRIS',
-          body: `Terima kasih telah berbelanja di PAWON Pondokrejo. Pesanan QRIS Anda sebesar Rp${totalAmount.toLocaleString('id-ID')} sedang diperiksa oleh Admin. Setelah pembayaran terverifikasi, pesanan otomatis diteruskan ke penjual dan kurir.`,
+          body: `Terima kasih telah berbelanja di PAWON Pondokrejo. Pesanan QRIS Anda sebesar Rp${effectiveTotalAmount.toLocaleString('id-ID')} sedang diperiksa oleh Admin. Setelah pembayaran terverifikasi, pesanan otomatis diteruskan ke penjual dan kurir.`,
           items: items.map((i) => ({ name: i.name, quantity: i.quantity })),
         })
         await sendWhatsAppNotification(formData.phone, buyerQrisMsg)
@@ -432,7 +432,7 @@ export async function createOrder(
           orderNumber,
           customerName: formData.name,
           headline: 'PESANAN COD DITERIMA',
-          body: `Terima kasih telah berbelanja di PAWON Pondokrejo. Pesanan COD Anda sebesar Rp${totalAmount.toLocaleString('id-ID')} sudah diteruskan ke penjual dan sistem sedang mencarikan kurir pengantar.`,
+          body: `Terima kasih telah berbelanja di PAWON Pondokrejo. Pesanan COD Anda sebesar Rp${effectiveTotalAmount.toLocaleString('id-ID')} sudah diteruskan ke penjual dan sistem sedang mencarikan kurir pengantar.`,
           items: items.map((i) => ({ name: i.name, quantity: i.quantity })),
         })
         await sendWhatsAppNotification(formData.phone, buyerCodMsg)
@@ -446,7 +446,7 @@ export async function createOrder(
             customerName: formData.name,
             deliveryAddress: formData.address,
             paymentMethod: 'cod',
-            totalAmount,
+            totalAmount: effectiveTotalAmount,
             items: enrichedItems,
           })
           await sendWhatsAppNotification(roundRobinResult.courier.phone, courierMsg)

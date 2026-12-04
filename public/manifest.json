@@ -1,16 +1,24 @@
 {
-  "name": "PAWON - Pasar Warga Pondokrejo",
+  "name": "PAWON — Pasar Warga Pondokrejo",
   "short_name": "PAWON",
-  "description": "Pasar Digital Resmi Kalurahan Pondokrejo",
+  "description": "Marketplace Digital UMKM & Jasa Kalurahan Pondokrejo",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#16a34a",
   "icons": [
     {
-      "src": "/logo.webp",
-      "sizes": "192x192 512x512",
-      "type": "image/webp"
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
     }
   ]
 }

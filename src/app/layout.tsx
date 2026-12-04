@@ -4,6 +4,7 @@ import "./globals.css";
 import Navbar from "@/components/Navbar";
 import { SanityLive } from "@/sanity/lib/live";
 import { CartProvider } from "@/context/CartContext";
+import PwaInstallToast from "@/components/PwaInstallToast";
 import Link from "next/link";
 import Image from "next/image";
 import { headers } from "next/headers";
@@ -88,8 +89,8 @@ export const metadata: Metadata = {
     images: ["/logo.webp"],
   },
   icons: {
-    icon: "/logo.webp",
-    apple: "/logo.webp",
+    icon: "/icon-192.png",
+    apple: "/icon-192.png",
   },
   appleWebApp: {
     capable: true,
@@ -133,6 +134,7 @@ export default async function RootLayout({
           <main className="flex-grow">
             {children}
           </main>
+          <PwaInstallToast />
           {!hideFooter && (
             <footer className="border-t bg-white pt-16 pb-8 print:hidden">
               <div className="container mx-auto px-4">

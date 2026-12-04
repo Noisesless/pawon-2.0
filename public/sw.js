@@ -1,1 +1,14 @@
-importScripts('https://cdn.pushalert.co/sw_a1424bc518ca92c9485112c7e2c81e22.js');
+const CACHE_NAME = 'pawon-v1';
+
+self.addEventListener('install', () => {
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
+  event.respondWith(fetch(event.request));
+});

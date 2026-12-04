@@ -181,12 +181,17 @@ export default function MobileCheckoutPage() {
     }
     const timer = setInterval(() => {
       refreshQrisPaymentStatus(false)
-    }, 5000)
+    }, 4000)
     return () => clearInterval(timer)
   }, [success, orderInfo])
 
+  useEffect(() => {
+    if (items.length === 0 && !success) {
+      router.push('/cart')
+    }
+  }, [items.length, success, router])
+
   if (items.length === 0 && !success) {
-    router.push('/cart')
     return null
   }
 
@@ -225,15 +230,11 @@ export default function MobileCheckoutPage() {
                 className="w-full bg-green-600 text-white font-black py-4 rounded-3xl shadow-lg shadow-green-600/20 active:scale-95 transition-all flex items-center justify-center gap-2 disabled:opacity-60"
               >
                 {checkingPayment ? <Loader2 className="w-5 h-5 animate-spin" /> : null}
-                <span>{checkingPayment ? 'Memeriksa...' : 'Saya Sudah Bayar / Cek Status'}</span>
+                <span>{checkingPayment ? 'Memeriksa...' : 'Cek Status Pembayaran QRIS'}</span>
               </button>
-              <button
-                type="button"
-                onClick={() => router.push(`/track/${orderInfo.orderNumber}`)}
-                className="w-full bg-slate-100 text-slate-800 font-black py-3.5 rounded-3xl text-sm active:scale-95 transition-all"
-              >
-                Lacak Status Pesanan
-              </button>
+              <p className="text-xs font-medium text-slate-500">
+                Layar otomatis berlanjut setelah Admin mengonfirmasi pembayaran Anda masuk.
+              </p>
             </div>
           </div>
         </div>
@@ -321,10 +322,13 @@ export default function MobileCheckoutPage() {
                 />
               </div>
               <div className="relative">
+                <label className="block text-xs font-bold text-slate-600 mb-2 ml-1">
+                  Alamat dan Ciri-Ciri / Patokan Rumah
+                </label>
                 <textarea
                   required
                   rows={3}
-                  placeholder="Alamat Lengkap di Pondokrejo"
+                  placeholder="Contoh: Dusun Glagahmalang RT 01, rumah cat hijau dekat Masjid / timur perempatan"
                   className="w-full p-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-green-600 outline-none transition-all font-bold text-slate-900"
                   value={formData.address}
                   onChange={(e) => setFormData({ ...formData, address: e.target.value })}
@@ -435,13 +439,11 @@ export default function MobileCheckoutPage() {
               </button>
             </div>
             {formData.paymentMethod === 'qris' && (
-              <div className="mt-6">
-                <DynamicQrisCard
-                  amount={effectiveGrandTotal}
-                  merchantName={qrisConfig.qrisMerchantName}
-                  nmid={qrisConfig.qrisNmid}
-                  staticPayload={qrisConfig.qrisStaticPayload}
-                />
+              <div className="mt-6 p-4 bg-green-50 rounded-2xl text-left border border-green-100 flex items-start gap-3">
+                <span className="text-green-600 mt-0.5"><Info className="w-5 h-5" /></span>
+                <p className="text-xs font-bold text-green-900 leading-relaxed">
+                  Kode QRIS Dinamis tampil pada langkah berikutnya setelah pesanan dicatat. Pembayaran wajib dikonfirmasi Admin sebelum diproses ke penjual &amp; kurir.
+                </p>
               </div>
             )}
             {formData.paymentMethod === 'cod' && (
@@ -468,7 +470,7 @@ export default function MobileCheckoutPage() {
           ) : (
             <>
               <CheckCircle className="w-6 h-6" />
-              <span>{formData.paymentMethod === 'qris' ? 'Lanjut ke Pembayaran QRIS' : 'Konfirmasi Pesanan (COD)'}</span>
+              <span>{formData.paymentMethod === 'qris' ? 'Buat Pesanan & Bayar QRIS' : 'Konfirmasi Pesanan (COD)'}</span>
             </>
           )}
         </button>

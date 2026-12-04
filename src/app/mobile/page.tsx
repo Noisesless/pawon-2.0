@@ -10,7 +10,7 @@ import { Product, Banner, Category, Service, Article } from "@/types";
 import { Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { BadgeCheck } from "lucide-react";
+import { BadgeCheck, Store, Truck, Search, Rocket } from "lucide-react";
 
 interface Props {
   searchParams: Promise<{ q?: string }>;
@@ -67,6 +67,38 @@ export default async function MobileHome({ searchParams }: Props) {
             <SearchFilter />
           </Suspense>
         </div>
+
+        {!isSearching && (
+          <div className="grid grid-cols-3 gap-2.5">
+            <Link
+              href="/lapak"
+              className="bg-white border border-slate-100 rounded-2xl p-3 flex flex-col items-center text-center gap-1.5 active:scale-95 transition-transform"
+            >
+              <span className="w-9 h-9 rounded-xl bg-green-50 text-green-700 flex items-center justify-center">
+                <Store className="w-4 h-4" />
+              </span>
+              <span className="text-[11px] font-black text-slate-900 leading-tight">Login Penjual</span>
+            </Link>
+            <Link
+              href="/kurir"
+              className="bg-white border border-slate-100 rounded-2xl p-3 flex flex-col items-center text-center gap-1.5 active:scale-95 transition-transform"
+            >
+              <span className="w-9 h-9 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center">
+                <Truck className="w-4 h-4" />
+              </span>
+              <span className="text-[11px] font-black text-slate-900 leading-tight">Login Kurir</span>
+            </Link>
+            <Link
+              href="/track"
+              className="bg-white border border-slate-100 rounded-2xl p-3 flex flex-col items-center text-center gap-1.5 active:scale-95 transition-transform"
+            >
+              <span className="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
+                <Search className="w-4 h-4" />
+              </span>
+              <span className="text-[11px] font-black text-slate-900 leading-tight">Lacak Order</span>
+            </Link>
+          </div>
+        )}
 
         {isSearching ? (
           <section className="animate-in fade-in slide-in-from-top-4 duration-500">
@@ -247,7 +279,10 @@ export default async function MobileHome({ searchParams }: Props) {
             <section className="pb-10">
               <div className="bg-slate-900 rounded-[2.5rem] p-8 text-white relative overflow-hidden">
                 <div className="relative z-10 text-center">
-                   <h3 className="text-2xl font-black mb-4">Ingin Usaha Naik Kelas? 🚀</h3>
+                   <h3 className="text-2xl font-black mb-4 inline-flex items-center justify-center gap-2">
+                     <Rocket className="w-6 h-6 text-green-400" />
+                     <span>Ingin Usaha Naik Kelas?</span>
+                   </h3>
                    <p className="text-slate-400 text-sm mb-6 leading-relaxed">Dapatkan mentoring, bantuan modal, dan pelatihan gratis dari Inkubator UMKM Pondokrejo.</p>
                    <Link href="/inkubator" className="block w-full bg-green-600 text-white font-black py-4 rounded-2xl shadow-xl active:scale-95 transition-all">
                       Pelajari Program
@@ -256,22 +291,30 @@ export default async function MobileHome({ searchParams }: Props) {
                 <div className="absolute top-0 right-0 w-32 h-32 bg-green-500/10 blur-2xl rounded-full -mr-16 -mt-16"></div>
               </div>
             </section>
-            {/* Registration CTA */}
+            {/* Portal & Registration CTA */}
             <section className="pb-10">
-              <div className="grid grid-cols-1 gap-4">
-                <Link href="/mobile/register-vendor" className="bg-white border border-slate-100 rounded-2xl p-6 flex flex-col items-center justify-center text-center shadow-sm active:scale-95 transition-all">
-                  <div className="w-12 h-12 bg-green-100 text-green-600 rounded-full flex items-center justify-center mb-3">
-                    <span className="text-xl">🏪</span>
+              <div className="grid grid-cols-2 gap-3">
+                <Link href="/lapak" className="bg-white border border-slate-100 rounded-2xl p-5 flex flex-col items-center justify-center text-center active:scale-95 transition-all">
+                  <div className="w-11 h-11 bg-green-100 text-green-700 rounded-full flex items-center justify-center mb-2.5">
+                    <Store className="w-5 h-5" />
                   </div>
-                  <h4 className="font-black text-slate-900 mb-1">Daftar Jadi Penjual</h4>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Buka Lapak Anda</p>
+                  <h4 className="font-black text-sm text-slate-900 mb-0.5">Login Penjual</h4>
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Kelola Lapak</p>
                 </Link>
-                <Link href="/mobile/register-courier" className="bg-white border border-slate-100 rounded-2xl p-6 flex flex-col items-center justify-center text-center shadow-sm active:scale-95 transition-all">
-                  <div className="w-12 h-12 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center mb-3">
-                    <span className="text-xl">🛵</span>
+                <Link href="/kurir" className="bg-white border border-slate-100 rounded-2xl p-5 flex flex-col items-center justify-center text-center active:scale-95 transition-all">
+                  <div className="w-11 h-11 bg-blue-100 text-blue-700 rounded-full flex items-center justify-center mb-2.5">
+                    <Truck className="w-5 h-5" />
                   </div>
-                  <h4 className="font-black text-slate-900 mb-1">Daftar Jadi Kurir</h4>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Antar Pesanan Warga</p>
+                  <h4 className="font-black text-sm text-slate-900 mb-0.5">Login Kurir</h4>
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Portal Tugas</p>
+                </Link>
+                <Link href="/mobile/register-vendor" className="bg-slate-50 border border-slate-100 rounded-2xl p-4 flex flex-col items-center justify-center text-center active:scale-95 transition-all">
+                  <h4 className="font-black text-xs text-slate-700 mb-0.5">Daftar Penjual Baru</h4>
+                  <p className="text-[10px] font-bold text-slate-400">Buka UMKM</p>
+                </Link>
+                <Link href="/mobile/register-courier" className="bg-slate-50 border border-slate-100 rounded-2xl p-4 flex flex-col items-center justify-center text-center active:scale-95 transition-all">
+                  <h4 className="font-black text-xs text-slate-700 mb-0.5">Daftar Kurir Baru</h4>
+                  <p className="text-[10px] font-bold text-slate-400">Gabung Kurir</p>
                 </Link>
               </div>
             </section>

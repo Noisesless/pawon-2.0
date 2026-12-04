@@ -199,7 +199,7 @@ export async function runCourierTimeoutCheck(options: {
         courierOfferedAt,
         rejectedCourierIds,
         courier->{_id, name, phone},
-        items[]{ quantity, product->{name, vendor->{name}} }
+        items[]{ quantity, product->{name, vendor->{name, address, phone, latitude, longitude}} }
       }`,
       {},
       { cache: 'no-store' }
@@ -284,6 +284,10 @@ export async function runCourierTimeoutCheck(options: {
           name: i.product?.name || 'Produk',
           quantity: i.quantity || 1,
           vendorName: i.product?.vendor?.name,
+          vendorAddress: i.product?.vendor?.address,
+          vendorPhone: i.product?.vendor?.phone,
+          vendorLat: i.product?.vendor?.latitude ?? null,
+          vendorLng: i.product?.vendor?.longitude ?? null,
         })),
         notice: `Dialihkan otomatis karena ${currentCourierName} tidak merespons dalam ${timeoutMinutes} menit.`,
       })

@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname } from 'next/navigation'
-import { ShoppingCart, User } from 'lucide-react'
+import { ShoppingCart, User, Store, Truck } from 'lucide-react'
 import { useCart } from '@/context/CartContext'
 
 export default function Navbar() {
@@ -42,8 +42,22 @@ export default function Navbar() {
           <Link href="/info" className="hover:text-green-600 transition-colors">Info</Link>
         </div>
 
-        {/* Icons */}
-        <div className="flex items-center gap-2 sm:gap-4">
+        {/* Icons & Quick Portals */}
+        <div className="flex items-center gap-2 sm:gap-3">
+          <Link
+            href="/lapak"
+            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 hover:bg-green-50 text-slate-700 hover:text-green-700 rounded-xl transition-colors text-xs font-bold border border-slate-100"
+          >
+            <Store className="w-4 h-4" />
+            <span>Penjual</span>
+          </Link>
+          <Link
+            href="/kurir"
+            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 hover:bg-blue-50 text-slate-700 hover:text-blue-700 rounded-xl transition-colors text-xs font-bold border border-slate-100"
+          >
+            <Truck className="w-4 h-4" />
+            <span>Kurir</span>
+          </Link>
           <Link href="/cart" className="relative p-3 hover:bg-green-50 rounded-2xl transition-colors group">
             <ShoppingCart className="w-6 h-6 text-slate-700 group-hover:text-green-600" />
             {totalItems > 0 && (

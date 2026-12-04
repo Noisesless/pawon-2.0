@@ -15,6 +15,8 @@ import {
   Loader2,
   X,
   MapPin,
+  Search,
+  Download,
 } from 'lucide-react'
 import {
   saveVendor,
@@ -44,6 +46,41 @@ export default function AdminPartnersTab({
   const [vendorModal, setVendorModal] = useState<any | null>(null)
   const [courierModal, setCourierModal] = useState<any | null>(null)
   const [customerModal, setCustomerModal] = useState<any | null>(null)
+  const [customerSearch, setCustomerSearch] = useState('')
+
+  const filteredCustomers = customers.filter((c) => {
+    const q = customerSearch.trim().toLowerCase()
+    if (!q) return true
+    return (
+      String(c.name || '').toLowerCase().includes(q) ||
+      String(c.phone || '').toLowerCase().includes(q) ||
+      String(c.address || '').toLowerCase().includes(q)
+    )
+  })
+
+  const exportCustomersCsv = () => {
+    const safeCell = (val: unknown) => {
+      const s = String(val ?? '').replace(/"/g, '""')
+      const neutralized = /^[=+\-@]/.test(s) ? `'${s}` : s
+      return `"${neutralized}"`
+    }
+    const headers = ['Nama', 'WhatsApp', 'Alamat & Patokan', 'Status Verifikasi', 'Order Sukses', 'Order Batal', 'PIN']
+    const rows = filteredCustomers.map((c) => [
+      safeCell(c.name),
+      safeCell(c.phone),
+      safeCell(c.address),
+      safeCell(c.isVerified ? 'Terverifikasi' : 'Belum Verifikasi'),
+      safeCell(c.successfulOrders ?? 0),
+      safeCell(c.failedOrders ?? 0),
+      safeCell(c.pin || '123456'),
+    ])
+    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(blob)
+    link.download = 'data-warga-pawon.csv'
+    link.click()
+  }
 
   const handleImageUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
@@ -408,56 +445,126 @@ export default function AdminPartnersTab({
         </div>
       )}
 
-      {/* 3. CUSTOMERS LIST */}
+      {/* 3. CUSTOMERS TABLE & SEARCH */}
       {subTab === 'customers' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {customers.map((cust) => (
-            <div
-              key={cust._id}
-              className="bg-[var(--vibe-surface)] p-5 rounded-2xl border border-[var(--vibe-border)] flex flex-col justify-between gap-3"
-            >
-              <div>
-                <div className="flex items-center justify-between">
-                  <h4 className="text-base font-black text-[var(--vibe-text-main)]">
-                    {cust.name}
-                  </h4>
-                  <span
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-black ${
-                      cust.isVerified
-                        ? 'bg-green-100 text-green-700'
-                        : 'bg-slate-100 text-slate-600'
-                    }`}
-                  >
-                    {cust.isVerified ? 'Warga Terverifikasi' : 'Belum Verifikasi'}
-                  </span>
-                </div>
-                <p className="text-xs font-bold text-[var(--vibe-text-sub)] mt-1">
-                  WA: {cust.phone} • PIN: {cust.pin || '123456'}
-                </p>
-                <p className="text-xs text-[var(--vibe-text-sub)] mt-1 line-clamp-2">
-                  {cust.address}
-                </p>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3 border-t border-[var(--vibe-border)]">
-                <button
-                  type="button"
-                  onClick={() => setCustomerModal({ ...cust })}
-                  className="px-3 py-1.5 rounded-xl bg-[var(--vibe-surface-sub)] text-xs font-black inline-flex items-center gap-1.5"
-                >
-                  <Edit3 className="w-3.5 h-3.5" />
-                  <span>Ubah</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDelete(cust._id, `Data Warga ${cust.name}`)}
-                  className="p-2 rounded-xl bg-red-50 text-red-600"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
+        <div className="space-y-4">
+          <div className="bg-[var(--vibe-surface)] p-4 rounded-2xl border border-[var(--vibe-border)] flex flex-wrap items-center justify-between gap-3">
+            <div className="relative flex-1 min-w-[220px]">
+              <Search className="w-4 h-4 text-[var(--vibe-text-sub)] absolute left-3 top-3" />
+              <input
+                type="text"
+                value={customerSearch}
+                onChange={(e) => setCustomerSearch(e.target.value)}
+                placeholder="Cari nama, nomor WA, atau alamat warga..."
+                className="w-full pl-9 pr-3 py-2 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-xs font-bold"
+              />
             </div>
-          ))}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={exportCustomersCsv}
+                className="px-3.5 py-2 rounded-xl bg-[var(--vibe-surface-sub)] text-xs font-black inline-flex items-center gap-1.5 border border-[var(--vibe-border)]"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Ekspor CSV</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setCustomerModal({
+                    name: '',
+                    phone: '',
+                    address: '',
+                    pin: '123456',
+                    isVerified: true,
+                  })
+                }
+                className="px-3.5 py-2 rounded-xl bg-[var(--vibe-accent-1)] text-white text-xs font-black inline-flex items-center gap-1.5"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Tambah Warga</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="bg-[var(--vibe-surface)] rounded-2xl border border-[var(--vibe-border)] overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse min-w-[720px]">
+                <thead>
+                  <tr className="bg-[var(--vibe-surface-sub)] border-b border-[var(--vibe-border)] text-[11px] font-black uppercase tracking-wider text-[var(--vibe-text-sub)]">
+                    <th className="py-3 px-4">Nama Warga</th>
+                    <th className="py-3 px-4">WhatsApp</th>
+                    <th className="py-3 px-4">Alamat &amp; Patokan</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4">Riwayat</th>
+                    <th className="py-3 px-4">PIN</th>
+                    <th className="py-3 px-4 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--vibe-border)] text-xs">
+                  {filteredCustomers.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-10 text-center text-[var(--vibe-text-sub)] font-bold">
+                        Tidak ada data warga yang cocok.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredCustomers.map((cust) => (
+                      <tr key={cust._id} className="hover:bg-[var(--vibe-surface-sub)]/60">
+                        <td className="py-3 px-4 font-black text-[var(--vibe-text-main)]">
+                          {cust.name}
+                        </td>
+                        <td className="py-3 px-4 font-bold text-[var(--vibe-text-sub)]">
+                          {cust.phone}
+                        </td>
+                        <td className="py-3 px-4 text-[var(--vibe-text-sub)] max-w-[260px]">
+                          <span className="line-clamp-2">{cust.address || '-'}</span>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span
+                            className={`px-2.5 py-1 rounded-full text-[11px] font-black whitespace-nowrap ${
+                              cust.isVerified
+                                ? 'bg-green-100 text-green-700'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {cust.isVerified ? 'Terverifikasi' : 'Belum Verifikasi'}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 font-bold text-[var(--vibe-text-main)] whitespace-nowrap">
+                          <span className="text-green-700">{cust.successfulOrders ?? 0} sukses</span>
+                          {' • '}
+                          <span className="text-red-600">{cust.failedOrders ?? 0} batal</span>
+                        </td>
+                        <td className="py-3 px-4 font-mono font-bold text-[var(--vibe-text-sub)]">
+                          {cust.pin || '123456'}
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setCustomerModal({ ...cust })}
+                              className="px-2.5 py-1.5 rounded-lg bg-[var(--vibe-surface-sub)] text-xs font-black inline-flex items-center gap-1"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>Ubah</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(cust._id, `Data Warga ${cust.name}`)}
+                              className="p-1.5 rounded-lg bg-red-50 text-red-600"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       )}
 
@@ -730,7 +837,7 @@ export default function AdminPartnersTab({
                 await onRefresh()
               } else alert(res.error)
             }}
-            className="bg-[var(--vibe-surface)] rounded-2xl border border-[var(--vibe-border)] p-6 w-full max-w-md space-y-4"
+            className="bg-[var(--vibe-surface)] rounded-2xl border border-[var(--vibe-border)] p-6 w-full max-w-md max-h-[90dvh] overflow-y-auto space-y-4"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-black text-[var(--vibe-text-main)]">
@@ -902,7 +1009,7 @@ export default function AdminPartnersTab({
                 await onRefresh()
               } else alert(res.error)
             }}
-            className="bg-[var(--vibe-surface)] rounded-2xl border border-[var(--vibe-border)] p-6 w-full max-w-md space-y-4"
+            className="bg-[var(--vibe-surface)] rounded-2xl border border-[var(--vibe-border)] p-6 w-full max-w-md max-h-[90dvh] overflow-y-auto space-y-4"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-black text-[var(--vibe-text-main)]">
