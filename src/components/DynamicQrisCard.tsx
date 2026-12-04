@@ -20,6 +20,7 @@ interface DynamicQrisCardProps {
   nmid?: string
   staticPayload?: string
   expiryMinutes?: number
+  expiresAt?: string | null
 }
 
 export default function DynamicQrisCard({
@@ -27,23 +28,42 @@ export default function DynamicQrisCard({
   merchantName = 'PAWON PONDOKREJO',
   nmid = 'ID1026654710957',
   staticPayload = DEFAULT_PAWON_STATIC_QRIS,
-  expiryMinutes = 15,
+  expiryMinutes = 20,
+  expiresAt = null,
 }: DynamicQrisCardProps) {
-  const [secondsLeft, setSecondsLeft] = useState(expiryMinutes * 60)
+  const computeRemainingSeconds = () => {
+    if (expiresAt) {
+      const endMs = new Date(expiresAt).getTime()
+      if (!Number.isNaN(endMs)) {
+        return Math.max(0, Math.floor((endMs - Date.now()) / 1000))
+      }
+    }
+    return Math.max(60, Math.round(expiryMinutes) * 60)
+  }
+
+  const [secondsLeft, setSecondsLeft] = useState(computeRemainingSeconds)
   const [copiedAmount, setCopiedAmount] = useState(false)
   const [downloaded, setDownloaded] = useState(false)
   const qrWrapperRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    setSecondsLeft(expiryMinutes * 60)
-  }, [amount, expiryMinutes])
+    setSecondsLeft(computeRemainingSeconds())
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [amount, expiryMinutes, expiresAt])
 
   useEffect(() => {
     const interval = setInterval(() => {
+      if (expiresAt) {
+        const endMs = new Date(expiresAt).getTime()
+        if (!Number.isNaN(endMs)) {
+          setSecondsLeft(Math.max(0, Math.floor((endMs - Date.now()) / 1000)))
+          return
+        }
+      }
       setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0))
     }, 1000)
     return () => clearInterval(interval)
-  }, [])
+  }, [expiresAt])
 
   const formatTimer = (totalSeconds: number) => {
     const mins = Math.floor(totalSeconds / 60)
@@ -241,7 +261,7 @@ export default function DynamicQrisCard({
           >
             {formatTimer(secondsLeft)}
           </strong>
-          {secondsLeft === 0 && (
+          {secondsLeft === 0 && !expiresAt && (
             <button
               type="button"
               onClick={() => setSecondsLeft(expiryMinutes * 60)}

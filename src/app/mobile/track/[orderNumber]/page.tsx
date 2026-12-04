@@ -20,6 +20,8 @@ import {
 } from 'lucide-react'
 import Link from 'next/link'
 import CompleteOrderButton from '@/components/CompleteOrderButton'
+import TrackQrisPaymentBox from '@/components/TrackQrisPaymentBox'
+import { getPublicPaymentSettings } from '@/app/actions/order'
 
 interface Props {
   params: Promise<{ orderNumber: string }>
@@ -96,6 +98,12 @@ export default async function MobileOrderDetailPage({ params }: Props) {
   const isService = order.orderCategory === 'service'
   const status = statusConfig[order.status] || statusConfig.pending
   const StatusIcon = status.icon
+  const showPendingQrisBox =
+    order.paymentMethod === 'qris' &&
+    order.paymentStatus !== 'paid' &&
+    order.status !== 'cancelled'
+  const qrisSettingsRes = showPendingQrisBox ? await getPublicPaymentSettings() : null
+  const qrisConfig = qrisSettingsRes?.data
 
   return (
     <div className="flex flex-col min-h-screen bg-white">
@@ -127,6 +135,19 @@ export default async function MobileOrderDetailPage({ params }: Props) {
             )}
           </div>
         </div>
+
+        {showPendingQrisBox && qrisConfig && (
+          <TrackQrisPaymentBox
+            compact
+            orderNumber={order.orderNumber}
+            amount={order.totalAmount}
+            createdAt={order._createdAt}
+            timeoutMinutes={qrisConfig.qrisTimeoutMinutes ?? 20}
+            merchantName={qrisConfig.qrisMerchantName}
+            nmid={qrisConfig.qrisNmid}
+            staticPayload={qrisConfig.qrisStaticPayload}
+          />
+        )}
 
         {/* Order Info */}
         <div className="space-y-8">
@@ -171,9 +192,11 @@ export default async function MobileOrderDetailPage({ params }: Props) {
               Daftar {isService ? 'Layanan' : 'Produk'}
             </h3>
             <div className="space-y-4">
-              {isService && order.serviceItem ? (
+              {isService && (order.serviceItem || order.serviceNameSnapshot) ? (
                 <div className="flex justify-between items-center bg-white p-4 rounded-2xl border border-slate-100 shadow-sm">
-                  <span className="font-bold text-slate-700 text-sm">{order.serviceItem.name}</span>
+                  <span className="font-bold text-slate-700 text-sm">
+                    {order.serviceItem?.name || order.serviceNameSnapshot || 'Layanan Jasa'}
+                  </span>
                   <span className="font-black text-slate-900 text-sm">
                     Rp{order.totalAmount.toLocaleString('id-ID')}
                   </span>
@@ -189,7 +212,7 @@ export default async function MobileOrderDetailPage({ params }: Props) {
                         {item.quantity}x
                       </span>
                       <span className="font-bold text-slate-700 text-sm">
-                        {item.product?.name || 'Produk'}
+                        {item.product?.name || item.productNameSnapshot || 'Produk'}
                       </span>
                     </div>
                     <span className="font-black text-slate-900 text-sm">

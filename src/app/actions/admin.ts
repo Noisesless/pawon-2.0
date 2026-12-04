@@ -398,6 +398,7 @@ export async function fetchAdminDashboardData() {
           sopDeliveredCompleteHours,
           sopProcessingCancelHours,
           sopCourierTimeoutMinutes,
+          sopQrisTimeoutMinutes,
           sopLastRunAt
         }`,
         {},
@@ -469,6 +470,8 @@ export async function fetchAdminDashboardData() {
         Number(rawAppSettings?.sopProcessingCancelHours) || 48,
       sopCourierTimeoutMinutes:
         Number(rawAppSettings?.sopCourierTimeoutMinutes) || 5,
+      sopQrisTimeoutMinutes:
+        Number(rawAppSettings?.sopQrisTimeoutMinutes) || 20,
       sopLastRunAt: rawAppSettings?.sopLastRunAt || null,
     }
 
@@ -790,6 +793,7 @@ export async function saveAppSettings(data: {
   sopDeliveredCompleteHours?: number
   sopProcessingCancelHours?: number
   sopCourierTimeoutMinutes?: number
+  sopQrisTimeoutMinutes?: number
 }) {
   try {
     const cleanPayload = data.qrisStaticPayload.trim() || DEFAULT_PAWON_STATIC_QRIS
@@ -892,6 +896,10 @@ export async function saveAppSettings(data: {
       sopCourierTimeoutMinutes: Math.max(
         1,
         Number(data.sopCourierTimeoutMinutes) || 5
+      ),
+      sopQrisTimeoutMinutes: Math.max(
+        1,
+        Number(data.sopQrisTimeoutMinutes) || 20
       ),
     }
 

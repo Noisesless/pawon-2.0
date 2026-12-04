@@ -181,6 +181,13 @@ export const appSettingsType = defineType({
       description: 'Jika kurir antrean tidak merespons melewati batas menit ini, tugas dialihkan otomatis ke kurir aktif berikutnya.',
     }),
     defineField({
+      name: 'sopQrisTimeoutMinutes',
+      title: 'Batas Pembayaran QRIS (Menit)',
+      type: 'number',
+      initialValue: 20,
+      description: 'Pesanan QRIS yang belum dibayar / belum diverifikasi lunas melebihi batas menit ini akan dibatalkan otomatis.',
+    }),
+    defineField({
       name: 'sopLastRunAt',
       title: 'Waktu Terakhir Worker SOP Berjalan',
       type: 'datetime',

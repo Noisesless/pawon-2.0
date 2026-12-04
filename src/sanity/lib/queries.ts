@@ -334,6 +334,7 @@ export const APP_SETTINGS_QUERY = defineQuery(`
     sopDeliveredCompleteHours,
     sopProcessingCancelHours,
     sopCourierTimeoutMinutes,
+    sopQrisTimeoutMinutes,
     sopLastRunAt
   }
 `)
@@ -363,11 +364,13 @@ export const ORDER_BY_NUMBER_QUERY = defineQuery(`
       _key,
       quantity,
       price,
+      productNameSnapshot,
       "product": product->{
         name,
         image
       }
     },
+    serviceNameSnapshot,
     "courier": courier->{
       name,
       phone,

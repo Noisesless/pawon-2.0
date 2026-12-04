@@ -20,6 +20,8 @@ import {
 } from 'lucide-react'
 import Link from 'next/link'
 import CompleteOrderButton from '@/components/CompleteOrderButton'
+import TrackQrisPaymentBox from '@/components/TrackQrisPaymentBox'
+import { getPublicPaymentSettings } from '@/app/actions/order'
 
 interface Props {
   params: Promise<{ orderNumber: string }>
@@ -138,14 +140,22 @@ const ORDER_BY_NUMBER_WITH_SERVICE = `*[_type == "order" && orderNumber == $orde
   "items": items[]{
     quantity,
     price,
+    productNameSnapshot,
     "product": product->{name, "image": image.asset->url}
   },
+  serviceNameSnapshot,
   "serviceItem": serviceItem->{
     name,
     price,
     priceType
   },
-  "courier": courier->{name, phone}
+  "courier": courier->{
+    name,
+    phone,
+    vehicleInfo,
+    plateNumber,
+    "photoUrl": photo.asset->url
+  }
 }`
 
 export default async function OrderResultPage({ params }: Props) {
@@ -158,6 +168,14 @@ export default async function OrderResultPage({ params }: Props) {
   if (!order) {
     notFound()
   }
+
+  const showPendingQrisBox =
+    order.paymentMethod === 'qris' &&
+    order.paymentStatus !== 'paid' &&
+    order.status !== 'cancelled'
+
+  const qrisSettingsRes = showPendingQrisBox ? await getPublicPaymentSettings() : null
+  const qrisConfig = qrisSettingsRes?.data
 
   const isService = order.orderCategory === 'service'
   const config = isService ? serviceStatusConfig : productStatusConfig
@@ -200,6 +218,18 @@ export default async function OrderResultPage({ params }: Props) {
           </div>
 
           <div className="p-8">
+            {showPendingQrisBox && qrisConfig && (
+              <TrackQrisPaymentBox
+                orderNumber={order.orderNumber}
+                amount={order.totalAmount}
+                createdAt={order._createdAt}
+                timeoutMinutes={qrisConfig.qrisTimeoutMinutes ?? 20}
+                merchantName={qrisConfig.qrisMerchantName}
+                nmid={qrisConfig.qrisNmid}
+                staticPayload={qrisConfig.qrisStaticPayload}
+              />
+            )}
+
             {/* Real-time Timeline */}
             {visibleTimeline.length > 0 && (
               <div className="mb-12">
@@ -346,7 +376,7 @@ export default async function OrderResultPage({ params }: Props) {
                 Rincian {isService ? 'Layanan' : 'Barang'}
               </h3>
 
-              {isService && order.serviceItem ? (
+              {isService && (order.serviceItem || order.serviceNameSnapshot) ? (
                 <div className="space-y-4">
                   <div className="flex justify-between items-center border-b pb-4 last:border-0">
                     <div className="flex gap-4 items-center">
@@ -354,11 +384,13 @@ export default async function OrderResultPage({ params }: Props) {
                         <Briefcase className="w-6 h-6" />
                       </div>
                       <div>
-                        <p className="font-bold text-gray-800">{order.serviceItem.name}</p>
+                        <p className="font-bold text-gray-800">
+                          {order.serviceItem?.name || order.serviceNameSnapshot || 'Layanan Jasa'}
+                        </p>
                         <p className="text-xs text-gray-500 uppercase tracking-widest">
-                          {order.serviceItem.priceType === 'fixed'
+                          {order.serviceItem?.priceType === 'fixed'
                             ? 'Harga Pas'
-                            : order.serviceItem.priceType === 'hourly'
+                            : order.serviceItem?.priceType === 'hourly'
                               ? 'Per Jam'
                               : 'Mulai Dari'}
                         </p>
@@ -381,7 +413,9 @@ export default async function OrderResultPage({ params }: Props) {
                           {item.quantity}x
                         </div>
                         <div>
-                          <p className="font-bold text-gray-800">{item.product?.name}</p>
+                          <p className="font-bold text-gray-800">
+                            {item.product?.name || item.productNameSnapshot || 'Produk'}
+                          </p>
                           <p className="text-xs text-gray-500">
                             @ Rp {item.price?.toLocaleString('id-ID')}
                           </p>
@@ -411,7 +445,15 @@ export default async function OrderResultPage({ params }: Props) {
               </div>
 
               <div className="mt-4 pt-4 border-t flex justify-between items-center">
-                <span className="text-xl font-bold text-gray-500">Total Tagihan (Estimasi)</span>
+                <span className="text-xl font-bold text-gray-500">
+                  {order.paymentMethod === 'qris'
+                    ? order.paymentStatus === 'paid'
+                      ? 'Total QRIS (Lunas)'
+                      : 'Total QRIS (Menunggu Verifikasi)'
+                    : isService
+                      ? 'Total Tagihan (Estimasi)'
+                      : 'Total COD'}
+                </span>
                 <span className="text-3xl font-black text-green-700">
                   Rp {order.totalAmount.toLocaleString('id-ID')}
                 </span>

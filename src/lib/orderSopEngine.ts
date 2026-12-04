@@ -15,6 +15,7 @@ export interface SopConfig {
   sopDeliveredCompleteHours: number
   sopProcessingCancelHours: number
   sopCourierTimeoutMinutes: number
+  sopQrisTimeoutMinutes?: number
   sopLastRunAt?: string | null
   adminPhone?: string
 }
@@ -58,6 +59,7 @@ const DEFAULT_SOP: SopConfig = {
   sopDeliveredCompleteHours: 24,
   sopProcessingCancelHours: 48,
   sopCourierTimeoutMinutes: 5,
+  sopQrisTimeoutMinutes: 20,
 }
 
 function getWriteClient() {
@@ -94,6 +96,31 @@ export function classifyOrderForSop(
   const isLegacySilent = ageSinceCreatedHours > 168
 
   if (order.status === 'pending') {
+    if (order.paymentMethod === 'qris' && order.paymentStatus !== 'paid') {
+      const qrisTimeoutMinutes = Math.max(
+        1,
+        Number(config.sopQrisTimeoutMinutes) || DEFAULT_SOP.sopQrisTimeoutMinutes || 20
+      )
+      const ageMinutes = (nowMs - createdMs) / 60000
+      if (ageMinutes >= qrisTimeoutMinutes) {
+        return {
+          _id: order._id,
+          orderNumber: order.orderNumber,
+          customerName: order.customerName || 'Warga',
+          customerPhone: order.customerPhone,
+          customerId: order.customerId,
+          paymentMethod: order.paymentMethod,
+          paymentStatus: order.paymentStatus,
+          status: order.status,
+          ageHours: Math.max(1, Math.round(ageMinutes / 60)),
+          isLegacySilent,
+          action: 'auto_cancel_pending',
+          reason: `Batal otomatis: Pembayaran QRIS tidak diselesaikan melewati batas ${qrisTimeoutMinutes} menit`,
+        }
+      }
+      return null
+    }
+
     if (ageSinceCreatedHours >= config.sopPendingCancelHours) {
       const labelMethod = order.paymentMethod === 'qris' ? 'QRIS' : 'COD'
       return {
@@ -323,6 +350,101 @@ export async function runCourierTimeoutCheck(options: {
 }
 
 /**
+ * Mengecek pesanan QRIS yang masih pending & belum dibayar melewati `sopQrisTimeoutMinutes`
+ * (dijalankan setiap 1 menit di production worker agar pembatalan tepat waktu).
+ */
+export async function runQrisTimeoutCheck(options: {
+  dryRun?: boolean
+  nowMs?: number
+} = {}): Promise<{ cancelledCount: number }> {
+  const { dryRun = false, nowMs = Date.now() } = options
+  const client = getWriteClient()
+  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://pawon.pondokrejo.id'
+
+  const rawSettings = await client.fetch(
+    `*[_type == "appSettings"] | order(_updatedAt desc)[0]{ isSopAutoEnabled, sopQrisTimeoutMinutes }`,
+    {},
+    { cache: 'no-store' }
+  )
+
+  if (rawSettings?.isSopAutoEnabled === false) {
+    return { cancelledCount: 0 }
+  }
+
+  const qrisTimeoutMinutes = Math.max(
+    1,
+    Number(rawSettings?.sopQrisTimeoutMinutes) || DEFAULT_SOP.sopQrisTimeoutMinutes || 20
+  )
+
+  const pendingQrisOrders: any[] =
+    (await client.fetch(
+      `*[_type == "order" && !(_id in path("drafts.**")) && status == "pending" && paymentMethod == "qris" && paymentStatus != "paid"]{
+        _id,
+        _rev,
+        orderNumber,
+        customerName,
+        customerPhone,
+        paymentMethod,
+        paymentStatus,
+        status,
+        _createdAt,
+        _updatedAt
+      }`,
+      {},
+      { cache: 'no-store' }
+    )) || []
+
+  let cancelledCount = 0
+  const checkConfig: SopConfig = {
+    ...DEFAULT_SOP,
+    sopQrisTimeoutMinutes: qrisTimeoutMinutes,
+  }
+
+  for (const ord of pendingQrisOrders) {
+    const candidate = classifyOrderForSop(ord, checkConfig, nowMs)
+    if (!candidate) continue
+
+    if (dryRun) {
+      cancelledCount++
+      continue
+    }
+
+    const cleanId = String(ord._id).replace(/^drafts\./, '')
+    try {
+      let patch = client.patch(cleanId)
+      if (ord._rev && typeof patch.ifRevisionId === 'function') {
+        patch = patch.ifRevisionId(ord._rev)
+      }
+      await patch
+        .set({
+          status: 'cancelled',
+          autoResolutionReason: candidate.reason,
+          courierOfferedAt: null,
+        })
+        .commit()
+
+      cancelledCount++
+      if (!candidate.isLegacySilent && ord.customerPhone) {
+        await sendWhatsAppNotification(
+          ord.customerPhone,
+          buildBuyerStatusMessage({
+            baseUrl,
+            orderNumber: ord.orderNumber,
+            customerName: ord.customerName || 'Warga',
+            headline: 'PESANAN QRIS DIBATALKAN OTOMATIS',
+            body: `Pesanan QRIS Anda dibatalkan otomatis karena belum dibayar atau terverifikasi dalam batas waktu ${qrisTimeoutMinutes} menit. Silakan buat pesanan kembali bila masih dibutuhkan.`,
+          })
+        )
+      }
+    } catch {
+      // Sudah diproses worker lain (_rev berubah)
+    }
+  }
+
+  return { cancelledCount }
+}
+
+/**
  * Menjalankan evaluasi & eksekusi penutupan pesanan otomatis + skip antrean kurir.
  */
 export async function runOrderSopEvaluation(options: {
@@ -352,6 +474,7 @@ export async function runOrderSopEvaluation(options: {
       sopDeliveredCompleteHours,
       sopProcessingCancelHours,
       sopCourierTimeoutMinutes,
+      sopQrisTimeoutMinutes,
       sopLastRunAt
     }`,
     {},
@@ -373,6 +496,10 @@ export async function runOrderSopEvaluation(options: {
     sopCourierTimeoutMinutes:
       Number(rawSettings?.sopCourierTimeoutMinutes) ||
       DEFAULT_SOP.sopCourierTimeoutMinutes,
+    sopQrisTimeoutMinutes:
+      Number(rawSettings?.sopQrisTimeoutMinutes) ||
+      DEFAULT_SOP.sopQrisTimeoutMinutes ||
+      20,
     sopLastRunAt: rawSettings?.sopLastRunAt || null,
     adminPhone: rawSettings?.adminPhone || '+62895325586281',
   }

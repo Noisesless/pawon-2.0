@@ -18,7 +18,7 @@ export async function register() {
 
   if (globalState.__pawonSopInterval) return
 
-  const { runOrderSopEvaluation, runCourierTimeoutCheck } = await import(
+  const { runOrderSopEvaluation, runCourierTimeoutCheck, runQrisTimeoutCheck } = await import(
     '@/lib/orderSopEngine'
   )
   const { syncDailyCourierSettlements } = await import('@/lib/courierFinanceEngine')
@@ -38,12 +38,18 @@ export async function register() {
 
   const executeCourierQueueTick = async () => {
     try {
-      const res = await runCourierTimeoutCheck({ dryRun: false })
-      if (res.skippedCount > 0) {
-        console.log(`[PAWON Courier Queue] Auto-skipped ${res.skippedCount} unanswered offer(s).`)
+      const [courierRes, qrisRes] = await Promise.all([
+        runCourierTimeoutCheck({ dryRun: false }),
+        runQrisTimeoutCheck({ dryRun: false }),
+      ])
+      if (courierRes.skippedCount > 0) {
+        console.log(`[PAWON Courier Queue] Auto-skipped ${courierRes.skippedCount} unanswered offer(s).`)
+      }
+      if (qrisRes.cancelledCount > 0) {
+        console.log(`[PAWON QRIS Timeout] Auto-cancelled ${qrisRes.cancelledCount} unpaid QRIS order(s).`)
       }
     } catch (err) {
-      console.error('[PAWON Courier Queue] Tick error:', err)
+      console.error('[PAWON 1m Queue] Tick error:', err)
     }
   }
 

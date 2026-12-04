@@ -19,7 +19,7 @@ import {
 } from '@/sanity/lib/whatsapp'
 import { APP_SETTINGS_QUERY } from '@/sanity/lib/queries'
 import { DEFAULT_PAWON_STATIC_QRIS, parseQRIS, validateCRC16 } from '@/lib/qrisEngine'
-import { verifyOrderActionToken, normalizePhoneTo62 } from '@/lib/actionToken'
+import { verifyOrderActionToken, normalizePhoneTo62, createPortalSessionToken } from '@/lib/actionToken'
 import { pickNextRoundRobinCourier } from '@/lib/courierAssigner'
 import {
   resolveFinanceConfig,
@@ -88,6 +88,7 @@ export async function getPublicPaymentSettings() {
         shippingBaseKm: settings?.shippingBaseKm ?? 2,
         shippingExtraFeePerKm: settings?.shippingExtraFeePerKm ?? 2000,
         shippingMaxFee: settings?.shippingMaxFee ?? 15000,
+        qrisTimeoutMinutes: Math.max(1, Number(settings?.sopQrisTimeoutMinutes) || 20),
       },
     }
   } catch (err) {
@@ -106,6 +107,7 @@ export async function getPublicPaymentSettings() {
         shippingBaseKm: 2,
         shippingExtraFeePerKm: 2000,
         shippingMaxFee: 15000,
+        qrisTimeoutMinutes: 20,
       },
     }
   }
@@ -461,7 +463,12 @@ export async function createOrder(
       }
     }
 
-    return { success: true, orderId: result._id, orderNumber }
+    const buyerPhoneSubject = normalizePhoneTo62(formData.phone) || formData.phone.trim()
+    const buyerSessionToken = buyerPhoneSubject
+      ? createPortalSessionToken('buyer', buyerPhoneSubject)
+      : undefined
+
+    return { success: true, orderId: result._id, orderNumber, buyerSessionToken }
   } catch (error: any) {
     console.error('Order creation failed:', error)
     const detailMsg = error?.details?.description || error?.message || ''

@@ -21,6 +21,7 @@ export default function CheckoutPage() {
     amount: number
     paymentMethod: 'cod' | 'qris'
     paymentStatus: string
+    createdAt?: string
   } | null>(null)
   const [checkingPayment, setCheckingPayment] = useState(false)
 
@@ -37,6 +38,7 @@ export default function CheckoutPage() {
     qrisNmid: 'ID1026654710957',
     qrisStaticPayload: DEFAULT_PAWON_STATIC_QRIS,
     isUsingDemoPayload: false,
+    qrisTimeoutMinutes: 20,
   })
   const [operatingStatus, setOperatingStatus] = useState<{
     isOpen: boolean
@@ -76,6 +78,7 @@ export default function CheckoutPage() {
           qrisNmid: res.data.qrisNmid,
           qrisStaticPayload: res.data.qrisStaticPayload,
           isUsingDemoPayload: res.data.isUsingDemoPayload,
+          qrisTimeoutMinutes: res.data.qrisTimeoutMinutes ?? 20,
         })
         if (res.data.operatingStatus) {
           setOperatingStatus(res.data.operatingStatus)
@@ -148,11 +151,22 @@ export default function CheckoutPage() {
     )
 
     if (result.success && result.orderNumber) {
+      if (result.buyerSessionToken) {
+        localStorage.setItem(
+          'pawon_buyer_session',
+          JSON.stringify({
+            phone: formData.phone,
+            name: formData.name,
+            token: result.buyerSessionToken,
+          })
+        )
+      }
       setOrderInfo({
         orderNumber: result.orderNumber,
         amount: effectiveGrandTotal,
         paymentMethod: formData.paymentMethod === 'qris' ? 'qris' : 'cod',
         paymentStatus: formData.paymentMethod === 'qris' ? 'unpaid' : 'cod',
+        createdAt: new Date().toISOString(),
       })
       setSuccess(true)
       clearCart()
@@ -169,6 +183,8 @@ export default function CheckoutPage() {
     if (manual) setCheckingPayment(false)
     if (res.success && res.data?.paymentStatus === 'paid') {
       setOrderInfo((prev) => (prev ? { ...prev, paymentStatus: 'paid' } : prev))
+    } else if (res.success && res.data?.status === 'cancelled') {
+      router.push(`/track/${orderInfo.orderNumber}`)
     } else if (manual) {
       alert('Pembayaran QRIS masih menunggu verifikasi Admin. Pastikan transfer telah berhasil dan coba cek lagi sebentar lagi.')
     }
@@ -217,6 +233,14 @@ export default function CheckoutPage() {
               merchantName={qrisConfig.qrisMerchantName}
               nmid={qrisConfig.qrisNmid}
               staticPayload={qrisConfig.qrisStaticPayload}
+              expiryMinutes={qrisConfig.qrisTimeoutMinutes}
+              expiresAt={
+                orderInfo.createdAt
+                  ? new Date(
+                      new Date(orderInfo.createdAt).getTime() + qrisConfig.qrisTimeoutMinutes * 60000
+                    ).toISOString()
+                  : null
+              }
             />
 
             <div className="space-y-3 pt-2">

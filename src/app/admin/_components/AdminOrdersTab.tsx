@@ -141,6 +141,7 @@ export default function AdminOrdersTab({
     sopDeliveredCompleteHours: Number(sopConfig?.sopDeliveredCompleteHours) || 24,
     sopProcessingCancelHours: Number(sopConfig?.sopProcessingCancelHours) || 48,
     sopCourierTimeoutMinutes: Number(sopConfig?.sopCourierTimeoutMinutes) || 5,
+    sopQrisTimeoutMinutes: Number(sopConfig?.sopQrisTimeoutMinutes) || 20,
   }
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')

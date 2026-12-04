@@ -7,6 +7,8 @@ const baseConfig: SopConfig = {
   sopStuckWarningHours: 4,
   sopDeliveredCompleteHours: 24,
   sopProcessingCancelHours: 48,
+  sopCourierTimeoutMinutes: 5,
+  sopQrisTimeoutMinutes: 20,
 }
 
 describe('orderSopEngine SLA Classification', () => {
@@ -81,5 +83,36 @@ describe('orderSopEngine SLA Classification', () => {
 
     const res = classifyOrderForSop(stuckOrder, baseConfig, nowMs)
     expect(res?.action).toBe('auto_cancel_stuck')
+  })
+
+  it('auto-cancels unpaid pending QRIS orders after dynamic sopQrisTimeoutMinutes (default 20m)', () => {
+    const unpaid15m = {
+      _id: 'ord-q1',
+      orderNumber: 'ORD-Q15',
+      customerName: 'Bu Sari',
+      paymentMethod: 'qris',
+      paymentStatus: 'unpaid',
+      status: 'pending',
+      _createdAt: new Date(nowMs - 15 * 60000).toISOString(),
+      _updatedAt: new Date(nowMs - 15 * 60000).toISOString(),
+    }
+    const unpaid21m = {
+      ...unpaid15m,
+      _id: 'ord-q2',
+      orderNumber: 'ORD-Q21',
+      _createdAt: new Date(nowMs - 21 * 60000).toISOString(),
+      _updatedAt: new Date(nowMs - 21 * 60000).toISOString(),
+    }
+
+    expect(classifyOrderForSop(unpaid15m, baseConfig, nowMs)).toBeNull()
+    const expired = classifyOrderForSop(unpaid21m, baseConfig, nowMs)
+    expect(expired?.action).toBe('auto_cancel_pending')
+    expect(expired?.reason).toContain('20 menit')
+
+    // Admin mengubah timeout QRIS menjadi 10 menit
+    const customConfig: SopConfig = { ...baseConfig, sopQrisTimeoutMinutes: 10 }
+    const customExpired = classifyOrderForSop(unpaid15m, customConfig, nowMs)
+    expect(customExpired?.action).toBe('auto_cancel_pending')
+    expect(customExpired?.reason).toContain('10 menit')
   })
 })
