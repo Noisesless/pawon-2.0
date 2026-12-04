@@ -31,6 +31,14 @@ interface AdminSettingsQrisTabProps {
     dailySettlementCutoffHour?: number
     maxSettlementDelayHours?: number
     isMaintenance: boolean
+    isOperatingHoursEnabled?: boolean
+    operatingOpenHour?: number
+    operatingCloseHour?: number
+    operatingClosedMessage?: string
+    isDistanceShippingEnabled?: boolean
+    shippingBaseKm?: number
+    shippingExtraFeePerKm?: number
+    shippingMaxFee?: number
     isQrisEnabled: boolean
     qrisMerchantName: string
     qrisNmid: string
@@ -335,6 +343,156 @@ export default function AdminSettingsQrisTab({
                 </div>
               </div>
             </div>
+
+              {/* Jadwal Jam Operasional & Ongkir Berbasis Jarak */}
+              <div className="pt-3 border-t border-[var(--vibe-border)] space-y-4">
+                <div className="space-y-3">
+                  <label className="inline-flex items-center gap-2.5 text-xs font-black text-[var(--vibe-text-main)] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(form.isOperatingHoursEnabled)}
+                      onChange={(e) =>
+                        updateForm((prev) => ({
+                          ...prev,
+                          isOperatingHoursEnabled: e.target.checked,
+                        }))
+                      }
+                    />
+                    <span>Aktifkan Jam Operasional Otomatis (WIB)</span>
+                  </label>
+                  {form.isOperatingHoursEnabled && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pl-6">
+                      <div>
+                        <label className="block text-[11px] font-bold text-[var(--vibe-text-sub)] mb-1">
+                          Jam Buka (WIB)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={23}
+                          value={form.operatingOpenHour ?? 7}
+                          onChange={(e) =>
+                            updateForm((prev) => ({
+                              ...prev,
+                              operatingOpenHour: Number(e.target.value),
+                            }))
+                          }
+                          className="w-full p-2.5 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-[var(--vibe-text-sub)] mb-1">
+                          Jam Tutup (WIB)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={23}
+                          value={form.operatingCloseHour ?? 16}
+                          onChange={(e) =>
+                            updateForm((prev) => ({
+                              ...prev,
+                              operatingCloseHour: Number(e.target.value),
+                            }))
+                          }
+                          className="w-full p-2.5 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-[var(--vibe-text-sub)] mb-1">
+                          Pesan Saat Tutup
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Tutup, buka 07:00 WIB"
+                          value={form.operatingClosedMessage || ''}
+                          onChange={(e) =>
+                            updateForm((prev) => ({
+                              ...prev,
+                              operatingClosedMessage: e.target.value,
+                            }))
+                          }
+                          className="w-full p-2.5 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-xs font-bold"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-3">
+                  <label className="inline-flex items-center gap-2.5 text-xs font-black text-[var(--vibe-text-main)] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(form.isDistanceShippingEnabled)}
+                      onChange={(e) =>
+                        updateForm((prev) => ({
+                          ...prev,
+                          isDistanceShippingEnabled: e.target.checked,
+                        }))
+                      }
+                    />
+                    <span>Aktifkan Ongkir &amp; Upah Kurir Berbasis Jarak (Selisih masuk upah kurir)</span>
+                  </label>
+                  {form.isDistanceShippingEnabled && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pl-6">
+                      <div>
+                        <label className="block text-[11px] font-bold text-[var(--vibe-text-sub)] mb-1">
+                          Jarak Dasar (Km)
+                        </label>
+                        <input
+                          type="number"
+                          step="0.5"
+                          min={0.5}
+                          value={form.shippingBaseKm ?? 2}
+                          onChange={(e) =>
+                            updateForm((prev) => ({
+                              ...prev,
+                              shippingBaseKm: Number(e.target.value),
+                            }))
+                          }
+                          className="w-full p-2.5 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-[var(--vibe-text-sub)] mb-1">
+                          Tambah / Km (Rp)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          step={500}
+                          value={form.shippingExtraFeePerKm ?? 2000}
+                          onChange={(e) =>
+                            updateForm((prev) => ({
+                              ...prev,
+                              shippingExtraFeePerKm: Number(e.target.value),
+                            }))
+                          }
+                          className="w-full p-2.5 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-[var(--vibe-text-sub)] mb-1">
+                          Maks. Ongkir (Rp)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          step={1000}
+                          value={form.shippingMaxFee ?? 15000}
+                          onChange={(e) =>
+                            updateForm((prev) => ({
+                              ...prev,
+                              shippingMaxFee: Number(e.target.value),
+                            }))
+                          }
+                          className="w-full p-2.5 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
 
               <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-t border-[var(--vibe-border)]">
                 <label className="inline-flex items-center gap-2.5 text-xs font-black text-[var(--vibe-text-main)] cursor-pointer">

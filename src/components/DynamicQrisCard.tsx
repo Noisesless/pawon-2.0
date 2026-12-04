@@ -25,7 +25,7 @@ interface DynamicQrisCardProps {
 export default function DynamicQrisCard({
   amount,
   merchantName = 'PAWON PONDOKREJO',
-  nmid = 'ID1026574925990',
+  nmid = 'ID1026654710957',
   staticPayload = DEFAULT_PAWON_STATIC_QRIS,
   expiryMinutes = 15,
 }: DynamicQrisCardProps) {

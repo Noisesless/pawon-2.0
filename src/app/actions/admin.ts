@@ -360,6 +360,14 @@ export async function fetchAdminDashboardData() {
           maxSettlementDelayHours,
           financeLedgerStartedAt,
           isMaintenance,
+          isOperatingHoursEnabled,
+          operatingOpenHour,
+          operatingCloseHour,
+          operatingClosedMessage,
+          isDistanceShippingEnabled,
+          shippingBaseKm,
+          shippingExtraFeePerKm,
+          shippingMaxFee,
           isQrisEnabled,
           qrisMerchantName,
           qrisNmid,
@@ -420,9 +428,17 @@ export async function fetchAdminDashboardData() {
       maxSettlementDelayHours: rawAppSettings?.maxSettlementDelayHours ?? 48,
       financeLedgerStartedAt: rawAppSettings?.financeLedgerStartedAt || null,
       isMaintenance: Boolean(rawAppSettings?.isMaintenance),
+      isOperatingHoursEnabled: Boolean(rawAppSettings?.isOperatingHoursEnabled),
+      operatingOpenHour: Number(rawAppSettings?.operatingOpenHour ?? 7),
+      operatingCloseHour: Number(rawAppSettings?.operatingCloseHour ?? 16),
+      operatingClosedMessage: rawAppSettings?.operatingClosedMessage || '',
+      isDistanceShippingEnabled: Boolean(rawAppSettings?.isDistanceShippingEnabled),
+      shippingBaseKm: Number(rawAppSettings?.shippingBaseKm ?? 2),
+      shippingExtraFeePerKm: Number(rawAppSettings?.shippingExtraFeePerKm ?? 2000),
+      shippingMaxFee: Number(rawAppSettings?.shippingMaxFee ?? 15000),
       isQrisEnabled: rawAppSettings?.isQrisEnabled !== false,
       qrisMerchantName: rawAppSettings?.qrisMerchantName || 'PAWON PONDOKREJO',
-      qrisNmid: rawAppSettings?.qrisNmid || 'ID1026574925990',
+      qrisNmid: rawAppSettings?.qrisNmid || 'ID1026654710957',
       qrisStaticPayload: rawAppSettings?.qrisStaticPayload || DEFAULT_PAWON_STATIC_QRIS,
       isSopAutoEnabled: rawAppSettings?.isSopAutoEnabled !== false,
       sopPendingCancelHours: Number(rawAppSettings?.sopPendingCancelHours) || 24,
@@ -736,6 +752,14 @@ export async function saveAppSettings(data: {
   dailySettlementCutoffHour?: number
   maxSettlementDelayHours?: number
   isMaintenance: boolean
+  isOperatingHoursEnabled?: boolean
+  operatingOpenHour?: number
+  operatingCloseHour?: number
+  operatingClosedMessage?: string
+  isDistanceShippingEnabled?: boolean
+  shippingBaseKm?: number
+  shippingExtraFeePerKm?: number
+  shippingMaxFee?: number
   isQrisEnabled: boolean
   qrisMerchantName: string
   qrisNmid: string
@@ -818,13 +842,21 @@ export async function saveAppSettings(data: {
         Number(data.maxSettlementDelayHours ?? 48)
       ),
       isMaintenance: Boolean(data.isMaintenance),
+      isOperatingHoursEnabled: Boolean(data.isOperatingHoursEnabled),
+      operatingOpenHour: Math.min(23, Math.max(0, Number(data.operatingOpenHour ?? 7))),
+      operatingCloseHour: Math.min(23, Math.max(0, Number(data.operatingCloseHour ?? 16))),
+      operatingClosedMessage: (data.operatingClosedMessage || '').trim(),
+      isDistanceShippingEnabled: Boolean(data.isDistanceShippingEnabled),
+      shippingBaseKm: Math.max(0.5, Number(data.shippingBaseKm ?? 2)),
+      shippingExtraFeePerKm: Math.max(0, Number(data.shippingExtraFeePerKm ?? 2000)),
+      shippingMaxFee: Math.max(shippingFeeVal, Number(data.shippingMaxFee ?? 15000)),
       isQrisEnabled: Boolean(data.isQrisEnabled),
       qrisMerchantName:
         data.qrisMerchantName.trim().slice(0, 25) ||
         parsed.summary?.merchantName ||
         'PAWON PONDOKREJO',
       qrisNmid:
-        data.qrisNmid.trim() || parsed.summary?.nmid || 'ID1026574925990',
+        data.qrisNmid.trim() || parsed.summary?.nmid || 'ID1026654710957',
       qrisStaticPayload: cleanPayload,
       isSopAutoEnabled: data.isSopAutoEnabled !== false,
       sopPendingCancelHours: Math.max(1, Number(data.sopPendingCancelHours) || 24),

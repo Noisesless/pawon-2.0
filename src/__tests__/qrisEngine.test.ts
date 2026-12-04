@@ -23,7 +23,7 @@ describe('qrisEngine EMVCo Dynamic QRIS', () => {
     expect(parsed.isValidCRC).toBe(true)
     expect(parsed.summary?.merchantName).toBe('PAWON PONDOKREJO')
     expect(parsed.summary?.merchantCity).toBe('SLEMAN')
-    expect(parsed.summary?.nmid).toBe('ID1026574925990')
+    expect(parsed.summary?.nmid).toBe('ID1026654710957')
     expect(parsed.summary?.isStatic).toBe(true)
     expect(parsed.summary?.amount).toBeNull()
   })

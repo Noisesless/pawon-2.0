@@ -185,21 +185,20 @@ export function parseQRIS(payload: string): ParsedQRIS {
 }
 
 /**
- * Default valid EMVCo Static QRIS payload for local dev / staging testing
- * before Kalurahan Pondokrejo's official bank QRIS string is entered in Sanity Studio.
+ * Official static QRIS payload for PAWON PONDOKREJO (Bank BPD DIY, NMID ID1026654710957)
  */
 export function getDefaultPawonStaticQris(): string {
   const bodyWithoutCrc =
     '000201' +
     '010211' +
-    '26610016ID.CO.SHOPEE.WWW01189360091800235458010208235458010303UMI' +
-    '51440014ID.CO.QRIS.WWW0215ID10265749259900303UMI' +
-    '52045971' +
+    '26680016ID.CO.BPDDIY.WWW011893600112001015367502150000000001497680303UMI' +
+    '51440014ID.CO.QRIS.WWW0215ID10266547109570303UMI' +
+    '52045812' +
     '5303360' +
     '5802ID' +
     '5916PAWON PONDOKREJO' +
     '6006SLEMAN' +
-    '610555512' +
+    '610555552' +
     '62070703A01' +
     '6304'
   return bodyWithoutCrc + calculateCRC16(bodyWithoutCrc)

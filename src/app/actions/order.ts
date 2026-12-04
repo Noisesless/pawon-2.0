@@ -25,6 +25,8 @@ import {
   resolveFinanceConfig,
   computeOrderFinanceSnapshot,
 } from '@/lib/courierFinanceEngine'
+import { getStoreOperatingStatus } from '@/lib/operatingHours'
+import { calculateDistanceShipping, GeoPoint } from '@/lib/shippingCalculator'
 
 const writeClient = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
@@ -62,6 +64,10 @@ export async function getPublicPaymentSettings() {
     const activeStaticPayload = hasValidCustomPayload ? rawPayload : DEFAULT_PAWON_STATIC_QRIS
     const parsed = parseQRIS(activeStaticPayload)
 
+    const opStatus = getStoreOperatingStatus(settings)
+    const isUsingOfficial =
+      activeStaticPayload === DEFAULT_PAWON_STATIC_QRIS || hasValidCustomPayload
+
     return {
       success: true,
       data: {
@@ -73,10 +79,15 @@ export async function getPublicPaymentSettings() {
         qrisNmid:
           settings?.qrisNmid?.trim() ||
           parsed.summary?.nmid ||
-          'ID1026574925990',
+          'ID1026654710957',
         qrisStaticPayload: activeStaticPayload,
-        isUsingDemoPayload: !hasValidCustomPayload,
+        isUsingDemoPayload: !isUsingOfficial,
         defaultShippingFee: settings?.defaultShippingFee ?? 6000,
+        operatingStatus: opStatus,
+        isDistanceShippingEnabled: Boolean(settings?.isDistanceShippingEnabled),
+        shippingBaseKm: settings?.shippingBaseKm ?? 2,
+        shippingExtraFeePerKm: settings?.shippingExtraFeePerKm ?? 2000,
+        shippingMaxFee: settings?.shippingMaxFee ?? 15000,
       },
     }
   } catch (err) {
@@ -86,11 +97,52 @@ export async function getPublicPaymentSettings() {
       data: {
         isQrisEnabled: true,
         qrisMerchantName: 'PAWON PONDOKREJO',
-        qrisNmid: 'ID1026574925990',
+        qrisNmid: 'ID1026654710957',
         qrisStaticPayload: DEFAULT_PAWON_STATIC_QRIS,
-        isUsingDemoPayload: true,
+        isUsingDemoPayload: false,
         defaultShippingFee: 6000,
+        operatingStatus: { isOpen: true, reason: null, openHour: 7, closeHour: 16 },
+        isDistanceShippingEnabled: false,
+        shippingBaseKm: 2,
+        shippingExtraFeePerKm: 2000,
+        shippingMaxFee: 15000,
       },
+    }
+  }
+}
+
+export async function estimateOrderShipping(
+  productIds: string[],
+  destinationPoint?: GeoPoint | null
+) {
+  try {
+    const settings = await writeClient.fetch(APP_SETTINGS_QUERY, {}, { cache: 'no-store' })
+    const cleanIds = productIds.map((id) => id.replace(/^drafts\./, ''))
+    const vendors =
+      (await writeClient.fetch<Array<{ lat?: number; lng?: number }>>(
+        `*[_type == "product" && _id in $ids]{
+          "lat": vendor->latitude,
+          "lng": vendor->longitude
+        }`,
+        { ids: cleanIds },
+        { cache: 'no-store' }
+      )) || []
+
+    const vendorPoints = vendors
+      .filter((v) => typeof v.lat === 'number' && typeof v.lng === 'number')
+      .map((v) => ({ lat: v.lat as number, lng: v.lng as number }))
+
+    const calc = calculateDistanceShipping({
+      vendorPoints,
+      destinationPoint,
+      config: settings,
+    })
+
+    return { success: true, data: calc }
+  } catch {
+    return {
+      success: true,
+      data: calculateDistanceShipping({ vendorPoints: [], destinationPoint: null, config: null }),
     }
   }
 }
@@ -161,11 +213,20 @@ export async function createOrder(
   items: CartItem[],
   totalAmount: number,
   shippingFee: number,
-  customerId?: string
+  customerId?: string,
+  destinationCoords?: GeoPoint | null
 ) {
   try {
     const settings = await writeClient.fetch(APP_SETTINGS_QUERY, {}, { cache: 'no-store' })
     const adminPhone = settings?.adminPhone || '+62895325586281'
+
+    const opStatus = getStoreOperatingStatus(settings)
+    if (!opStatus.isOpen) {
+      return {
+        success: false,
+        error: opStatus.reason || 'PAWON sedang tutup sementara.',
+      }
+    }
 
     const productIds = items.map((i) => i._id)
     const productsWithVendorStatus =
@@ -174,7 +235,7 @@ export async function createOrder(
           _id,
           name,
           stock,
-          "vendor": vendor->{_id, name, phone, isOpen, closingMessage}
+          "vendor": vendor->{_id, name, phone, isOpen, closingMessage, latitude, longitude}
         }`,
         { productIds },
         { cache: 'no-store' }
@@ -226,12 +287,44 @@ export async function createOrder(
       ? await pickNextRoundRobinCourier(writeClient, [])
       : { courier: null, totalActiveCount: 0, remainingCount: 0 }
 
+    const vendorPoints = productsWithVendorStatus
+      .filter(
+        (p: any) =>
+          typeof p.vendor?.latitude === 'number' &&
+          typeof p.vendor?.longitude === 'number'
+      )
+      .map((p: any) => ({
+        lat: p.vendor.latitude as number,
+        lng: p.vendor.longitude as number,
+      }))
+
+    const distCalc = calculateDistanceShipping({
+      vendorPoints,
+      destinationPoint: destinationCoords,
+      config: settings,
+    })
+
+    const effectiveShippingFee = distCalc.isDistanceBased ? distCalc.shippingFee : shippingFee
+    const computedProductSubtotal = resolvedItems.reduce(
+      (sum, it) => sum + Number(it.price || 0) * Number(it.quantity || 0),
+      0
+    )
+    const effectiveTotalAmount = distCalc.isDistanceBased
+      ? computedProductSubtotal + effectiveShippingFee
+      : totalAmount
+
     const finConfig = resolveFinanceConfig(settings)
     const finSnap = computeOrderFinanceSnapshot(
       {
         orderCategory: 'product',
-        totalAmount,
-        shippingFee,
+        totalAmount: effectiveTotalAmount,
+        shippingFee: effectiveShippingFee,
+        courierCommissionAmount: distCalc.isDistanceBased
+          ? distCalc.courierCommissionAmount
+          : undefined,
+        kalurahanFeeAmount: distCalc.isDistanceBased
+          ? distCalc.kalurahanFeeAmount
+          : undefined,
         items: resolvedItems.map((it) => ({ price: it.price, quantity: it.quantity })),
       },
       finConfig
@@ -244,8 +337,8 @@ export async function createOrder(
       customerName: formData.name,
       customerPhone: formData.phone,
       deliveryAddress: formData.address,
-      totalAmount,
-      shippingFee,
+      totalAmount: effectiveTotalAmount,
+      shippingFee: effectiveShippingFee,
       productSubtotal: finSnap.productSubtotal,
       courierCommissionAmount: finSnap.courierCommissionAmount,
       kalurahanFeeAmount: finSnap.kalurahanFeeAmount,

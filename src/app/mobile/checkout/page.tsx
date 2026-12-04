@@ -2,14 +2,15 @@
 
 import { useState, useEffect } from 'react'
 import { useCart } from '@/context/CartContext'
-import { createOrder, getPublicPaymentSettings } from '@/app/actions/order'
+import { createOrder, estimateOrderShipping, getPublicPaymentSettings } from '@/app/actions/order'
 import { getOrCreateCustomer, getCustomerById } from '@/app/actions/customer'
 import { useRouter } from 'next/navigation'
-import { Loader2, CheckCircle, ChevronLeft, User, Info, ShoppingBag, MessageCircle } from 'lucide-react'
+import { Loader2, CheckCircle, ChevronLeft, User, Info, ShoppingBag, MessageCircle, MapPin, AlertTriangle } from 'lucide-react'
 import { OrderFormData } from '@/types'
 import Link from 'next/link'
 import DynamicQrisCard from '@/components/DynamicQrisCard'
 import { DEFAULT_PAWON_STATIC_QRIS } from '@/lib/qrisEngine'
+import { GeoPoint, PONDOKREJO_DUSUNS } from '@/lib/shippingCalculator'
 
 export default function MobileCheckoutPage() {
   const { items, totalPrice, shippingFee, grandTotal, clearCart } = useCart()
@@ -28,10 +29,23 @@ export default function MobileCheckoutPage() {
   const [qrisConfig, setQrisConfig] = useState({
     isQrisEnabled: true,
     qrisMerchantName: 'PAWON PONDOKREJO',
-    qrisNmid: 'ID1026574925990',
+    qrisNmid: 'ID1026654710957',
     qrisStaticPayload: DEFAULT_PAWON_STATIC_QRIS,
-    isUsingDemoPayload: true,
+    isUsingDemoPayload: false,
   })
+  const [operatingStatus, setOperatingStatus] = useState<{
+    isOpen: boolean
+    reason: string | null
+  }>({ isOpen: true, reason: null })
+  const [isDistanceShippingEnabled, setIsDistanceShippingEnabled] = useState(false)
+  const [selectedDusun, setSelectedDusun] = useState('')
+  const [destinationPoint, setDestinationPoint] = useState<GeoPoint | null>(null)
+  const [estimatedShippingFee, setEstimatedShippingFee] = useState<number | null>(null)
+  const [estimatedDistanceKm, setEstimatedDistanceKm] = useState<number | null>(null)
+  const [gpsLoading, setGpsLoading] = useState(false)
+
+  const effectiveShippingFee = estimatedShippingFee ?? shippingFee
+  const effectiveGrandTotal = totalPrice + (items.length > 0 ? effectiveShippingFee : 0)
 
   // Load existing profile & dynamic QRIS settings
   useEffect(() => {
@@ -58,9 +72,50 @@ export default function MobileCheckoutPage() {
           qrisStaticPayload: res.data.qrisStaticPayload,
           isUsingDemoPayload: res.data.isUsingDemoPayload,
         })
+        if (res.data.operatingStatus) {
+          setOperatingStatus(res.data.operatingStatus)
+        }
+        setIsDistanceShippingEnabled(Boolean(res.data.isDistanceShippingEnabled))
       }
     })
   }, [])
+
+  useEffect(() => {
+    if (!isDistanceShippingEnabled || items.length === 0) {
+      setEstimatedShippingFee(null)
+      setEstimatedDistanceKm(null)
+      return
+    }
+    estimateOrderShipping(
+      items.map((i) => i._id),
+      destinationPoint
+    ).then((res) => {
+      if (res.success && res.data) {
+        setEstimatedShippingFee(res.data.shippingFee)
+        setEstimatedDistanceKm(res.data.distanceKm)
+      }
+    })
+  }, [isDistanceShippingEnabled, destinationPoint, items])
+
+  const handleUseGps = () => {
+    if (!navigator?.geolocation) {
+      alert('Perangkat tidak mendukung GPS. Silakan pilih Dusun tujuan.')
+      return
+    }
+    setGpsLoading(true)
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setSelectedDusun('')
+        setDestinationPoint({ lat: pos.coords.latitude, lng: pos.coords.longitude })
+        setGpsLoading(false)
+      },
+      () => {
+        alert('Gagal membaca lokasi GPS. Silakan pilih Dusun tujuan secara manual.')
+        setGpsLoading(false)
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    )
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -78,7 +133,14 @@ export default function MobileCheckoutPage() {
     localStorage.setItem('pawon-customerId', customerRes.customerId)
 
     // 3. Create Order linked to Customer
-    const result = await createOrder(formData, items, grandTotal, shippingFee, customerRes.customerId)
+    const result = await createOrder(
+      formData,
+      items,
+      effectiveGrandTotal,
+      effectiveShippingFee,
+      customerRes.customerId,
+      destinationPoint
+    )
 
     if (result.success && result.orderNumber) {
       setOrderInfo({ 
@@ -177,6 +239,52 @@ export default function MobileCheckoutPage() {
                   onChange={(e) => setFormData({ ...formData, address: e.target.value })}
                 />
               </div>
+              {isDistanceShippingEnabled && (
+                <div className="p-4 rounded-3xl bg-green-50 border border-green-100 space-y-2.5">
+                  <label className="block text-[11px] font-black text-green-900">
+                    Dusun Tujuan / GPS (Hitung Ongkir Jarak)
+                  </label>
+                  <div className="flex gap-2">
+                    <select
+                      value={selectedDusun}
+                      onChange={(e) => {
+                        const val = e.target.value
+                        setSelectedDusun(val)
+                        const found = PONDOKREJO_DUSUNS.find((d) => d.name === val)
+                        setDestinationPoint(found ? { lat: found.lat, lng: found.lng } : null)
+                      }}
+                      className="flex-1 p-3 bg-white border border-green-200 rounded-2xl text-xs font-bold text-slate-900"
+                    >
+                      <option value="">Pilih Dusun Tujuan</option>
+                      {PONDOKREJO_DUSUNS.map((d) => (
+                        <option key={d.name} value={d.name}>
+                          Dusun {d.name}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={handleUseGps}
+                      disabled={gpsLoading}
+                      className="px-3.5 py-3 rounded-2xl bg-white border border-green-300 text-green-800 text-xs font-black inline-flex items-center gap-1"
+                    >
+                      {gpsLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <MapPin className="w-4 h-4" />}
+                      <span>GPS</span>
+                    </button>
+                  </div>
+                  {estimatedDistanceKm !== null && (
+                    <p className="text-[11px] font-bold text-green-800">
+                      Jarak: {estimatedDistanceKm} km • Ongkir Rp{effectiveShippingFee.toLocaleString('id-ID')}
+                    </p>
+                  )}
+                </div>
+              )}
+              {!operatingStatus.isOpen && (
+                <div className="p-4 rounded-3xl bg-red-50 border border-red-200 text-xs font-bold text-red-700 flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                  <span>{operatingStatus.reason}</span>
+                </div>
+              )}
             </div>
           </div>
 
@@ -198,13 +306,13 @@ export default function MobileCheckoutPage() {
                   <span>Rp{totalPrice.toLocaleString('id-ID')}</span>
                 </div>
                 <div className="flex justify-between items-center text-xs font-bold text-slate-400">
-                  <span>Ongkos Kirim</span>
-                  <span>Rp{shippingFee.toLocaleString('id-ID')}</span>
+                  <span>Ongkos Kirim{estimatedDistanceKm !== null ? ` (${estimatedDistanceKm} km)` : ''}</span>
+                  <span>Rp{effectiveShippingFee.toLocaleString('id-ID')}</span>
                 </div>
               </div>
               <div className="border-t border-slate-200 pt-4 flex justify-between items-center">
                 <span className="font-black text-slate-900">Total Bayar</span>
-                <span className="text-xl font-black text-green-700">Rp{grandTotal.toLocaleString('id-ID')}</span>
+                <span className="text-xl font-black text-green-700">Rp{effectiveGrandTotal.toLocaleString('id-ID')}</span>
               </div>
             </div>
           </div>
@@ -238,7 +346,7 @@ export default function MobileCheckoutPage() {
             {formData.paymentMethod === 'qris' && (
               <div className="mt-6">
                 <DynamicQrisCard
-                  amount={grandTotal}
+                  amount={effectiveGrandTotal}
                   merchantName={qrisConfig.qrisMerchantName}
                   nmid={qrisConfig.qrisNmid}
                   staticPayload={qrisConfig.qrisStaticPayload}
@@ -260,9 +368,9 @@ export default function MobileCheckoutPage() {
       <div className="fixed bottom-0 left-0 right-0 bg-white/80 backdrop-blur-xl border-t border-slate-100 p-6 z-50 pb-10 shadow-[0_-20px_40px_rgba(0,0,0,0.05)]">
         <button
           form="checkout-form"
-          disabled={loading}
+          disabled={loading || !operatingStatus.isOpen}
           type="submit"
-          className="w-full bg-green-600 text-white font-black py-5 rounded-[2rem] shadow-xl shadow-green-600/30 active:scale-95 transition-all flex items-center justify-center gap-3"
+          className="w-full bg-green-600 text-white font-black py-5 rounded-[2rem] shadow-xl shadow-green-600/30 active:scale-95 transition-all flex items-center justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {loading ? (
             <Loader2 className="w-6 h-6 animate-spin" />
