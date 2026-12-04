@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { getStoreOperatingStatus } from '@/lib/operatingHours'
 import { calculateDistanceShipping, PONDOKREJO_DUSUNS } from '@/lib/shippingCalculator'
+import { createPortalSessionToken, verifyPortalSessionToken } from '@/lib/actionToken'
 
 describe('operatingHours', () => {
   it('blocks store when isMaintenance is true', () => {
@@ -62,5 +63,15 @@ describe('shippingCalculator', () => {
     expect(res.shippingFee).toBeGreaterThan(6000)
     expect(res.kalurahanFeeAmount).toBe(2000)
     expect(res.courierCommissionAmount).toBe(res.shippingFee - 2000)
+  })
+})
+
+describe('portalSessionToken', () => {
+  it('validates HMAC portal session token for exact role and subject', () => {
+    const token = createPortalSessionToken('vendor', 'vendor-123')
+    expect(verifyPortalSessionToken(token, 'vendor', 'vendor-123')).toBe(true)
+    expect(verifyPortalSessionToken(token, 'courier', 'vendor-123')).toBe(false)
+    expect(verifyPortalSessionToken(token, 'vendor', 'vendor-999')).toBe(false)
+    expect(verifyPortalSessionToken(token + 'x', 'vendor', 'vendor-123')).toBe(false)
   })
 })

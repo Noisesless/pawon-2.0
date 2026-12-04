@@ -22,6 +22,9 @@ const geistMono = Geist_Mono({
 const SITE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://pawon.pondokrejo.id";
 
 export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
   themeColor: "#16a34a",
 };
 
@@ -102,6 +105,7 @@ export default async function RootLayout({
 }>) {
   const headerList = await headers();
   const isMobile = headerList.get("x-is-mobile") === "true";
+  const hideFooter = isMobile || headerList.get("x-hide-footer") === "true";
 
   const orgJsonLd = {
     "@context": "https://schema.org",
@@ -129,7 +133,7 @@ export default async function RootLayout({
           <main className="flex-grow">
             {children}
           </main>
-          {!isMobile && (
+          {!hideFooter && (
             <footer className="border-t bg-white pt-16 pb-8 print:hidden">
               <div className="container mx-auto px-4">
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-12 mb-16">

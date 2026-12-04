@@ -99,3 +99,48 @@ export function buildOrderActionUrl(
   search.set('k', token)
   return `${cleanBase}/order/${params.orderNumber}/action?${search.toString()}`
 }
+
+export type PortalSessionRole = 'vendor' | 'courier' | 'admin' | 'buyer'
+
+function signPortalPayload(role: PortalSessionRole, subjectId: string, expMs: number): string {
+  return crypto
+    .createHmac('sha256', getSigningSecret())
+    .update(`portal|${role}|${subjectId}|${expMs}`)
+    .digest('hex')
+    .slice(0, 24)
+}
+
+/**
+ * Membuat token sesi portal bertanda tangan HMAC dengan masa berlaku default 14 hari.
+ */
+export function createPortalSessionToken(
+  role: PortalSessionRole,
+  subjectId: string,
+  ttlDays = 14
+): string {
+  const expMs = Date.now() + ttlDays * 24 * 60 * 60 * 1000
+  const sig = signPortalPayload(role, subjectId, expMs)
+  return `${expMs}.${sig}`
+}
+
+/**
+ * Memverifikasi token sesi portal yang tersimpan di client.
+ */
+export function verifyPortalSessionToken(
+  token: string | undefined | null,
+  role: PortalSessionRole,
+  subjectId: string
+): boolean {
+  if (!token || !subjectId) return false
+  const parts = token.split('.')
+  if (parts.length !== 2) return false
+  const expMs = Number(parts[0])
+  if (!Number.isFinite(expMs) || Date.now() > expMs) return false
+  const expected = signPortalPayload(role, subjectId, expMs)
+  if (parts[1].length !== expected.length) return false
+  try {
+    return crypto.timingSafeEqual(Buffer.from(parts[1]), Buffer.from(expected))
+  } catch {
+    return false
+  }
+}

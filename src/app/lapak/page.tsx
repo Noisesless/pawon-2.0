@@ -1,17 +1,47 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import Link from 'next/link'
-import { getVendorByPhone } from '@/app/actions/vendor-portal'
+import { getVendorByPhone, resumeVendorSession } from '@/app/actions/vendor-portal'
 import { Store, Phone, ArrowRight, Loader2, Lock } from 'lucide-react'
 import VendorDashboard from './_components/VendorDashboard'
+
+const VENDOR_SESSION_KEY = 'pawon_vendor_session'
 
 export default function VendorLoginPage() {
   const [phone, setPhone] = useState('')
   const [pin, setPin] = useState('')
   const [loading, setLoading] = useState(false)
+  const [restoring, setRestoring] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [vendorData, setVendorData] = useState<any>(null)
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(VENDOR_SESSION_KEY)
+      if (!raw) {
+        setRestoring(false)
+        return
+      }
+      const saved = JSON.parse(raw) as { id?: string; token?: string }
+      if (!saved?.id || !saved?.token) {
+        localStorage.removeItem(VENDOR_SESSION_KEY)
+        setRestoring(false)
+        return
+      }
+      resumeVendorSession(saved.id, saved.token).then((res) => {
+        if (res.success && res.data) {
+          setVendorData(res.data)
+        } else {
+          localStorage.removeItem(VENDOR_SESSION_KEY)
+        }
+        setRestoring(false)
+      })
+    } catch {
+      localStorage.removeItem(VENDOR_SESSION_KEY)
+      setRestoring(false)
+    }
+  }, [])
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -20,6 +50,12 @@ export default function VendorLoginPage() {
 
     const res = await getVendorByPhone(phone, pin)
     if (res.success && res.data) {
+      if (res.sessionToken) {
+        localStorage.setItem(
+          VENDOR_SESSION_KEY,
+          JSON.stringify({ id: res.data._id, token: res.sessionToken })
+        )
+      }
       setVendorData(res.data)
     } else {
       setError(res.error || 'Terjadi kesalahan.')
@@ -27,12 +63,26 @@ export default function VendorLoginPage() {
     setLoading(false)
   }
 
+  const handleLogout = () => {
+    localStorage.removeItem(VENDOR_SESSION_KEY)
+    setVendorData(null)
+    setPin('')
+  }
+
+  if (restoring) {
+    return (
+      <div className="min-h-[100dvh] bg-[var(--vibe-background)] flex items-center justify-center p-6">
+        <Loader2 className="w-8 h-8 animate-spin text-[var(--vibe-accent-1)]" />
+      </div>
+    )
+  }
+
   if (vendorData) {
-    return <VendorDashboard initialData={vendorData} onLogout={() => setVendorData(null)} />
+    return <VendorDashboard initialData={vendorData} onLogout={handleLogout} />
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+    <div className="min-h-[100dvh] bg-slate-50 flex items-center justify-center p-6">
       <div className="bg-white w-full max-w-md p-10 rounded-[3rem] shadow-xl border border-slate-100">
         <div className="text-center mb-10">
           <div className="inline-block p-4 bg-green-50 rounded-3xl mb-4">

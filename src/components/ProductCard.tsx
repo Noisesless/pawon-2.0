@@ -58,32 +58,32 @@ export default function ProductCard({ product }: ProductCardProps) {
       
       <div className="p-3 sm:p-6 flex flex-col flex-grow">
         <div className="flex flex-wrap gap-1 sm:gap-2 items-center mb-1.5 sm:mb-3">
-          <div className="flex items-center gap-1 text-[7px] sm:text-[10px] text-green-700 font-black uppercase tracking-wider bg-green-50 px-1.5 py-0.5 rounded-md line-clamp-1">
-            {product.vendor.isVerified && <BadgeCheck className="w-2.5 h-3.5 text-blue-500" />}
+          <div className="flex items-center gap-1 text-[10px] text-green-700 font-black uppercase tracking-wider bg-green-50 px-1.5 py-0.5 rounded-md line-clamp-1">
+            {product.vendor.isVerified && <BadgeCheck className="w-3 h-3 text-blue-500 flex-shrink-0" />}
             {product.vendor.name}
           </div>
           {product.categories && product.categories.length > 0 && (
-            <span className="text-[7px] sm:text-[10px] px-1.5 py-0.5 rounded-md text-slate-400 font-bold border border-slate-100">
+            <span className="text-[10px] px-1.5 py-0.5 rounded-md text-slate-400 font-bold border border-slate-100">
               {product.categories[0].name}
             </span>
           )}
         </div>
         
         <Link href={`/product/${product.slug}`} className="flex-grow block mt-0.5">
-          <h3 className="text-[11px] sm:text-lg font-bold text-slate-800 mb-1 group-hover:text-green-700 transition-colors line-clamp-2 leading-snug">
+          <h3 className="text-xs sm:text-lg font-bold text-slate-800 mb-1 group-hover:text-green-700 transition-colors line-clamp-2 leading-snug">
             {product.name}
           </h3>
         </Link>
         
         <div className="flex items-center justify-between mt-3 sm:mt-6 pt-2 sm:pt-4 border-t border-slate-50">
           <div className="flex flex-col">
-            <span className="text-[7px] sm:text-[10px] text-slate-400 font-bold uppercase tracking-wider">Harga</span>
+            <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Harga</span>
             <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-2">
               <span className="text-xs sm:text-xl font-black text-slate-900">
                 Rp{product.price.toLocaleString('id-ID')}
               </span>
               {originalPrice && (
-                <span className="text-[8px] sm:text-xs text-slate-400 line-through font-bold">
+                <span className="text-[10px] sm:text-xs text-slate-400 line-through font-bold">
                   Rp{originalPrice.toLocaleString('id-ID')}
                 </span>
               )}

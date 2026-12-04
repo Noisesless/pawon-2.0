@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react'
 import TrackOrderForm from '@/components/TrackOrderForm'
 import { Package, User, LogOut, Loader2, KeyRound, CheckCircle, AlertTriangle, Truck, Clock, CreditCard, Edit3 } from 'lucide-react'
-import { loginBuyer, getBuyerOrders, changeBuyerPin } from '@/app/actions/buyer'
+import { loginBuyer, verifyBuyerSession, getBuyerOrders, changeBuyerPin } from '@/app/actions/buyer'
 import Link from 'next/link'
 
 export default function TrackLandingPage() {
@@ -26,12 +26,25 @@ export default function TrackLandingPage() {
   const [loadingPin, setLoadingPin] = useState(false)
 
   useEffect(() => {
-    const savedAuth = sessionStorage.getItem('pawon_buyer_auth')
-    const savedName = sessionStorage.getItem('pawon_buyer_name')
-    if (savedAuth) {
-      setIsAuthenticated(true)
-      setBuyerInfo({ phone: savedAuth, name: savedName || 'Warga' })
-      loadOrders(savedAuth)
+    try {
+      const raw = localStorage.getItem('pawon_buyer_session')
+      if (!raw) return
+      const saved = JSON.parse(raw) as { phone?: string; name?: string; token?: string }
+      if (!saved?.phone || !saved?.token) {
+        localStorage.removeItem('pawon_buyer_session')
+        return
+      }
+      verifyBuyerSession(saved.phone, saved.token).then((res) => {
+        if (res.valid && saved.phone) {
+          setIsAuthenticated(true)
+          setBuyerInfo({ phone: saved.phone, name: saved.name || 'Warga' })
+          loadOrders(saved.phone)
+        } else {
+          localStorage.removeItem('pawon_buyer_session')
+        }
+      })
+    } catch {
+      localStorage.removeItem('pawon_buyer_session')
     }
   }, [])
 
@@ -53,8 +66,12 @@ export default function TrackLandingPage() {
     
     const res = await loginBuyer(phoneInput, pinInput)
     if (res.success && res.data) {
-      sessionStorage.setItem('pawon_buyer_auth', res.data.phone)
-      sessionStorage.setItem('pawon_buyer_name', res.data.name)
+      if (res.sessionToken) {
+        localStorage.setItem(
+          'pawon_buyer_session',
+          JSON.stringify({ phone: res.data.phone, name: res.data.name, token: res.sessionToken })
+        )
+      }
       setIsAuthenticated(true)
       setBuyerInfo({ phone: res.data.phone, name: res.data.name })
       loadOrders(res.data.phone)
@@ -65,6 +82,7 @@ export default function TrackLandingPage() {
   }
 
   const handleLogout = () => {
+    localStorage.removeItem('pawon_buyer_session')
     sessionStorage.removeItem('pawon_buyer_auth')
     sessionStorage.removeItem('pawon_buyer_name')
     setIsAuthenticated(false)

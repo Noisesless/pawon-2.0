@@ -1,17 +1,47 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import Link from 'next/link'
-import { getCourierByPhone } from '@/app/actions/courier-portal'
+import { getCourierByPhone, resumeCourierSession } from '@/app/actions/courier-portal'
 import { Truck, Phone, ArrowRight, Loader2, Lock } from 'lucide-react'
 import CourierDashboard from './_components/CourierDashboard'
+
+const COURIER_SESSION_KEY = 'pawon_courier_session'
 
 export default function CourierLoginPage() {
   const [phone, setPhone] = useState('')
   const [pin, setPin] = useState('')
   const [loading, setLoading] = useState(false)
+  const [restoring, setRestoring] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [courierData, setCourierData] = useState<any>(null)
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(COURIER_SESSION_KEY)
+      if (!raw) {
+        setRestoring(false)
+        return
+      }
+      const saved = JSON.parse(raw) as { id?: string; token?: string }
+      if (!saved?.id || !saved?.token) {
+        localStorage.removeItem(COURIER_SESSION_KEY)
+        setRestoring(false)
+        return
+      }
+      resumeCourierSession(saved.id, saved.token).then((res) => {
+        if (res.success && res.data) {
+          setCourierData(res.data)
+        } else {
+          localStorage.removeItem(COURIER_SESSION_KEY)
+        }
+        setRestoring(false)
+      })
+    } catch {
+      localStorage.removeItem(COURIER_SESSION_KEY)
+      setRestoring(false)
+    }
+  }, [])
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -20,6 +50,12 @@ export default function CourierLoginPage() {
 
     const res = await getCourierByPhone(phone, pin)
     if (res.success && res.data) {
+      if (res.sessionToken) {
+        localStorage.setItem(
+          COURIER_SESSION_KEY,
+          JSON.stringify({ id: res.data._id, token: res.sessionToken })
+        )
+      }
       setCourierData(res.data)
     } else {
       setError(res.error || 'Terjadi kesalahan.')
@@ -27,12 +63,26 @@ export default function CourierLoginPage() {
     setLoading(false)
   }
 
+  const handleLogout = () => {
+    localStorage.removeItem(COURIER_SESSION_KEY)
+    setCourierData(null)
+    setPin('')
+  }
+
+  if (restoring) {
+    return (
+      <div className="min-h-[100dvh] bg-[var(--vibe-background)] flex items-center justify-center p-6">
+        <Loader2 className="w-8 h-8 animate-spin text-[var(--vibe-accent-1)]" />
+      </div>
+    )
+  }
+
   if (courierData) {
-    return <CourierDashboard initialData={courierData} onLogout={() => setCourierData(null)} />
+    return <CourierDashboard initialData={courierData} onLogout={handleLogout} />
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+    <div className="min-h-[100dvh] bg-slate-50 flex items-center justify-center p-6">
       <div className="bg-white w-full max-w-md p-10 rounded-[3rem] shadow-xl border border-slate-100">
         <div className="text-center mb-10">
           <div className="inline-block p-4 bg-blue-50 rounded-3xl mb-4">

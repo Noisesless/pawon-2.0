@@ -1,7 +1,11 @@
 'use server'
 
 import { createClient } from 'next-sanity'
-import { getPhoneLookupVariants } from '@/lib/actionToken'
+import {
+  getPhoneLookupVariants,
+  createPortalSessionToken,
+  verifyPortalSessionToken,
+} from '@/lib/actionToken'
 import { updateOrderStatus } from './order'
 
 const writeClient = createClient({
@@ -42,10 +46,37 @@ export async function getVendorByPhone(phone: string, pin: string) {
     }
 
     delete vendor.pin
-    return { success: true, data: vendor }
+    return {
+      success: true,
+      data: vendor,
+      sessionToken: createPortalSessionToken('vendor', vendor._id),
+    }
   } catch (error) {
     console.error('Fetch vendor failed:', error)
     return { success: false, error: 'Terjadi kesalahan sistem.' }
+  }
+}
+
+/**
+ * Memulihkan sesi portal penjual dari token HMAC tanpa login ulang
+ */
+export async function resumeVendorSession(vendorId: string, sessionToken: string) {
+  try {
+    const cleanId = vendorId.replace(/^drafts\./, '')
+    if (!verifyPortalSessionToken(sessionToken, 'vendor', cleanId)) {
+      return { success: false }
+    }
+    const vendor = await writeClient.fetch(
+      `*[_type == "vendor" && _id == $id][0]{
+        _id, name, phone, description, isOpen, closingMessage, businessType, latitude, longitude, "slug": slug.current
+      }`,
+      { id: cleanId },
+      { cache: 'no-store' }
+    )
+    if (!vendor) return { success: false }
+    return { success: true, data: vendor }
+  } catch {
+    return { success: false }
   }
 }
 

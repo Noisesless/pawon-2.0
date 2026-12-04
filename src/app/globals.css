@@ -30,6 +30,10 @@
   --vibe-font-head: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --vibe-font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
   --vibe-transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  /* Android 3M Breakpoint Reference (360px / 393px / 412px) */
+  --bp-android-s: 360px;
+  --bp-android-m: 393px;
+  --bp-android-l: 412px;
 }
 
 @theme inline {
@@ -49,10 +53,24 @@
   }
 }
 
+html,
+body {
+  overflow-x: clip;
+  -webkit-tap-highlight-color: transparent;
+}
+
 body {
   background-color: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 .glass {

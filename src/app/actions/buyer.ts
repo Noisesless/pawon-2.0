@@ -1,6 +1,10 @@
 'use server'
 
 import { createClient } from 'next-sanity'
+import {
+  createPortalSessionToken,
+  verifyPortalSessionToken,
+} from '@/lib/actionToken'
 
 const writeClient = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
@@ -49,12 +53,17 @@ export async function loginBuyer(phone: string, pin: string) {
         id: customer._id,
         name: customer.name,
         phone: customer.phone
-      }
+      },
+      sessionToken: createPortalSessionToken('buyer', customer.phone),
     }
   } catch (error) {
     console.error('Login buyer failed:', error)
     return { success: false, error: 'Gagal melakukan login. Terjadi kesalahan server.' }
   }
+}
+
+export async function verifyBuyerSession(phone: string, sessionToken: string) {
+  return { valid: verifyPortalSessionToken(sessionToken, 'buyer', phone) }
 }
 
 export async function getBuyerOrders(phone: string) {

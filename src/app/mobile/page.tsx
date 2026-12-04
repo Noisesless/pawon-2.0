@@ -35,7 +35,7 @@ export default async function MobileHome({ searchParams }: Props) {
   const isSearching = !!search;
 
   return (
-    <div className="flex flex-col min-h-screen">
+    <div className="flex flex-col min-h-[100dvh]">
       {/* Mobile Hero - Hide when searching */}
       {!isSearching && (
         <section className="relative h-[50vh] flex items-end p-6 overflow-hidden">

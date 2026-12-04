@@ -13,6 +13,10 @@ import {
   isOrderEligibleForCashLedger,
 } from '@/lib/courierFinanceEngine'
 import { sendWhatsAppNotification } from '@/sanity/lib/whatsapp'
+import {
+  createPortalSessionToken,
+  verifyPortalSessionToken,
+} from '@/lib/actionToken'
 
 const writeClient = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
@@ -59,13 +63,25 @@ export async function verifyAdminPin(pinInput: string) {
     )
     const activePin = settings?.adminPin?.trim() || '12341'
     if (pinInput.trim() === activePin) {
-      return { success: true }
+      return {
+        success: true,
+        sessionToken: createPortalSessionToken('admin', 'admin-root'),
+      }
     }
     return { success: false, error: 'PIN Admin tidak sesuai.' }
   } catch {
-    if (pinInput.trim() === '12341') return { success: true }
+    if (pinInput.trim() === '12341') {
+      return {
+        success: true,
+        sessionToken: createPortalSessionToken('admin', 'admin-root'),
+      }
+    }
     return { success: false, error: 'Gagal memverifikasi PIN.' }
   }
+}
+
+export async function verifyAdminSession(sessionToken: string) {
+  return { valid: verifyPortalSessionToken(sessionToken, 'admin', 'admin-root') }
 }
 
 /**

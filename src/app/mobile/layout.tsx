@@ -14,7 +14,7 @@ export default function MobileLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col min-h-screen bg-gray-50 pb-20">
+    <div className="flex flex-col min-h-[100dvh] bg-gray-50 pb-[calc(5rem+env(safe-area-inset-bottom))]">
       <main className="flex-grow">
         {children}
       </main>

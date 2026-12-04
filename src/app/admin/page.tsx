@@ -20,6 +20,7 @@ import {
 import {
   fetchAdminDashboardData,
   verifyAdminPin,
+  verifyAdminSession,
 } from '@/app/actions/admin'
 import AdminOrdersTab from './_components/AdminOrdersTab'
 import AdminFinanceTab from './_components/AdminFinanceTab'
@@ -108,12 +109,20 @@ export default function AdminDashboardPage() {
   }, [])
 
   useEffect(() => {
-    const savedAuth = sessionStorage.getItem('pawon_admin_auth')
-    if (savedAuth === 'true') {
-      setIsAuthenticated(true)
-    } else {
+    const savedToken = localStorage.getItem('pawon_admin_session')
+    if (!savedToken) {
+      sessionStorage.removeItem('pawon_admin_auth')
       setLoading(false)
+      return
     }
+    verifyAdminSession(savedToken).then((res) => {
+      if (res.valid) {
+        setIsAuthenticated(true)
+      } else {
+        localStorage.removeItem('pawon_admin_session')
+        setLoading(false)
+      }
+    })
   }, [])
 
   useEffect(() => {
@@ -134,7 +143,9 @@ export default function AdminDashboardPage() {
     setVerifyingPin(false)
 
     if (res.success) {
-      sessionStorage.setItem('pawon_admin_auth', 'true')
+      if (res.sessionToken) {
+        localStorage.setItem('pawon_admin_session', res.sessionToken)
+      }
       setIsAuthenticated(true)
     } else {
       setErrorPin(res.error || 'PIN tidak sesuai.')
@@ -142,6 +153,7 @@ export default function AdminDashboardPage() {
   }
 
   const handleLogout = () => {
+    localStorage.removeItem('pawon_admin_session')
     sessionStorage.removeItem('pawon_admin_auth')
     setIsAuthenticated(false)
     setPinInput('')
@@ -149,7 +161,7 @@ export default function AdminDashboardPage() {
 
   if (!isAuthenticated && !loading) {
     return (
-      <div className="min-h-screen bg-[var(--vibe-background)] flex items-center justify-center p-6">
+      <div className="min-h-[100dvh] bg-[var(--vibe-background)] flex items-center justify-center p-6">
         <form
           onSubmit={handleLogin}
           className="bg-[var(--vibe-surface)] p-10 rounded-3xl border border-[var(--vibe-border)] max-w-sm w-full text-center"

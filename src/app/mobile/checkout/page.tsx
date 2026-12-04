@@ -161,7 +161,7 @@ export default function MobileCheckoutPage() {
 
   if (success && orderInfo) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen p-6 text-center bg-white">
+      <div className="flex flex-col items-center justify-center min-h-[100dvh] p-6 text-center bg-white">
         <div className="bg-green-100 p-8 rounded-[3rem] mb-6">
           <CheckCircle className="w-16 h-16 text-green-600" />
         </div>
@@ -193,7 +193,7 @@ export default function MobileCheckoutPage() {
   }
 
   return (
-    <div className="flex flex-col min-h-screen bg-white">
+    <div className="flex flex-col min-h-[100dvh] bg-white">
       <header className="sticky top-0 bg-white/80 backdrop-blur-md z-40 border-b border-slate-100 p-4 flex items-center gap-4">
         <Link href="/cart" className="p-2 rounded-xl bg-slate-50 text-slate-900 active:scale-90 transition-all">
           <ChevronLeft className="w-6 h-6" />
@@ -365,7 +365,7 @@ export default function MobileCheckoutPage() {
         </form>
       </main>
 
-      <div className="fixed bottom-0 left-0 right-0 bg-white/80 backdrop-blur-xl border-t border-slate-100 p-6 z-50 pb-10 shadow-[0_-20px_40px_rgba(0,0,0,0.05)]">
+      <div className="fixed bottom-0 left-0 right-0 bg-white/85 backdrop-blur-xl border-t border-slate-100 px-6 pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] z-50 shadow-[0_-20px_40px_rgba(0,0,0,0.05)]">
         <button
           form="checkout-form"
           disabled={loading || !operatingStatus.isOpen}

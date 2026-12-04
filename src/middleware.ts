@@ -10,16 +10,26 @@ export function middleware(request: NextRequest) {
   if (
     pathname.startsWith('/_next') ||
     pathname.startsWith('/api') ||
-    pathname.startsWith('/studio') ||
     pathname.startsWith('/static') ||
-    pathname.startsWith('/admin') ||
-    pathname.startsWith('/lapak') ||
-    pathname.startsWith('/kurir') ||
     pathname.startsWith('/manual') ||
     pathname.startsWith('/info') ||
     pathname.includes('.') // Catch files with extensions
   ) {
     return NextResponse.next();
+  }
+
+  // Portal operasional tidak di-rewrite ke /mobile/*, cukup tandai x-hide-footer agar bebas footer desktop di HP
+  if (
+    pathname.startsWith('/studio') ||
+    pathname.startsWith('/admin') ||
+    pathname.startsWith('/lapak') ||
+    pathname.startsWith('/kurir')
+  ) {
+    const portalHeaders = new Headers(request.headers);
+    portalHeaders.set('x-hide-footer', 'true');
+    return NextResponse.next({
+      request: { headers: portalHeaders },
+    });
   }
 
   // 2. Prepare request headers to pass device type to server components

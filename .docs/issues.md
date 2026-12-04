@@ -22,11 +22,19 @@ Dokumen ini mencatat daftar isu teknis aktif (OPEN) serta riwayat masalah yang t
 - **Rencana Solusi**: Ganti baris import menjadi named import `{ createImageUrlBuilder }`.
 
 ### [ISS-003] Migrasi Konfigurasi `themeColor` ke `viewport`
-- **Status**: OPEN
-- **Prioritas**: Rendah (Non-blocking)
+- **Status**: RESOLVED (2026-12-02)
 - **Komponen**: `src/app/layout.tsx`
-- **Deskripsi**: Ekspor metadata `themeColor` di root layout memicu peringatan browser viewport Next.js.
-- **Rencana Solusi**: Pindahkan deklarasi properti `themeColor: '#15803d'` ke dalam objek `export const viewport: Viewport = { ... }`.
+- **Solusi**: Properti `themeColor: "#16a34a"` sudah dipindahkan ke `export const viewport: Viewport` pada commit `1630005`.
+
+### [ISS-019] Session Login Tidak Bertahan di `/lapak` & `/kurir` (serta Terbatas di `/admin` & `/track`)
+- **Status**: RESOLVED (2026-12-04)
+- **Komponen**: `src/lib/actionToken.ts`, `src/app/actions/vendor-portal.ts`, `src/app/actions/courier-portal.ts`, `src/app/actions/admin.ts`, `src/app/actions/buyer.ts`, `src/app/lapak/page.tsx`, `src/app/kurir/page.tsx`, `src/app/admin/page.tsx`, `src/app/track/page.tsx`, `src/app/mobile/track/page.tsx`
+- **Solusi**: Ditambahkan token sesi bertanda tangan HMAC (`createPortalSessionToken` / `verifyPortalSessionToken`, TTL 14 hari) yang disimpan di `localStorage` tanpa menyimpan PIN mentah, serta pemulihan sesi otomatis dengan re-fetch data terbaru dari server.
+
+### [ISS-020] Gap Audit Mobile Version & Android 3M (`360px` / `393px` / `412px`)
+- **Status**: RESOLVED (2026-12-04)
+- **Komponen**: `src/app/globals.css`, `src/app/layout.tsx`, `src/middleware.ts`, `src/components/mobile/BottomNav.tsx`, `src/app/mobile/layout.tsx`, `src/app/mobile/page.tsx`, `src/app/mobile/cart/page.tsx`, `src/app/mobile/checkout/page.tsx`, `src/components/ProductCard.tsx`, `src/components/ServiceCard.tsx`
+- **Solusi**: Ditambahkan `.no-scrollbar`, `overflow-x: clip`, token Android 3M (`--bp-android-s/m/l`), `viewportFit: 'cover'` + `env(safe-area-inset-bottom)`, migrasi `min-h-[100dvh]`, perbaikan `pb-72` & touch target tombol qty (`36px`) di `/mobile/cart`, peningkatan keterbacaan font kartu ke `>=10px`, serta penyembunyian footer desktop pada portal `/lapak` & `/kurir`.
 
 ### [ISS-004] Penanganan Log Token Live Sanity di Lingkungan Dev
 - **Status**: OPEN

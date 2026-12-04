@@ -1,7 +1,11 @@
 'use server'
 
 import { createClient } from 'next-sanity'
-import { getPhoneLookupVariants } from '@/lib/actionToken'
+import {
+  getPhoneLookupVariants,
+  createPortalSessionToken,
+  verifyPortalSessionToken,
+} from '@/lib/actionToken'
 import { APP_SETTINGS_QUERY } from '@/sanity/lib/queries'
 import {
   resolveFinanceConfig,
@@ -48,10 +52,37 @@ export async function getCourierByPhone(phone: string, pin: string) {
     }
 
     delete courier.pin
-    return { success: true, data: courier }
+    return {
+      success: true,
+      data: courier,
+      sessionToken: createPortalSessionToken('courier', courier._id),
+    }
   } catch (error) {
     console.error('Fetch courier failed:', error)
     return { success: false, error: 'Terjadi kesalahan sistem.' }
+  }
+}
+
+/**
+ * Memulihkan sesi portal kurir dari token HMAC tanpa login ulang
+ */
+export async function resumeCourierSession(courierId: string, sessionToken: string) {
+  try {
+    const cleanId = courierId.replace(/^drafts\./, '')
+    if (!verifyPortalSessionToken(sessionToken, 'courier', cleanId)) {
+      return { success: false }
+    }
+    const courier = await writeClient.fetch(
+      `*[_type == "courier" && _id == $id][0]{
+        _id, name, phone, isActive, status, statusMessage, customFloatCash, isSettlementBlocked, settlementBlockedReason, lastSettledAt
+      }`,
+      { id: cleanId },
+      { cache: 'no-store' }
+    )
+    if (!courier) return { success: false }
+    return { success: true, data: courier }
+  } catch {
+    return { success: false }
   }
 }
 
