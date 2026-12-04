@@ -4,7 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { urlFor } from '@/sanity/lib/image'
-import { ShoppingCart, BadgeCheck, CheckCircle2 } from 'lucide-react'
+import { ShoppingCart, BadgeCheck, CheckCircle2, Flame } from 'lucide-react'
 import { useCart } from '@/context/CartContext'
 import { Product } from '@/types'
 
@@ -40,7 +40,7 @@ export default function ProductCard({ product }: ProductCardProps) {
       {/* Best Seller Badge */}
       {product.isBestSeller && (
         <div className="absolute top-4 right-4 z-20 bg-amber-500 text-white text-[10px] font-black px-3 py-1.5 rounded-full shadow-lg flex items-center gap-1">
-          <span className="text-xs">🔥</span> TERLARIS
+          <Flame className="w-3.5 h-3.5 fill-current" /> TERLARIS
         </div>
       )}
 

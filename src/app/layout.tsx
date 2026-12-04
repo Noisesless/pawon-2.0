@@ -7,6 +7,7 @@ import { CartProvider } from "@/context/CartContext";
 import PwaInstallToast from "@/components/PwaInstallToast";
 import Link from "next/link";
 import Image from "next/image";
+import { BookOpen } from "lucide-react";
 import { headers } from "next/headers";
 import Script from "next/script";
 
@@ -205,13 +206,22 @@ export default async function RootLayout({
                     <h4 className="text-xs font-black uppercase tracking-[0.2em] text-slate-900 mb-6">Pusat Bantuan</h4>
                     <ul className="space-y-4 text-sm font-bold">
                       <li>
-                        <Link href="/manual/pembeli" className="text-slate-500 hover:text-green-600 transition-colors">📖 Panduan Pembeli</Link>
+                        <Link href="/manual/pembeli" className="inline-flex items-center gap-2 text-slate-500 hover:text-green-600 transition-colors">
+                          <BookOpen className="w-4 h-4 shrink-0" />
+                          <span>Panduan Pembeli</span>
+                        </Link>
                       </li>
                       <li>
-                        <Link href="/manual/penjual" className="text-slate-500 hover:text-green-600 transition-colors">📖 Panduan Penjual</Link>
+                        <Link href="/manual/penjual" className="inline-flex items-center gap-2 text-slate-500 hover:text-green-600 transition-colors">
+                          <BookOpen className="w-4 h-4 shrink-0" />
+                          <span>Panduan Penjual</span>
+                        </Link>
                       </li>
                       <li>
-                        <Link href="/manual/kurir" className="text-slate-500 hover:text-green-600 transition-colors">📖 Panduan Kurir</Link>
+                        <Link href="/manual/kurir" className="inline-flex items-center gap-2 text-slate-500 hover:text-green-600 transition-colors">
+                          <BookOpen className="w-4 h-4 shrink-0" />
+                          <span>Panduan Kurir</span>
+                        </Link>
                       </li>
                       <li className="pt-6">
                         <a 

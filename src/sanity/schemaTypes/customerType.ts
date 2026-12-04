@@ -65,7 +65,7 @@ export const customerType = defineType({
     prepare({ title, subtitle, success, failed }) {
       return {
         title,
-        subtitle: `WA: ${subtitle} | ✅ ${success || 0} | ❌ ${failed || 0}`,
+        subtitle: `WA: ${subtitle} | Sukses: ${success || 0} | Batal: ${failed || 0}`,
       }
     },
   },

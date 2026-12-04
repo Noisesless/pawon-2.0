@@ -1,6 +1,7 @@
 'use server'
 
 import { createClient } from 'next-sanity'
+import { adminDeleteDocument } from './admin'
 
 const writeClient = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
@@ -124,16 +125,25 @@ export async function updateVendorService(serviceId: string, vendorId: string, d
   }
 }
 
-export async function deleteVendorService(serviceId: string, vendorId: string) {
+export async function deleteVendorService(
+  serviceId: string,
+  vendorId: string,
+  options?: { force?: boolean }
+) {
   try {
-    const service = await writeClient.fetch(`*[_type == "service" && _id == $serviceId][0]{"vId": vendor._ref}`, { serviceId })
-    
-    if (!service || service.vId !== vendorId) {
+    const cleanServiceId = serviceId.replace(/^drafts\./, '')
+    const cleanVendorId = vendorId.replace(/^drafts\./, '')
+
+    const service = await writeClient.fetch(
+      `*[_type == "service" && _id in [$clean, $draft]][0]{"vId": vendor._ref}`,
+      { clean: cleanServiceId, draft: `drafts.${cleanServiceId}` }
+    )
+
+    if (!service || service.vId?.replace(/^drafts\./, '') !== cleanVendorId) {
       return { success: false, error: 'Akses ditolak.' }
     }
 
-    await writeClient.delete(serviceId)
-    return { success: true }
+    return await adminDeleteDocument(cleanServiceId, options)
   } catch (error) {
     console.error('Delete service failed:', error)
     return { success: false, error: 'Gagal menghapus jasa.' }

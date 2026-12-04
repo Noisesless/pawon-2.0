@@ -10,7 +10,7 @@ import { Product, Banner, Category, Service, Article } from "@/types";
 import { Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { BadgeCheck, ArrowRight, Rocket } from "lucide-react";
+import { BadgeCheck, ArrowRight, Rocket, LayoutGrid, Tag, Flame, Wrench, ShieldCheck, Newspaper } from "lucide-react";
 
 interface Props {
   searchParams: Promise<{ q?: string }>;
@@ -83,7 +83,7 @@ export default async function Home({ searchParams }: Props) {
         <section className="mb-20">
           <div className="flex items-center justify-between mb-10">
             <div>
-              <h2 className="text-3xl font-black text-slate-900 tracking-tight">Kategori Pilihan ✨</h2>
+              <h2 className="text-3xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2.5"><LayoutGrid className="w-7 h-7 text-green-600 shrink-0" /><span>Kategori Pilihan</span></h2>
               <p className="text-slate-500 font-medium">Cari kebutuhan Anda lebih cepat</p>
             </div>
             <Link href="/categories" className="text-green-700 font-bold hover:underline underline-offset-8 decoration-2">
@@ -125,7 +125,7 @@ export default async function Home({ searchParams }: Props) {
               <div className="flex items-center gap-2 mb-2">
                 <span className="bg-red-100 text-red-600 text-[10px] font-black px-2 py-0.5 rounded-md uppercase tracking-wider">Terbatas</span>
               </div>
-              <h2 className="text-3xl font-black text-slate-900 tracking-tight">Lagi Promo Nih! 🏷️</h2>
+              <h2 className="text-3xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2.5"><Tag className="w-7 h-7 text-red-500 shrink-0" /><span>Lagi Promo Nih!</span></h2>
               <p className="text-slate-500 font-medium">Harga spesial buat kamu hari ini</p>
             </div>
             <Link href="/products" className="text-green-700 font-bold hover:underline underline-offset-8 decoration-2">
@@ -153,7 +153,7 @@ export default async function Home({ searchParams }: Props) {
           <div className="container mx-auto">
             <div className="flex items-center justify-between mb-10">
               <div>
-                <h2 className="text-3xl font-black text-slate-900 tracking-tight">Paling Laris 🔥</h2>
+                <h2 className="text-3xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2.5"><Flame className="w-7 h-7 text-amber-500 shrink-0" /><span>Paling Laris</span></h2>
                 <p className="text-slate-500 font-medium">Produk favorit warga Pondokrejo</p>
               </div>
               <Link href="/products" className="text-green-700 font-bold hover:underline underline-offset-8 decoration-2">
@@ -174,7 +174,7 @@ export default async function Home({ searchParams }: Props) {
         <section className="mb-20">
           <div className="flex items-center justify-between mb-10">
             <div>
-              <h2 className="text-3xl font-black text-slate-900 tracking-tight">Jasa Profesional Kalurahan 🛠️</h2>
+              <h2 className="text-3xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2.5"><Wrench className="w-7 h-7 text-purple-600 shrink-0" /><span>Jasa Profesional Kalurahan</span></h2>
               <p className="text-slate-500 font-medium">Layanan terpercaya langsung dari tenaga ahli Pondokrejo</p>
             </div>
             <Link href="/services" className="text-green-700 font-bold hover:underline underline-offset-8 decoration-2">
@@ -197,7 +197,7 @@ export default async function Home({ searchParams }: Props) {
                 <BadgeCheck className="w-5 h-5 text-blue-500" />
                 <span className="text-blue-600 text-[10px] font-black uppercase tracking-wider">Produk Terverifikasi</span>
               </div>
-              <h2 className="text-3xl font-black text-slate-900 tracking-tight">Barang Nyata & Terpercaya ✅</h2>
+              <h2 className="text-3xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2.5"><ShieldCheck className="w-7 h-7 text-green-600 shrink-0" /><span>Barang Nyata &amp; Terpercaya</span></h2>
               <p className="text-slate-500 font-medium">Semua produk di bawah ini telah diverifikasi langsung oleh Pemerintah Kalurahan Pondokrejo</p>
             </div>
             <Link href="/products" className="hidden sm:block text-green-700 font-bold hover:underline underline-offset-8 decoration-2">
@@ -222,7 +222,7 @@ export default async function Home({ searchParams }: Props) {
           <section className="mb-20">
             <div className="flex items-center justify-between mb-10">
               <div>
-                <h2 className="text-3xl font-black text-slate-900 tracking-tight">Kabar Kalurahan 📰</h2>
+                <h2 className="text-3xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2.5"><Newspaper className="w-7 h-7 text-blue-600 shrink-0" /><span>Kabar Kalurahan</span></h2>
                 <p className="text-slate-500 font-medium">Info pelatihan, dukungan UMKM, dan pengumuman resmi Kalurahan Pondokrejo</p>
               </div>
               <Link href="/info" className="text-green-700 font-bold hover:underline underline-offset-8 decoration-2">

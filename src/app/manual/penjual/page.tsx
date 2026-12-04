@@ -25,37 +25,38 @@ export default function SellerManualPage() {
         <ArrowLeft className="w-4 h-4" /> Kembali ke Beranda
       </Link>
 
-      <div className="bg-white rounded-[3rem] p-8 md:p-12 shadow-xl border border-slate-100">
-        <div className="mb-12 border-b border-slate-100 pb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-blue-100 text-blue-600 rounded-3xl mb-6">
-            <Store className="w-8 h-8" />
+      <div className="bg-white rounded-[2rem] sm:rounded-[3rem] p-5 sm:p-8 md:p-12 shadow-xl border border-slate-100">
+        <div className="mb-8 sm:mb-12 border-b border-slate-100 pb-6 sm:pb-8">
+          <div className="inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 bg-blue-100 text-blue-600 rounded-2xl sm:rounded-3xl mb-4 sm:mb-6">
+            <Store className="w-7 h-7 sm:w-8 sm:h-8" />
           </div>
-          <h1 className="text-3xl md:text-5xl font-black text-slate-900 mb-4 tracking-tighter">
+          <h1 className="text-2xl sm:text-3xl md:text-5xl font-black text-slate-900 mb-3 sm:mb-4 tracking-tighter">
             Panduan Penjual UMKM &amp; Jasa
           </h1>
-          <p className="text-lg text-slate-500 font-medium">
+          <p className="text-base sm:text-lg text-slate-500 font-medium">
             Langkah praktis mengelola lapak digital Anda di Pasar Warga Pondokrejo (PAWON).
           </p>
         </div>
 
-        <div className="space-y-12">
+        <div className="space-y-8 sm:space-y-12">
           {/* Section 1 */}
           <section>
-            <h2 className="text-2xl font-black text-slate-900 mb-6 flex items-center gap-3">
-              <span className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center text-sm">
+            <h2 className="text-lg sm:text-2xl font-black text-slate-900 mb-4 sm:mb-6 flex items-center gap-3">
+              <span className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center text-sm shrink-0">
                 1
               </span>
               Pendaftaran &amp; Akses Portal Lapak (/lapak)
             </h2>
-            <div className="grid gap-4 pl-11">
-              <div className="bg-slate-50 p-6 rounded-3xl flex items-start gap-4">
-                <Smartphone className="w-6 h-6 text-slate-400 flex-shrink-0 mt-1" />
+            <div className="grid gap-4 pl-0 sm:pl-11">
+              <div className="bg-slate-50 p-4 sm:p-6 rounded-2xl sm:rounded-3xl flex items-start gap-3 sm:gap-4">
+                <Smartphone className="w-6 h-6 text-slate-400 shrink-0 mt-1" />
                 <div>
-                  <h4 className="font-bold text-slate-900 mb-2">Masuk ke Dasbor Lapak</h4>
+                  <h4 className="font-bold text-slate-900 mb-2">Masuk &amp; Sesi Tersimpan 14 Hari</h4>
                   <p className="text-slate-600 leading-relaxed text-sm">
-                    Buka halaman <strong>Portal Lapak</strong> (<code>/lapak</code>). Masuk menggunakan{' '}
-                    <strong>Nomor WhatsApp terdaftar</strong> dan <strong>PIN Keamanan</strong>. Jika belum
-                    terdaftar, Anda dapat mengajukan pendaftaran mitra UMKM melalui halaman{' '}
+                    Buka <strong>Portal Lapak</strong> (<code>/lapak</code>) dari menu atas atau halaman mobile
+                    lalu masuk memakai <strong>Nomor WhatsApp terdaftar</strong> dan <strong>PIN Keamanan</strong>.
+                    Sesi login tersimpan otomatis <strong>selama 14 hari</strong> di HP atau aplikasi PWA Anda
+                    sehingga tidak perlu login ulang berulang kali. Belum terdaftar? Ajukan lewat{' '}
                     <Link href="/register-vendor" className="text-green-700 font-bold hover:underline">
                       Daftar Lapak
                     </Link>
@@ -68,21 +69,21 @@ export default function SellerManualPage() {
 
           {/* Section 2 */}
           <section>
-            <h2 className="text-2xl font-black text-slate-900 mb-6 flex items-center gap-3">
-              <span className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center text-sm">
+            <h2 className="text-lg sm:text-2xl font-black text-slate-900 mb-4 sm:mb-6 flex items-center gap-3">
+              <span className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center text-sm shrink-0">
                 2
               </span>
               Mengelola Katalog Produk atau Jasa
             </h2>
-            <div className="grid gap-4 pl-11">
-              <div className="bg-slate-50 p-6 rounded-3xl flex items-start gap-4">
-                <Upload className="w-6 h-6 text-slate-400 flex-shrink-0 mt-1" />
+            <div className="grid gap-4 pl-0 sm:pl-11">
+              <div className="bg-slate-50 p-4 sm:p-6 rounded-2xl sm:rounded-3xl flex items-start gap-3 sm:gap-4">
+                <Upload className="w-6 h-6 text-slate-400 shrink-0 mt-1" />
                 <div>
                   <h4 className="font-bold text-slate-900 mb-2">Tab Produk / Jasa di Dasbor</h4>
                   <p className="text-slate-600 leading-relaxed text-sm">
-                    Masuk ke tab <strong>Produk</strong> (untuk penjual barang) atau <strong>Jasa</strong>{' '}
-                    (untuk penyedia layanan). Anda bisa menambah item baru, memperbarui harga, mengatur promo,
-                    dan mengunggah foto langsung dari galeri HP. Perubahan langsung tayang di katalog PAWON.
+                    Masuk ke tab <strong>Produk</strong> atau <strong>Jasa</strong> untuk menambah item baru,
+                    mengubah harga/stok, mengatur promo, maupun menghapus item yang sudah tidak dijual tanpa
+                    merusak riwayat order lama. Perubahan langsung tayang di katalog PAWON.
                   </p>
                 </div>
               </div>
@@ -91,36 +92,36 @@ export default function SellerManualPage() {
 
           {/* Section 3 */}
           <section>
-            <h2 className="text-2xl font-black text-slate-900 mb-6 flex items-center gap-3">
-              <span className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center text-sm">
+            <h2 className="text-lg sm:text-2xl font-black text-slate-900 mb-4 sm:mb-6 flex items-center gap-3">
+              <span className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center text-sm shrink-0">
                 3
               </span>
               Menerima &amp; Mengonfirmasi Pesanan
             </h2>
-            <div className="grid gap-4 pl-11">
-              <div className="bg-slate-50 p-6 rounded-3xl">
+            <div className="grid gap-4 pl-0 sm:pl-11">
+              <div className="bg-slate-50 p-4 sm:p-6 rounded-2xl sm:rounded-3xl">
                 <div className="flex items-center gap-2 mb-2">
-                  <MessageCircle className="w-4 h-4 text-green-600" />
-                  <h4 className="font-bold text-slate-900">Notifikasi WhatsApp Otomatis &amp; Tab Pesanan</h4>
+                  <MessageCircle className="w-4 h-4 text-green-600 shrink-0" />
+                  <h4 className="font-bold text-slate-900">Notifikasi WhatsApp &amp; Verifikasi QRIS</h4>
                 </div>
                 <p className="text-slate-600 leading-relaxed text-sm mb-3">
-                  Setiap ada pesanan baru (COD maupun QRIS yang sudah terverifikasi Admin), sistem mengirim{' '}
-                  <strong>pesan WhatsApp otomatis beserta tautan konfirmasi cepat</strong> ke HP Anda, sekaligus
-                  menampilkannya di tab <strong>Pesanan</strong> pada Portal Lapak.
+                  Untuk pesanan <strong>COD</strong>, notifikasi langsung masuk. Untuk pesanan{' '}
+                  <strong>QRIS</strong>, order baru diteruskan ke penjual dan kurir{' '}
+                  <strong>setelah Admin mengonfirmasi pembayaran lunas</strong>, sehingga pesanan aman diproses.
                 </p>
                 <ul className="list-disc ml-5 text-sm text-slate-600 space-y-2">
                   <li>
-                    <strong>Konfirmasi Ketersediaan:</strong> Klik tautan konfirmasi di WhatsApp atau di tab
-                    Pesanan untuk menyatakan barang siap/ada (atau tolak jika stok habis).
+                    <strong>Konfirmasi Ketersediaan:</strong> Tekan tombol konfirmasi di WhatsApp atau tab{' '}
+                    <strong>Pesanan</strong> untuk menyatakan barang siap/ada (atau tolak jika stok habis).
                   </li>
                   <li>
-                    <strong>Pembayaran Tunai dari Kurir:</strong> Saat kurir datang mengambil pesanan produk,
-                    kurir membayar harga barang <strong>secara tunai langsung kepada Anda</strong> (baik untuk
-                    pesanan COD maupun QRIS).
+                    <strong>Info Kurir Penjemput:</strong> Setelah kurir resmi menerima tugas, nama, foto,
+                    kendaraan, dan nomor WA kurir tampil langsung di tab Pesanan Anda. Kurir datang menjemput
+                    dengan alamat &amp; GPS lapak Anda, lalu membayar tunai harga barang kepada Anda.
                   </li>
                   <li>
-                    <strong>Penjual Jasa:</strong> Cek detail jadwal dari notifikasi WhatsApp, hubungi pembeli
-                    untuk konfirmasi harga/kesanggupan, lalu kerjakan sesuai jadwal.
+                    <strong>Penjual Jasa:</strong> Cek jadwal pada WhatsApp/Dasbor, hubungi pembeli untuk
+                    konfirmasi harga &amp; pengerjaan, lalu selesaikan sesuai kesepakatan.
                   </li>
                 </ul>
               </div>
@@ -129,33 +130,33 @@ export default function SellerManualPage() {
 
           {/* Section 4 */}
           <section>
-            <h2 className="text-2xl font-black text-slate-900 mb-6 flex items-center gap-3">
-              <span className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center text-sm">
+            <h2 className="text-lg sm:text-2xl font-black text-slate-900 mb-4 sm:mb-6 flex items-center gap-3">
+              <span className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center text-sm shrink-0">
                 4
               </span>
-              Profil Toko, Jam Buka &amp; Titik Lokasi Peta UMKM
+              Profil Toko, Alamat Jemput &amp; Titik GPS UMKM
             </h2>
-            <div className="grid gap-4 pl-11">
-              <div className="bg-blue-50 p-6 rounded-3xl border border-blue-100">
+            <div className="grid gap-4 pl-0 sm:pl-11">
+              <div className="bg-blue-50 p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-blue-100">
                 <div className="flex items-center gap-2 mb-3">
-                  <Power className="w-5 h-5 text-blue-600" />
+                  <Power className="w-5 h-5 text-blue-600 shrink-0" />
                   <h4 className="font-bold text-blue-900">Status Buka / Tutup Lapak</h4>
                 </div>
                 <p className="text-blue-800 leading-relaxed text-sm">
                   Buka tab <strong>Profil Toko</strong> di Portal Lapak. Gunakan saklar{' '}
-                  <strong>Status Operasional</strong> dan isi <em>Pesan Penutupan</em> saat lapak sedang libur
-                  agar pembeli tidak melakukan checkout saat Anda tutup.
+                  <strong>Status Operasional</strong> dan isi <em>Pesan Penutupan</em> saat lapak libur agar
+                  pembeli tidak melakukan checkout saat Anda tutup.
                 </p>
               </div>
-              <div className="bg-green-50 p-6 rounded-3xl border border-green-100">
+              <div className="bg-green-50 p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-green-100">
                 <div className="flex items-center gap-2 mb-3">
-                  <MapPin className="w-5 h-5 text-green-600" />
-                  <h4 className="font-bold text-green-900">Simpan Koordinat GPS Lapak</h4>
+                  <MapPin className="w-5 h-5 text-green-600 shrink-0" />
+                  <h4 className="font-bold text-green-900">Alamat Lengkap &amp; Koordinat GPS Lapak</h4>
                 </div>
                 <p className="text-green-800 leading-relaxed text-sm">
-                  Di tab <strong>Profil Toko</strong>, tekan tombol pengambilan lokasi GPS saat Anda berada di
-                  lapak/warung lalu simpan. Titik lokasi ini membantu kurir menemukan lapak Anda dan
-                  menampilkan usaha Anda pada <strong>Peta Sebaran UMKM Pondokrejo</strong>.
+                  Lengkapi alamat dan ambil titik GPS saat Anda berada di lapak/warung lalu simpan. Alamat dan
+                  tautan Google Maps lapak Anda otomatis terkirim ke kurir saat penjemputan pesanan serta tampil
+                  di <strong>Peta Sebaran UMKM Pondokrejo</strong>.
                 </p>
               </div>
             </div>

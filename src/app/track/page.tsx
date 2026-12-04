@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import TrackOrderForm from '@/components/TrackOrderForm'
-import { Package, User, LogOut, Loader2, KeyRound, CheckCircle, AlertTriangle, Truck, Clock, CreditCard, Edit3 } from 'lucide-react'
+import { Package, User, LogOut, Loader2, KeyRound, CheckCircle, AlertTriangle, Truck, Clock, CreditCard, Edit3, BookOpen, ArrowLeft } from 'lucide-react'
 import { loginBuyer, verifyBuyerSession, getBuyerOrders, changeBuyerPin } from '@/app/actions/buyer'
 import Link from 'next/link'
 
@@ -265,14 +265,22 @@ export default function TrackLandingPage() {
     <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row">
       {/* Kiri: Login Dasbor */}
       <div className="w-full md:w-1/2 p-6 md:p-12 flex items-center justify-center border-b md:border-b-0 md:border-r border-slate-200">
-        <div className="w-full max-w-sm bg-white p-10 rounded-[3rem] shadow-xl text-center">
+        <div className="w-full max-w-sm bg-white p-8 sm:p-10 rounded-[2rem] sm:rounded-[3rem] shadow-xl text-center">
+          <div className="flex justify-start mb-4">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 text-xs font-black text-green-700 hover:underline"
+            >
+              <ArrowLeft className="w-4 h-4" /> Kembali ke Beranda
+            </Link>
+          </div>
           <div className="w-16 h-16 bg-slate-900 text-white rounded-3xl flex items-center justify-center mx-auto mb-6">
             <User className="w-8 h-8" />
           </div>
           <h1 className="text-2xl font-black text-slate-900 mb-2">Dasbor Pembeli</h1>
           <p className="text-slate-500 font-bold mb-4 text-sm">Masuk untuk melihat riwayat pesanan Anda.</p>
-          <Link href="/manual/pembeli" className="inline-block text-xs font-black text-green-600 bg-green-50 px-4 py-2 rounded-xl hover:bg-green-100 transition-colors mb-8">
-            📖 Baca Panduan Pembeli
+          <Link href="/manual/pembeli" className="inline-flex items-center gap-1.5 text-xs font-black text-green-600 bg-green-50 px-4 py-2 rounded-xl hover:bg-green-100 transition-colors mb-8">
+            <BookOpen className="w-3.5 h-3.5" /> Baca Panduan Pembeli
           </Link>
           
           <form onSubmit={handleLogin} className="space-y-4">

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import Link from 'next/link'
 import {
   updateVendorProfile,
   getVendorOrders,
@@ -21,6 +22,7 @@ import {
   XCircle,
   RefreshCw,
   MapPin,
+  Home,
 } from 'lucide-react'
 import VendorProductManager from './VendorProductManager'
 import VendorServiceManager from './VendorServiceManager'
@@ -116,17 +118,28 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
     <div className="min-h-screen bg-slate-50 p-4 sm:p-6 pb-32">
       <div className="max-w-2xl mx-auto">
         {/* Header */}
-        <div className="flex items-center justify-between mb-8">
-          <div>
-            <h1 className="text-2xl font-black text-slate-900">{initialData.name}</h1>
+        <div className="flex items-center justify-between gap-3 mb-8">
+          <div className="min-w-0">
+            <h1 className="text-2xl font-black text-slate-900 truncate">{initialData.name}</h1>
             <p className="text-slate-400 font-bold text-sm">Portal UMKM Pondokrejo</p>
           </div>
-          <button
-            onClick={onLogout}
-            className="p-3 bg-white text-slate-400 hover:text-red-600 rounded-2xl shadow-sm transition-colors border border-slate-100"
-          >
-            <LogOut className="w-6 h-6" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <Link
+              href="/"
+              title="Kembali ke Beranda"
+              className="inline-flex items-center gap-1.5 px-3.5 py-3 bg-white text-slate-600 hover:text-green-600 rounded-2xl shadow-sm transition-colors border border-slate-100 text-xs font-black"
+            >
+              <Home className="w-4 h-4" />
+              <span className="hidden sm:inline">Beranda</span>
+            </Link>
+            <button
+              onClick={onLogout}
+              title="Keluar Portal"
+              className="p-3 bg-white text-slate-400 hover:text-red-600 rounded-2xl shadow-sm transition-colors border border-slate-100"
+            >
+              <LogOut className="w-6 h-6" />
+            </button>
+          </div>
         </div>
 
         {/* Tab Switcher */}

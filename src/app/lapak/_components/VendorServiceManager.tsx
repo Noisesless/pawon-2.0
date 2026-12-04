@@ -137,8 +137,22 @@ export default function VendorServiceManager({ vendorId }: { vendorId: string })
   const handleDelete = async (id: string) => {
     if (!confirm('Hapus jasa ini?')) return
     const res = await deleteVendorService(id, vendorId)
-    if (res.success) fetchServices()
-    else alert(res.error)
+    if (res.success) {
+      fetchServices()
+      return
+    }
+    if ('requiresForce' in res && res.requiresForce) {
+      const refCount = 'refCount' in res ? (res.refCount ?? 0) : 0
+      const okForce = confirm(
+        `Jasa ini masih terhubung ke ${refCount} riwayat transaksi.\n\nHapus permanen dari katalog? (Nama jasa tetap tersimpan aman di riwayat transaksi sebagai arsip.)`
+      )
+      if (!okForce) return
+      const forceRes = await deleteVendorService(id, vendorId, { force: true })
+      if (forceRes.success) fetchServices()
+      else alert(forceRes.error)
+      return
+    }
+    alert(res.error)
   }
 
   const formatPriceType = (type: string) => {

@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { getVendorByPhone, resumeVendorSession } from '@/app/actions/vendor-portal'
-import { Store, Phone, ArrowRight, Loader2, Lock } from 'lucide-react'
+import { Store, Phone, ArrowRight, Loader2, Lock, ArrowLeft, BookOpen } from 'lucide-react'
 import VendorDashboard from './_components/VendorDashboard'
 
 const VENDOR_SESSION_KEY = 'pawon_vendor_session'
@@ -83,15 +83,21 @@ export default function VendorLoginPage() {
 
   return (
     <div className="min-h-[100dvh] bg-slate-50 flex items-center justify-center p-6">
-      <div className="bg-white w-full max-w-md p-10 rounded-[3rem] shadow-xl border border-slate-100">
-        <div className="text-center mb-10">
+      <div className="bg-white w-full max-w-md p-6 sm:p-10 rounded-[2rem] sm:rounded-[3rem] shadow-xl border border-slate-100">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1.5 text-xs font-black text-green-700 hover:underline mb-6"
+        >
+          <ArrowLeft className="w-4 h-4" /> Kembali ke Beranda
+        </Link>
+        <div className="text-center mb-8 sm:mb-10">
           <div className="inline-block p-4 bg-green-50 rounded-3xl mb-4">
             <Store className="w-10 h-10 text-green-600" />
           </div>
           <h1 className="text-3xl font-black text-slate-900 tracking-tighter">Portal Penjual</h1>
           <p className="text-slate-400 font-bold mt-2 text-sm uppercase tracking-widest mb-4">Warga Pondokrejo</p>
-          <Link href="/manual/penjual" className="inline-block text-xs font-black text-blue-600 bg-blue-50 px-4 py-2 rounded-xl hover:bg-blue-100 transition-colors">
-            📖 Baca Panduan Penjual
+          <Link href="/manual/penjual" className="inline-flex items-center gap-1.5 text-xs font-black text-blue-600 bg-blue-50 px-4 py-2 rounded-xl hover:bg-blue-100 transition-colors">
+            <BookOpen className="w-3.5 h-3.5" /> Baca Panduan Penjual
           </Link>
         </div>
 

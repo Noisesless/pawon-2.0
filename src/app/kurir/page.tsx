@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { getCourierByPhone, resumeCourierSession } from '@/app/actions/courier-portal'
-import { Truck, Phone, ArrowRight, Loader2, Lock } from 'lucide-react'
+import { Truck, Phone, ArrowRight, Loader2, Lock, ArrowLeft, BookOpen } from 'lucide-react'
 import CourierDashboard from './_components/CourierDashboard'
 
 const COURIER_SESSION_KEY = 'pawon_courier_session'
@@ -83,15 +83,21 @@ export default function CourierLoginPage() {
 
   return (
     <div className="min-h-[100dvh] bg-slate-50 flex items-center justify-center p-6">
-      <div className="bg-white w-full max-w-md p-10 rounded-[3rem] shadow-xl border border-slate-100">
-        <div className="text-center mb-10">
+      <div className="bg-white w-full max-w-md p-6 sm:p-10 rounded-[2rem] sm:rounded-[3rem] shadow-xl border border-slate-100">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1.5 text-xs font-black text-green-700 hover:underline mb-6"
+        >
+          <ArrowLeft className="w-4 h-4" /> Kembali ke Beranda
+        </Link>
+        <div className="text-center mb-8 sm:mb-10">
           <div className="inline-block p-4 bg-blue-50 rounded-3xl mb-4">
             <Truck className="w-10 h-10 text-blue-600" />
           </div>
           <h1 className="text-3xl font-black text-slate-900 tracking-tighter">Portal Kurir</h1>
           <p className="text-slate-400 font-bold mt-2 text-sm uppercase tracking-widest mb-4">Pondokrejo Logistik</p>
-          <Link href="/manual/kurir" className="inline-block text-xs font-black text-orange-600 bg-orange-50 px-4 py-2 rounded-xl hover:bg-orange-100 transition-colors">
-            📖 Baca Panduan Kurir
+          <Link href="/manual/kurir" className="inline-flex items-center gap-1.5 text-xs font-black text-orange-600 bg-orange-50 px-4 py-2 rounded-xl hover:bg-orange-100 transition-colors">
+            <BookOpen className="w-3.5 h-3.5" /> Baca Panduan Kurir
           </Link>
         </div>
 

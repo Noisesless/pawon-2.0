@@ -145,8 +145,22 @@ export default function VendorProductManager({ vendorId }: { vendorId: string })
   const handleDelete = async (id: string) => {
     if (!confirm('Hapus produk ini?')) return
     const res = await deleteVendorProduct(id, vendorId)
-    if (res.success) fetchProducts()
-    else alert(res.error)
+    if (res.success) {
+      fetchProducts()
+      return
+    }
+    if ('requiresForce' in res && res.requiresForce) {
+      const refCount = 'refCount' in res ? (res.refCount ?? 0) : 0
+      const okForce = confirm(
+        `Produk ini masih terhubung ke ${refCount} riwayat transaksi.\n\nHapus permanen dari katalog? (Nama produk tetap tersimpan aman di riwayat transaksi sebagai arsip.)`
+      )
+      if (!okForce) return
+      const forceRes = await deleteVendorProduct(id, vendorId, { force: true })
+      if (forceRes.success) fetchProducts()
+      else alert(forceRes.error)
+      return
+    }
+    alert(res.error)
   }
 
   return (

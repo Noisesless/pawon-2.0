@@ -1,6 +1,7 @@
 'use server'
 
 import { createClient } from 'next-sanity'
+import { adminDeleteDocument } from './admin'
 
 const writeClient = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
@@ -160,17 +161,26 @@ export async function updateVendorProduct(productId: string, vendorId: string, d
 /**
  * Menghapus produk milik sendiri
  */
-export async function deleteVendorProduct(productId: string, vendorId: string) {
+export async function deleteVendorProduct(
+  productId: string,
+  vendorId: string,
+  options?: { force?: boolean }
+) {
   try {
-    // Validasi kepemilikan sebelum hapus
-    const product = await writeClient.fetch(`*[_type == "product" && _id == $productId][0]{"vId": vendor._ref}`, { productId })
-    
-    if (!product || product.vId !== vendorId) {
+    const cleanProductId = productId.replace(/^drafts\./, '')
+    const cleanVendorId = vendorId.replace(/^drafts\./, '')
+
+    // Validasi kepemilikan sebelum hapus (mendukung ID published & drafts.)
+    const product = await writeClient.fetch(
+      `*[_type == "product" && _id in [$clean, $draft]][0]{"vId": vendor._ref}`,
+      { clean: cleanProductId, draft: `drafts.${cleanProductId}` }
+    )
+
+    if (!product || product.vId?.replace(/^drafts\./, '') !== cleanVendorId) {
       return { success: false, error: 'Akses ditolak.' }
     }
 
-    await writeClient.delete(productId)
-    return { success: true }
+    return await adminDeleteDocument(cleanProductId, options)
   } catch (error) {
     console.error('Delete product failed:', error)
     return { success: false, error: 'Gagal menghapus produk.' }

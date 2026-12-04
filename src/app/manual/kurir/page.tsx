@@ -25,39 +25,40 @@ export default function CourierManualPage() {
         <ArrowLeft className="w-4 h-4" /> Kembali ke Beranda
       </Link>
 
-      <div className="bg-white rounded-[3rem] p-8 md:p-12 shadow-xl border border-slate-100">
-        <div className="mb-12 border-b border-slate-100 pb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-orange-100 text-orange-600 rounded-3xl mb-6">
-            <Bike className="w-8 h-8" />
+      <div className="bg-white rounded-[2rem] sm:rounded-[3rem] p-5 sm:p-8 md:p-12 shadow-xl border border-slate-100">
+        <div className="mb-8 sm:mb-12 border-b border-slate-100 pb-6 sm:pb-8">
+          <div className="inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 bg-orange-100 text-orange-600 rounded-2xl sm:rounded-3xl mb-4 sm:mb-6">
+            <Bike className="w-7 h-7 sm:w-8 sm:h-8" />
           </div>
-          <h1 className="text-3xl md:text-5xl font-black text-slate-900 mb-4 tracking-tighter">
+          <h1 className="text-2xl sm:text-3xl md:text-5xl font-black text-slate-900 mb-3 sm:mb-4 tracking-tighter">
             Panduan Kurir Desa
           </h1>
-          <p className="text-lg text-slate-500 font-medium">
-            Prosedur penerimaan tugas, pengantaran 1-link, kas awal, dan tutup buku harian di PAWON
+          <p className="text-base sm:text-lg text-slate-500 font-medium">
+            Prosedur penerimaan tugas, rute jemput-antar 1-link, kas awal, dan tutup buku harian di PAWON
             Pondokrejo.
           </p>
         </div>
 
-        <div className="space-y-12">
+        <div className="space-y-8 sm:space-y-12">
           {/* Section 1 */}
           <section>
-            <h2 className="text-2xl font-black text-slate-900 mb-6 flex items-center gap-3">
-              <span className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center text-sm">
+            <h2 className="text-lg sm:text-2xl font-black text-slate-900 mb-4 sm:mb-6 flex items-center gap-3">
+              <span className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center text-sm shrink-0">
                 1
               </span>
-              Akses Portal Kurir &amp; Status Aktif (/kurir)
+              Akses Portal Kurir &amp; Sesi 14 Hari (/kurir)
             </h2>
-            <div className="grid gap-4 pl-11">
-              <div className="bg-slate-50 p-6 rounded-3xl flex items-start gap-4">
-                <LogIn className="w-6 h-6 text-slate-400 flex-shrink-0 mt-1" />
+            <div className="grid gap-4 pl-0 sm:pl-11">
+              <div className="bg-slate-50 p-4 sm:p-6 rounded-2xl sm:rounded-3xl flex items-start gap-3 sm:gap-4">
+                <LogIn className="w-6 h-6 text-slate-400 shrink-0 mt-1" />
                 <div>
-                  <h4 className="font-bold text-slate-900 mb-2">Masuk &amp; Aktifkan Status Siaga</h4>
+                  <h4 className="font-bold text-slate-900 mb-2">Masuk Cepat &amp; Aktifkan Status Siaga</h4>
                   <p className="text-slate-600 leading-relaxed text-sm">
-                    Buka halaman <strong>Kurir</strong> (<code>/kurir</code>), masukkan Nomor WhatsApp terdaftar
-                    dan PIN Anda. Aktifkan saklar <strong>Status Saya</strong> lalu tekan{' '}
-                    <strong>Simpan Status</strong> agar Anda masuk ke giliran antrean order otomatis
-                    (<em>Round-Robin</em>). Matikan saklar saat sedang istirahat.
+                    Buka halaman <strong>Kurir</strong> (<code>/kurir</code>) dari menu atas atau halaman mobile,
+                    lalu masukkan Nomor WhatsApp terdaftar dan PIN. Sesi login tersimpan otomatis{' '}
+                    <strong>selama 14 hari</strong> di HP atau aplikasi PWA Anda. Aktifkan saklar{' '}
+                    <strong>Status Saya</strong> lalu tekan <strong>Simpan Status</strong> untuk masuk giliran
+                    antrean order otomatis (<em>Round-Robin</em>). Matikan saklar saat sedang istirahat.
                   </p>
                 </div>
               </div>
@@ -66,23 +67,28 @@ export default function CourierManualPage() {
 
           {/* Section 2 */}
           <section>
-            <h2 className="text-2xl font-black text-slate-900 mb-6 flex items-center gap-3">
-              <span className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center text-sm">
+            <h2 className="text-lg sm:text-2xl font-black text-slate-900 mb-4 sm:mb-6 flex items-center gap-3">
+              <span className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center text-sm shrink-0">
                 2
               </span>
               Alur Penjemputan &amp; Pengantaran (1-Link)
             </h2>
-            <div className="grid gap-4 pl-11">
-              <div className="bg-slate-50 p-6 rounded-3xl flex items-start gap-4">
-                <Package className="w-6 h-6 text-slate-400 flex-shrink-0 mt-1" />
+            <div className="grid gap-4 pl-0 sm:pl-11">
+              <div className="bg-slate-50 p-4 sm:p-6 rounded-2xl sm:rounded-3xl flex items-start gap-3 sm:gap-4">
+                <Package className="w-6 h-6 text-slate-400 shrink-0 mt-1" />
                 <div className="space-y-3">
                   <div>
                     <h4 className="font-bold text-slate-900 mb-1">A. Terima / Tolak Tugas Baru</h4>
                     <p className="text-slate-600 leading-relaxed text-sm">
-                      Saat sistem menawarkan order via WhatsApp dan tab <strong>Tugas Aktif</strong>, tekan{' '}
-                      <strong>&quot;Terima Order&quot;</strong> (atau <strong>&quot;Tolak Order&quot;</strong>{' '}
-                      jika berhalangan). Penawaran yang tidak direspons melewati batas waktu antrean akan
-                      otomatis dialihkan ke kurir berikutnya.
+                      Pesanan QRIS hanya masuk ke kurir setelah pembayaran lunas diverifikasi Admin. Notifikasi
+                      WhatsApp dan tab <strong>Tugas Aktif</strong> menampilkan{' '}
+                      <strong>
+                        Alamat Penjemputan Penjual, Nomor WhatsApp Penjual, tautan Google Maps Lapak, serta
+                        Alamat &amp; Patokan Rumah Pembeli
+                      </strong>
+                      . Tekan <strong>&quot;Terima Order&quot;</strong> (atau tolak jika berhalangan). Setelah
+                      diterima, nama, foto, jenis kendaraan, dan plat nomor Anda otomatis tampil di halaman Lacak
+                      Pembeli &amp; Penjual.
                     </p>
                   </div>
                   <div>
@@ -90,10 +96,10 @@ export default function CourierManualPage() {
                       B. Bayar ke Penjual &amp; Tekan &quot;Ambil &amp; Mulai Antar ke Pembeli&quot;
                     </h4>
                     <p className="text-slate-600 leading-relaxed text-sm">
-                      Datangi lapak penjual, bayar harga barang secara tunai menggunakan{' '}
+                      Navigasi ke alamat/titik Maps lapak penjual, bayar harga barang secara tunai menggunakan{' '}
                       <strong>Kas Awal / Talangan</strong>, lalu tekan tombol{' '}
-                      <strong>&quot;Ambil &amp; Mulai Antar ke Pembeli&quot;</strong> (cukup 1 langkah). Sistem
-                      otomatis memberi tahu pembeli bahwa kurir sedang dalam perjalanan.
+                      <strong>&quot;Ambil &amp; Mulai Antar ke Pembeli&quot;</strong> (1 langkah). Pembeli
+                      otomatis mendapat kabar bahwa kurir sedang menuju lokasi antar.
                     </p>
                   </div>
                 </div>
@@ -103,15 +109,15 @@ export default function CourierManualPage() {
 
           {/* Section 3 */}
           <section>
-            <h2 className="text-2xl font-black text-slate-900 mb-6 flex items-center gap-3">
-              <span className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center text-sm">
+            <h2 className="text-lg sm:text-2xl font-black text-slate-900 mb-4 sm:mb-6 flex items-center gap-3">
+              <span className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center text-sm shrink-0">
                 3
               </span>
               Penyerahan Barang &amp; Pembayaran Pembeli
             </h2>
-            <div className="grid gap-4 pl-11">
-              <div className="bg-slate-50 p-6 rounded-3xl flex items-start gap-4">
-                <MapPin className="w-6 h-6 text-slate-400 flex-shrink-0 mt-1" />
+            <div className="grid gap-4 pl-0 sm:pl-11">
+              <div className="bg-slate-50 p-4 sm:p-6 rounded-2xl sm:rounded-3xl flex items-start gap-3 sm:gap-4">
+                <MapPin className="w-6 h-6 text-slate-400 shrink-0 mt-1" />
                 <div>
                   <h4 className="font-bold text-slate-900 mb-2">COD vs QRIS Lunas</h4>
                   <ul className="list-disc ml-5 text-slate-600 leading-relaxed text-sm space-y-1.5">
@@ -136,16 +142,16 @@ export default function CourierManualPage() {
 
           {/* Section 4 */}
           <section>
-            <h2 className="text-2xl font-black text-slate-900 mb-6 flex items-center gap-3">
-              <span className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center text-sm">
+            <h2 className="text-lg sm:text-2xl font-black text-slate-900 mb-4 sm:mb-6 flex items-center gap-3">
+              <span className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center text-sm shrink-0">
                 4
               </span>
               Kas Awal, Upah &amp; Tutup Buku Pukul 16:00 WIB
             </h2>
-            <div className="grid gap-4 pl-11">
-              <div className="bg-orange-50 p-6 rounded-3xl border border-orange-100">
+            <div className="grid gap-4 pl-0 sm:pl-11">
+              <div className="bg-orange-50 p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-orange-100">
                 <div className="flex items-center gap-2 mb-3">
-                  <Wallet className="w-5 h-5 text-orange-600" />
+                  <Wallet className="w-5 h-5 text-orange-600 shrink-0" />
                   <h4 className="font-bold text-orange-900">Aturan Keuangan Kurir PAWON</h4>
                 </div>
                 <ul className="list-disc ml-5 text-orange-900/90 leading-relaxed text-sm space-y-1.5">
@@ -166,8 +172,8 @@ export default function CourierManualPage() {
                   </li>
                 </ul>
               </div>
-              <div className="bg-slate-50 p-5 rounded-3xl flex items-start gap-3">
-                <CheckSquare className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
+              <div className="bg-slate-50 p-4 sm:p-5 rounded-2xl sm:rounded-3xl flex items-start gap-3">
+                <CheckSquare className="w-5 h-5 text-green-600 shrink-0 mt-0.5" />
                 <p className="text-slate-600 text-sm leading-relaxed">
                   Pantau ringkasan <strong>Kas Awal</strong>, <strong>Upah</strong>, dan{' '}
                   <strong>Tagihan Tutup Buku</strong> kapan saja di bagian atas Dasbor Kurir.

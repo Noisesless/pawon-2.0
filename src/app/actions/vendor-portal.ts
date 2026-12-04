@@ -139,7 +139,13 @@ export async function getVendorOrders(vendorId: string) {
           courierOfferedAt,
           serviceDate,
           _createdAt,
-          "serviceItem": serviceItem->{ name, price, "vendorId": vendor._ref },
+          serviceNameSnapshot,
+          vendorNameSnapshot,
+          totalPrice,
+          "serviceItem": coalesce(
+            serviceItem->{ name, price, "vendorId": vendor._ref },
+            select(defined(serviceNameSnapshot) => { "name": serviceNameSnapshot, "price": totalPrice, "vendorName": vendorNameSnapshot })
+          ),
           "courier": courier->{
             name,
             phone,
@@ -150,7 +156,12 @@ export async function getVendorOrders(vendorId: string) {
           items[]{
             quantity,
             price,
-            "product": product->{ _id, name, "vendorId": vendor._ref }
+            productNameSnapshot,
+            vendorNameSnapshot,
+            "product": coalesce(
+              product->{ _id, name, "vendorId": vendor._ref },
+              select(defined(productNameSnapshot) => { "_id": null, "name": productNameSnapshot, "vendorName": vendorNameSnapshot })
+            )
           }
         }`,
         {},

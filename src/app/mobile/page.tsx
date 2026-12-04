@@ -10,7 +10,7 @@ import { Product, Banner, Category, Service, Article } from "@/types";
 import { Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { BadgeCheck, Store, Truck, Search, Rocket } from "lucide-react";
+import { BadgeCheck, Store, Truck, Search, Rocket, LayoutGrid, Tag, Flame, Wrench, ShieldCheck, Newspaper } from "lucide-react";
 
 interface Props {
   searchParams: Promise<{ q?: string }>;
@@ -134,7 +134,7 @@ export default async function MobileHome({ searchParams }: Props) {
             {categories.length > 0 && (
               <section>
                 <div className="flex items-center justify-between mb-6">
-                  <h2 className="text-xl font-black text-slate-900 tracking-tight">Kategori ✨</h2>
+                  <h2 className="text-xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2"><LayoutGrid className="w-5 h-5 text-green-600 shrink-0" /><span>Kategori</span></h2>
                   <Link href="/categories" className="text-xs font-black text-green-700 uppercase tracking-widest">
                     Semua &rarr;
                   </Link>
@@ -170,7 +170,7 @@ export default async function MobileHome({ searchParams }: Props) {
             {promoProducts.length > 0 && (
               <section>
                 <div className="flex items-center justify-between mb-6">
-                  <h2 className="text-xl font-black text-slate-900 tracking-tight">Promo Menarik 🏷️</h2>
+                  <h2 className="text-xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2"><Tag className="w-5 h-5 text-red-500 shrink-0" /><span>Promo Menarik</span></h2>
                   <Link href="/products" className="text-xs font-black text-green-700 uppercase tracking-widest">
                     Semua &rarr;
                   </Link>
@@ -196,7 +196,7 @@ export default async function MobileHome({ searchParams }: Props) {
             {bestSellers.length > 0 && (
               <section className="bg-slate-50 -mx-6 px-6 py-10 rounded-[3rem]">
                 <div className="flex items-center justify-between mb-6">
-                  <h2 className="text-xl font-black text-slate-900 tracking-tight">Paling Laris 🔥</h2>
+                  <h2 className="text-xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2"><Flame className="w-5 h-5 text-amber-500 shrink-0" /><span>Paling Laris</span></h2>
                   <Link href="/products" className="text-xs font-black text-green-700 uppercase tracking-widest">
                     Semua &rarr;
                   </Link>
@@ -215,7 +215,7 @@ export default async function MobileHome({ searchParams }: Props) {
             {services.length > 0 && (
               <section>
                 <div className="flex items-center justify-between mb-6">
-                  <h2 className="text-xl font-black text-slate-900 tracking-tight">Jasa Kalurahan 🛠️</h2>
+                  <h2 className="text-xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2"><Wrench className="w-5 h-5 text-purple-600 shrink-0" /><span>Jasa Kalurahan</span></h2>
                   <Link href="/services" className="text-xs font-black text-green-700 uppercase tracking-widest">
                     Semua &rarr;
                   </Link>
@@ -238,7 +238,7 @@ export default async function MobileHome({ searchParams }: Props) {
                     <BadgeCheck className="w-3 h-3 text-blue-500" />
                     <span className="text-blue-600 text-[8px] font-black uppercase tracking-wider">Terverifikasi Kalurahan</span>
                   </div>
-                  <h2 className="text-xl font-black text-slate-900 tracking-tight">Barang Nyata ✅</h2>
+                  <h2 className="text-xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2"><ShieldCheck className="w-5 h-5 text-green-600 shrink-0" /><span>Barang Nyata</span></h2>
                 </div>
                 <Link href="/products" className="text-xs font-black text-green-700 uppercase tracking-widest">
                   Semua &rarr;
@@ -260,7 +260,7 @@ export default async function MobileHome({ searchParams }: Props) {
             {articles.length > 0 && (
               <section className="pb-10">
                 <div className="flex items-center justify-between mb-6">
-                  <h2 className="text-xl font-black text-slate-900 tracking-tight">Kabar Kalurahan 📰</h2>
+                  <h2 className="text-xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2"><Newspaper className="w-5 h-5 text-blue-600 shrink-0" /><span>Kabar Kalurahan</span></h2>
                   <Link href="/info" className="text-xs font-black text-green-700 uppercase tracking-widest">
                     Semua &rarr;
                   </Link>
