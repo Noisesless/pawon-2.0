@@ -724,9 +724,9 @@ export default function AdminSettingsQrisTab({
                 </label>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-[var(--vibe-text-sub)] mb-1">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                <div className="flex flex-col justify-between gap-1.5">
+                  <label className="block text-[11px] font-bold text-[var(--vibe-text-sub)] leading-snug">
                     Respons Kurir (Menit)
                   </label>
                   <input
@@ -743,8 +743,8 @@ export default function AdminSettingsQrisTab({
                     className="w-full p-2.5 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
                   />
                 </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-[var(--vibe-text-sub)] mb-1">
+                <div className="flex flex-col justify-between gap-1.5">
+                  <label className="block text-[11px] font-bold text-[var(--vibe-text-sub)] leading-snug">
                     Timeout QRIS (Menit)
                   </label>
                   <input
@@ -761,8 +761,8 @@ export default function AdminSettingsQrisTab({
                     className="w-full p-2.5 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
                   />
                 </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-[var(--vibe-text-sub)] mb-1">
+                <div className="flex flex-col justify-between gap-1.5">
+                  <label className="block text-[11px] font-bold text-[var(--vibe-text-sub)] leading-snug">
                     Batal Pending (Jam)
                   </label>
                   <input
@@ -778,8 +778,8 @@ export default function AdminSettingsQrisTab({
                     className="w-full p-2.5 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
                   />
                 </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-[var(--vibe-text-sub)] mb-1">
+                <div className="flex flex-col justify-between gap-1.5">
+                  <label className="block text-[11px] font-bold text-[var(--vibe-text-sub)] leading-snug">
                     Peringatan Macet (Jam)
                   </label>
                   <input
@@ -795,8 +795,8 @@ export default function AdminSettingsQrisTab({
                     className="w-full p-2.5 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
                   />
                 </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-[var(--vibe-text-sub)] mb-1">
+                <div className="flex flex-col justify-between gap-1.5">
+                  <label className="block text-[11px] font-bold text-[var(--vibe-text-sub)] leading-snug">
                     Selesai Delivered (Jam)
                   </label>
                   <input
@@ -812,8 +812,8 @@ export default function AdminSettingsQrisTab({
                     className="w-full p-2.5 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
                   />
                 </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-[var(--vibe-text-sub)] mb-1">
+                <div className="flex flex-col justify-between gap-1.5">
+                  <label className="block text-[11px] font-bold text-[var(--vibe-text-sub)] leading-snug">
                     Tutup Macet (Jam)
                   </label>
                   <input
