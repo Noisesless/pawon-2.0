@@ -1,7 +1,9 @@
-# Skema Database & Model Konten Sanity 🗄️
-**Pasar Warga Pondokrejo — Desain Skema Dokumen & GROQ Queries**
+# Skema Database & Model Konten Sanity
 
-Aplikasi PAWON menggunakan **Sanity.io** sebagai *headless content & document store* (`projectId: i5mr5ihx`, `dataset: production`). Seluruh entitas ditulis dalam mode **Published (Zero-Draft)** untuk memastikan sinkronisasi langsung antara `/admin`, `/lapak`, `/kurir`, dan etalase warga.
+**Pasar Warga Pondokrejo — Desain Skema Dokumen & GROQ Queries**
+*Terakhir disinkronkan: 2026-12-04*
+
+Aplikasi PAWON menggunakan **Sanity.io** sebagai *headless document store* (`projectId: i5mr5ihx`, `dataset: production`). Seluruh entitas ditulis dalam mode **Published (Zero-Draft)** untuk memastikan sinkronisasi langsung antara `/admin`, `/lapak`, `/kurir`, `/track`, dan etalase warga.
 
 ---
 
@@ -17,15 +19,17 @@ erDiagram
     COURIER ||--o{ ORDER : "mengantar"
     COURIER ||--o{ COURIER_SETTLEMENT : "rekonsiliasi harian"
     ORDER ||--|{ ORDER_ITEM : "berisi"
-    ORDER_ITEM }|--|| PRODUCT : "merujuk"
-    ORDER ||--o| SERVICE : "jasa yang dipesan"
+    ORDER_ITEM }|--o| PRODUCT : "merujuk / arsip snapshot"
+    ORDER ||--o| SERVICE : "jasa / arsip snapshot"
 
     VENDOR {
         string _id PK
         string name
         string slug
         string phone
-        string pin
+        string address
+        number latitude
+        number longitude
         boolean isVerified
         boolean isOpen
         string closingMessage
@@ -56,9 +60,13 @@ erDiagram
         string _id PK
         string name
         string phone
-        string pin
+        image photo
+        string vehicleInfo
+        string plateNumber
         boolean isActive
         string status
+        datetime lastAssignedAt
+        boolean isSettlementBlocked
     }
 
     CUSTOMER {
@@ -66,7 +74,6 @@ erDiagram
         string name
         string phone
         string address
-        string pin
         boolean isVerified
         number successfulOrders
         number failedOrders
@@ -85,6 +92,10 @@ erDiagram
         string paymentStatus
         string status
         string autoResolutionReason
+        string productNameSnapshot
+        string serviceNameSnapshot
+        string vendorNameSnapshot
+        string courierNameSnapshot
         reference customer FK
         reference courier FK
     }
@@ -95,7 +106,6 @@ erDiagram
         number defaultShippingFee
         string siteName
         boolean isMaintenance
-        string adminPin
         boolean isQrisEnabled
         string qrisMerchantName
         string qrisNmid
@@ -105,6 +115,8 @@ erDiagram
         number sopStuckWarningHours
         number sopDeliveredCompleteHours
         number sopProcessingCancelHours
+        number sopCourierTimeoutMinutes
+        number sopQrisTimeoutMinutes
         datetime sopLastRunAt
     }
 ```
@@ -121,59 +133,50 @@ erDiagram
 
 ### 2. `service` (`serviceType.ts`)
 - `name` (String, Required), `slug` (Slug, Required), `price` (Number, Required)
-- `priceType` (String: `fixed` | `starting_from` | `hourly` | `negotiable`)
+- `priceType` (`fixed` | `starting_from` | `hourly` | `negotiable`)
 - `vendor` (Reference → `vendor`, Required), `categories` (Array of Reference → `category`), `image` (Image, Required)
 
 ### 3. `vendor` (`vendorType.ts`)
-- `name` (String, Required), `slug` (Slug, Required), `phone` (String, Required), `address` (Text)
+- `name` (String, Required), `slug` (Slug, Required), `phone` (String, Required), `address` (Text — digunakan sebagai alamat penjemputan kurir)
 - `pin` (String, 4–6 digit, untuk login `/lapak`), `isVerified` (Boolean), `isOpen` (Boolean), `closingMessage` (String)
-- `latitude` (Number), `longitude` (Number): Koordinat lokasi lapak UMKM di peta wilayah Pondokrejo.
+- `latitude` (Number), `longitude` (Number): Koordinat lokasi lapak UMKM di peta wilayah Pondokrejo & tautan navigasi Google Maps kurir.
 
 ### 4. `courier` (`courierType.ts`)
 - `name` (String, Required), `phone` (String, Required), `pin` (String, 4–6 digit, untuk login `/kurir`)
+- `photo` (Image), `vehicleInfo` (String, misal *Honda Beat Hitam*), `plateNumber` (String, misal *AB 1234 XY*)
 - `isActive` (Boolean), `statusMessage` (String), `status` (`active` | `inactive`)
-- `lastAssignedAt` (Datetime, ReadOnly): Stempel waktu giliran Round-Robin terakhir kurir menerima tugas.
+- `lastAssignedAt` (Datetime, ReadOnly): Stempel giliran Round-Robin.
 - `customFloatCash` (Number, Opsional): Override kas awal kurir bila berbeda dari default `Rp100.000`.
-- `isSettlementBlocked` (Boolean, ReadOnly), `settlementBlockedReason` (String, ReadOnly), `lastSettledAt` (Datetime, ReadOnly): Penanda pembekuan otomatis antrean bila laporan kas tertunda `> 48 jam` (`2x24 jam`).
+- `isSettlementBlocked` (Boolean, ReadOnly), `settlementBlockedReason` (String, ReadOnly), `lastSettledAt` (Datetime, ReadOnly).
 
 ### 5. `customer` (`customerType.ts`)
 - `name` (String, Required), `phone` (String, Required), `address` (Text, Required)
 - `pin` (String), `isVerified` (Boolean), `successfulOrders` (Number), `failedOrders` (Number)
+- Dikelola sebagai tabel terstruktur (pencarian + ekspor CSV) pada tab **Mitra & Warga** di `/admin`.
 
-### 6. `order` (`orderType.ts`, Live Edit: true)
+### 6. `order` (`orderType.ts`)
 - `orderNumber` (String, ReadOnly — format `ORD-XXXXXX`)
-- `customerName`, `customerPhone`, `deliveryAddress` (String/Text, Required), `customer` (Reference → `customer`, Required)
+- `customerName`, `customerPhone`, `deliveryAddress` *(Alamat + ciri/patokan rumah)*, `customer` (Reference → `customer`)
 - `orderCategory` (`product` | `service`), `serviceItem` (Reference → `service`), `serviceDate` (Datetime)
-- `items` (Array of Object: `product` Ref, `quantity`, `price`)
+- `items` (Array of Object: `product` Ref, `quantity`, `price`, `productNameSnapshot`, `vendorNameSnapshot`)
+- `serviceNameSnapshot`, `vendorNameSnapshot`, `courierNameSnapshot` *(diisi otomatis saat penghapusan paksa agar histori transaksi tetap terbaca utuh)*
 - `totalAmount` (Number), `shippingFee` (Number)
-- **Snapshot Finansial**: `productSubtotal` (Number), `courierCommissionAmount` (Number), `kalurahanFeeAmount` (Number), `completedAt` (Datetime), `exceededFloatCash` (Boolean), `settlementId` (String).
+- **Snapshot Finansial**: `productSubtotal`, `courierCommissionAmount`, `kalurahanFeeAmount`, `completedAt`, `exceededFloatCash`, `settlementId`
 - `paymentMethod` (`cod` | `qris`), `paymentStatus` (`unpaid` | `paid`)
 - `status`: `pending` | `accepted` | `processing` | `shipped` | `delivering` | `delivered` | `completed` | `cancelled` | `problem`
-- `courier` (Reference → `courier`), `courierNotes` (Text), `vendorId_for_query_only` (String, hidden)
-- `autoResolutionReason` (String, ReadOnly), `courierOfferedAt` (Datetime, ReadOnly), `rejectedCourierIds` (Array of String, ReadOnly).
+- `courier` (Reference → `courier`), `courierNotes` (Text), `autoResolutionReason` (String), `courierOfferedAt` (Datetime), `rejectedCourierIds` (Array of String).
 
 ### 7. `appSettings` (`appSettingsType.ts`)
-- **Identitas & Tarif Operasional**:
-  - `adminPhone` (String, Required), `siteName` (String, initial: `PAWON PONDOKREJO`), `isMaintenance` (Boolean), `adminPin` (String).
-  - `defaultShippingFee` (Number, initial: `6000`): Ongkir pembeli flat kalurahan.
-  - `courierCommissionAmount` (Number, initial: `4000`): Upah kurir per pesanan selesai.
-  - `kalurahanFeeAmount` (Number, initial: `2000`): Porsi kas Kalurahan/PAWON per pesanan selesai.
-  - `defaultCourierFloatCash` (Number, initial: `100000`): Kas awal harian tiap kurir.
-  - `dailySettlementCutoffHour` (Number, initial: `16`): Jam tutup buku harian WIB (`16:00 WIB`).
-  - `maxSettlementDelayHours` (Number, initial: `48`): Batas tunda maksimal (`2x24 jam`) sebelum kurir dibekukan.
-  - `financeLedgerStartedAt` (Datetime): Batas awal aktivasi buku kas kurir (order sebelum stempel ini diabaikan).
-- **Dynamic QRIS EMVCo Settings**:
-  - `isQrisEnabled` (Boolean), `qrisMerchantName` (String), `qrisNmid` (String), `qrisStaticPayload` (Text, validasi `validateCRC16`).
-- **Order SOP & SLA Settings**:
-  - `isSopAutoEnabled` (Boolean), `sopPendingCancelHours` (`24`), `sopStuckWarningHours` (`4`), `sopDeliveredCompleteHours` (`24`), `sopProcessingCancelHours` (`48`), `sopCourierTimeoutMinutes` (`5`), `sopLastRunAt` (Datetime, ReadOnly).
+- **Identitas & Operasional**: `adminPhone`, `siteName`, `isMaintenance`, `adminPin`, `isOperatingHoursEnabled`, `operatingOpenHour`, `operatingCloseHour`, `operatingClosedMessage`.
+- **Tarif & Keuangan Kurir**: `defaultShippingFee` (`6000`), `courierCommissionAmount` (`4000`), `kalurahanFeeAmount` (`2000`), `defaultCourierFloatCash` (`100000`), `dailySettlementCutoffHour` (`16`), `maxSettlementDelayHours` (`48`), `financeLedgerStartedAt`.
+- **Ongkir Berbasis Jarak**: `isDistanceShippingEnabled`, `shippingBaseKm` (`2`), `shippingExtraFeePerKm` (`2000`), `shippingMaxFee` (`15000`).
+- **Dynamic QRIS EMVCo Settings**: `isQrisEnabled`, `qrisMerchantName`, `qrisNmid`, `qrisStaticPayload` (validasi `validateCRC16`).
+- **Order SOP & SLA Settings**: `isSopAutoEnabled`, `sopPendingCancelHours` (`24` jam), `sopStuckWarningHours` (`4` jam), `sopDeliveredCompleteHours` (`24` jam), `sopProcessingCancelHours` (`48` jam), `sopCourierTimeoutMinutes` (`5` menit), **`sopQrisTimeoutMinutes` (`20` menit — batas bayar QRIS)**, `sopLastRunAt`.
 
 ### 8. `courierSettlement` (`courierSettlementType.ts`)
-- Buku laporan kas harian per kurir per periode (`settlement-<courierId>-YYYY-MM-DD`):
-  - `periodKey`, `courier` (Reference → `courier`), `courierName`, `courierPhone`, `cutoffAt`, `dueAt`
-  - `openingFloatCash`, `orderCount`, `orderNumbers`, `codOrderTotal`, `qrisOrderTotal`, `sellerCashPaid`, `courierCommissionTotal`, `kalurahanFeeTotal`, `endingCashInHand`, `kurirOutOfPocket`, `netContinueNextDay`, `netFullClose`
-  - `settlementMode` (`continue_float` | `full_return`), `status` (`waiting_settlement` | `overdue_warning` | `blocked_overdue` | `settled`), `warning24SentAt`, `blocked48SentAt`, `settledAt`, `settledAmount`, `notes`.
+- Rekap harian per kurir (`settlement-<courierId>-YYYY-MM-DD`): `periodKey`, `courier` (Ref), `courierName`, `courierNameSnapshot`, `courierPhone`, `cutoffAt`, `dueAt`, `openingFloatCash`, `orderCount`, `orderNumbers`, `codOrderTotal`, `qrisOrderTotal`, `sellerCashPaid`, `courierCommissionTotal`, `kalurahanFeeTotal`, `endingCashInHand`, `kurirOutOfPocket`, `netContinueNextDay`, `netFullClose`, `settlementMode`, `status`, `warning24SentAt`, `blocked48SentAt`, `settledAt`, `settledAmount`, `notes`.
 
-### 9. Skema Pendukung Lainnya
+### 9. Skema Pendukung
 - `category` (`categoryType.ts`), `banner` (`bannerType.ts`), `article` (`articleType.ts`)
 - `incubatorService` (`incubatorServiceType.ts`), `incubatorSettings` (`incubatorSettingsType.ts`)
 
@@ -181,7 +184,7 @@ erDiagram
 
 ## 3. GROQ Queries Utama (`src/sanity/lib/queries.ts`)
 
-1. **Katalog Produk Beranda (`PRODUCTS_QUERY`)**: Mengambil produk beserta proyeksi `vendor` dan `categories`.
-2. **Kategori Dinamis (`CATEGORIES_QUERY`)**: Menghitung `productCount` dan `serviceCount` via `count(*[references(^._id)])`.
-3. **Konfigurasi Global (`APP_SETTINGS_QUERY`)**: Mengambil pengaturan `appSettings` (kontak admin, tarif `6000/4000/2000`, kas `100000`, cutoff `16`, batas `48`, `financeLedgerStartedAt`, QRIS config, dan SOP SLA).
-4. **Pelacakan & Admin (`ORDER_BY_NUMBER_QUERY`, Dashboard Queries)**: Menampilkan detail pesanan lengkap (termasuk `courierOfferedAt` untuk menyembunyikan nama kurir antrean sebelum diterima).
+1. **`PRODUCTS_QUERY`**: Produk etalase beserta proyeksi `vendor` dan `categories`.
+2. **`CATEGORIES_QUERY`**: Kategori beserta jumlah produk & jasa aktif.
+3. **`APP_SETTINGS_QUERY`**: Konfigurasi global termasuk QRIS, keuangan kurir, jarak ongkir, jam operasional, `sopCourierTimeoutMinutes`, dan `sopQrisTimeoutMinutes`.
+4. **`ORDER_BY_NUMBER_QUERY`**: Detail pesanan lengkap untuk `/track/[orderNumber]` & `/mobile/track/[orderNumber]` (termasuk `courierOfferedAt`, foto/kendaraan/plat kurir, `productNameSnapshot`, dan `serviceNameSnapshot`).

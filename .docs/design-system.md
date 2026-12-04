@@ -1,15 +1,14 @@
-# Sistem Desain Visual PAWON (Design System) 🎨
-**Pasar Warga Pondokrejo — Single Source of Truth Visual & Token Komponen**
+# Sistem Desain Visual PAWON (Design System)
 
-Dokumen ini menjadi acuan tunggal seluruh elemen visual antarmuka aplikasi **PAWON**, menetapkan DNA visual yang mencerminkan kesegaran pedesaan, kehangatan dapur warga, dan antarmuka operasional yang bersih.
+**Pasar Warga Pondokrejo — Single Source of Truth Visual & Token Komponen**
+*Terakhir disinkronkan: 2026-12-04*
 
 ---
 
 ## 1. Visual DNA & Color Tokens (`src/app/globals.css`)
 
-PAWON mengusung nuansa **Agri-Commerce & Village Warmth** dengan perpaduan hijau persawahan Kalurahan Pondokrejo, aksen kunyit hangat, dan permukaan terang bernuansa clean slate (`--background: #f8fafc`) demi keterbacaan tinggi di bawah sinar matahari.
+PAWON mengusung nuansa **Agri-Commerce & Village Warmth** dengan hijau persawahan (`#15803d`), aksen kunyit hangat (`#f59e0b`), dan permukaan clean slate (`#f8fafc`) demi kontras baca tinggi di layar smartphone maupun desktop.
 
-### A. Palet Warna & Token `:root` Terpasang
 ```css
 :root {
   --background: #f8fafc;
@@ -41,36 +40,29 @@ PAWON mengusung nuansa **Agri-Commerce & Village Warmth** dengan perpaduan hijau
   --vibe-font-head: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --vibe-font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
   --vibe-transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* Android 3M Breakpoint Reference */
+  --bp-android-s: 360px;
+  --bp-android-m: 393px;
+  --bp-android-l: 412px;
 }
 ```
 
-### B. Tipografi
-- **Font Utama (`--vibe-font-main` / `--vibe-font-head`)**: `Geist Sans` (`ui-sans-serif, system-ui, sans-serif`).
-- **Font Angka / Kode (`--vibe-font-mono`)**: `Geist Mono` untuk nomor pesanan (`ORD-XXXXXX`), NMID QRIS, timer/SLA, dan nilai nominal Rupiah.
+---
 
-### C. Elevasi & Permukaan
-- Permukaan kartu operasional & etalase menggunakan latar `--vibe-surface` (`#ffffff`) dengan border halus `--vibe-border` (`#e2e8f0`), menghindari bayangan berat pada elemen diam (*anti resting shadows*).
-- Utility `.glass` & `.text-gradient` tersedia di `globals.css` untuk header dan penekanan heading seksi.
+## 2. Tipografi, Ikonografi, & Aturan Anti-Slop
+
+- **Tipografi**: `Geist Sans` (`--vibe-font-main` / `--vibe-font-head`) dan `Geist Mono` (`--vibe-font-mono`) untuk kode order (`ORD-...`), NMID QRIS, countdown timer, dan nominal Rupiah.
+- **Ikonografi Tunggal (`lucide-react`)**: Seluruh komponen UI wajib menggunakan `lucide-react`. **Dilarang keras** menggunakan emoji unicode mentah pada kode antarmuka pengguna (terverifikasi 0 emoji mentah di `src/` UI).
+- **Elevasi & Geometri**: Menggunakan `--vibe-surface` (`#ffffff`) + `--vibe-border` (`#e2e8f0`) tanpa bayangan berat diam (*anti resting shadows*). Grid form responsif seperti *Aturan Batas Waktu Pesanan* di `/admin` memakai `grid-cols-2 sm:grid-cols-3` dengan `flex-col justify-between` agar input selalu sejajar rata.
 
 ---
 
-## 2. Component Token Registry
+## 3. Component Registry & Viewport Standar
 
-### A. Ikonografi
-- **Icon Library Tunggal**: `lucide-react` (dilarang mencampur ikon library lain atau SVG hand-rolled baru di komponen UI).
-
-### B. Komponen Kunci Terbaru
-- **`DynamicQrisCard` (`src/components/DynamicQrisCard.tsx`)**:
-  - Kartu pembayaran QRIS EMVCo dengan badge NMID, tampilan nominal terkunci bold, QR code berbasis SVG/Canvas (`qrcode.react`), serta tombol unduh kartu QRIS berformat PNG siap cetak/scan dari galeri e-wallet.
-- **Pusat Kendali Admin (`/admin`)**:
-  - Tata letak 8-tab (termasuk tab **Keuangan Kurir** `AdminFinanceTab` dengan alur nota bendahara & **Peta UMKM** `AdminMapTab` berbasis `Leaflet` + GeoJSON batas Pondokrejo serta pin `divIcon` semantik warna buka/tutup/terpilih).
-  - Kartu KPI filterable, grup transaksi berbasis periode (`Bulan > Minggu > Hari`) yang otomatis terlipat (*auto-collapse*), saklar tampilan **Tabel vs Kartu**, stepper 5-tahap horizontal, serta kartu **Kas Awal & Upah** di Portal Kurir (`/kurir`) berbasis token `var(--vibe-*)` tanpa resting shadows.
-
----
-
-## 3. Ritme Bagian & Navigasi Responsif
-
-- **Desktop (≥ 1024px, target acuan `1366×768`)**: Navbar atas tetap, grid etalase multi-kolom, dan tabel manajemen admin penuh.
-- **Mobile (`360px`–`430px` / subpath `/mobile/*`)**:
-  - **Bottom Navigation Bar** (`z-50`) dengan 5 tab (*Beranda*, *Produk*, *Jasa*, *Toko*, *Keranjang*).
-  - Otomatis disembunyikan pada halaman detail & checkout via `cleanPath` regex agar *Fixed Bottom CTA* tidak tertutup.
+- **`DynamicQrisCard` & `TrackQrisPaymentBox`**: Menampilkan kartu QRIS dinamis dengan countdown `expiresAt` persisten, tombol salin nominal, unduh PNG, dan tombol **Cek Status Pembayaran QRIS**.
+- **`PwaInstallToast`**: Banner/toast pemasangan aplikasi Android PWA dengan pratinjau `/pwa-toast.png`.
+- **Android 3M (`360px` / `393px` / `412px`) & Laptop (`1366×768`)**:
+  - Memakai `min-h-[100dvh]`, `overflow-x: clip`, `.no-scrollbar`, `viewportFit: 'cover'`, dan `env(safe-area-inset-bottom)`.
+  - Panduan (`/manual/*`) responsif penuh (`p-5 sm:p-8 md:p-12`, `pl-0 sm:pl-11`).
+  - Bottom Navigation (`z-50`) otomatis tersembunyi pada halaman detail/aksi/checkout agar tombol utama tidak tertutup.

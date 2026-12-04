@@ -1,7 +1,7 @@
-# Panduan & Strategi Deployment PAWON 🚀
-**Pasar Warga Pondokrejo — Target Server, Konfigurasi Environment, Worker SOP & Prosedur Rollback**
+# Panduan & Strategi Deployment PAWON
 
-Dokumen ini menjelaskan tata cara deployment aplikasi **PAWON** dari lingkungan pengembangan lokal (Windows/Node.js) ke server produksi (Ubuntu VPS dengan CloudPanel & Nginx Reverse Proxy).
+**Pasar Warga Pondokrejo — Target Server, Environment, Worker SOP & Prosedur Rollback**
+*Terakhir disinkronkan: 2026-12-04*
 
 ---
 
@@ -9,87 +9,75 @@ Dokumen ini menjelaskan tata cara deployment aplikasi **PAWON** dari lingkungan 
 
 | Target | Tipe Lingkungan | Port Internal | Stack / Runtime | URL Akses |
 |---|---|---|---|---|
-| **Development** | Lokal (Windows / WSL) | `3333` | Node.js v20+, Turbopack (`npx next dev -p 3333`) | `http://localhost:3333` atau `http://192.168.1.39:3333` (Testing HP via Wi-Fi LAN) |
-| **Production** | Ubuntu 22.04 LTS (CloudPanel) | `3000` (atau port PM2 aktif) | Node.js v20+, Next.js Standalone/Start, Nginx Reverse Proxy, SSL Let's Encrypt | `https://pawon.pondokrejo.id` |
+| **Development** | Lokal (Windows / WSL) | `3333` | Node.js v20+, Turbopack (`npx next dev -p 3333`) | `http://localhost:3333` (atau `http://<LAN_IP>:3333` untuk uji HP) |
+| **Production** | Ubuntu VPS (CloudPanel) | PM2 port aktif | Node.js v22 LTS, Next.js 16 Turbopack build, Nginx Reverse Proxy, SSL Let's Encrypt | `https://pawon.pondokrejo.id` |
 
 ---
 
-## 2. Environment Mapping
+## 2. Environment Mapping (Public-Safe)
 
-| Variable Name | Development (`.env.local`) | Production (CloudPanel Env) | Keterangan & Tingkat Sensitivitas |
+| Variable Name | Development (`.env.local`) | Production (CloudPanel / Server Env) | Tingkat Sensitivitas |
 |---|---|---|---|
-| `NEXT_PUBLIC_SANITY_PROJECT_ID` | `i5mr5ihx` | `i5mr5ihx` | Publik. ID Proyek Sanity Studio. |
-| `NEXT_PUBLIC_SANITY_DATASET` | `production` | `production` | Publik. Nama dataset aktif Sanity. |
-| `SANITY_API_WRITE_TOKEN` | `<SANITY_WRITE_TOKEN>` | `<SANITY_WRITE_TOKEN>` | 🔴 **Sangat Rahasia**. Digunakan Server Actions & SOP Worker untuk menulis order, upload aset, dan mutasi status. |
-| `NEXT_PUBLIC_BASE_URL` | `http://localhost:3333` | `https://pawon.pondokrejo.id` | Publik. Domain dasar pembentukan tautan WA & Magic Link. |
-| `FONNTE_TOKEN` | `<FONNTE_TOKEN>` | `<FONNTE_TOKEN>` | 🔴 **Rahasia**. Token device WhatsApp Gateway (Fonnte) untuk notifikasi multi-pihak. |
-| `CRON_SECRET` | *(Opsional di Dev)* | `<RANDOM_STRONG_SECRET>` | 🟡 **Rahasia Operasional**. Mengamankan endpoint `GET /api/cron/order-sop`. |
-| `ENABLE_ORDER_SOP_WORKER` | `false` *(Default nonaktif)* | Tidak perlu diset *(Otomatis aktif bila `NODE_ENV=production`)* | Mengontrol `src/instrumentation.ts`. Mencegah PC dev lokal mengeksekusi penutupan order produksi secara tidak sengaja. |
-| `NODE_ENV` | `development` | `production` | Mengaktifkan optimasi build, PWA Service Worker, dan background SOP worker (`instrumentation.ts`). |
+| `NEXT_PUBLIC_SANITY_PROJECT_ID` | `<SANITY_PROJECT_ID>` | `<SANITY_PROJECT_ID>` | Publik |
+| `NEXT_PUBLIC_SANITY_DATASET` | `production` | `production` | Publik |
+| `SANITY_API_WRITE_TOKEN` | `<SANITY_WRITE_TOKEN>` | `<SANITY_WRITE_TOKEN>` | **Rahasia Server** |
+| `NEXT_PUBLIC_BASE_URL` | `http://localhost:3333` | `https://pawon.pondokrejo.id` | Publik (pembentukan link WA) |
+| `FONNTE_TOKEN` | `<FONNTE_TOKEN>` | `<FONNTE_TOKEN>` | **Rahasia Server** |
+| `CRON_SECRET` | *(Opsional di Dev)* | `<RANDOM_STRONG_SECRET>` | **Rahasia Operasional** |
+| `ENABLE_ORDER_SOP_WORKER` | `false` *(Default nonaktif)* | Tidak perlu diset *(Otomatis aktif di `production`)* | Guard worker SOP |
+| `NODE_ENV` | `development` | `production` | Flag runtime |
 
 ---
 
-## 3. Operasional Worker SOP Pesanan di Production
+## 3. Operasional Worker SOP & QRIS Timeout di Production
 
-Aplikasi dilengkapi proteksi otomatis berbasis `NODE_ENV` pada `src/instrumentation.ts`:
-- **Di Local Development (`NODE_ENV=development`)**: Background interval worker **NONAKTIF secara default**. Jika ingin menguji mekanisme SOP di lokal, gunakan tombol **"Cek SOP"** (*Dry-Run*) di `/admin` tab Pesanan atau jalankan `GET /api/cron/order-sop?dryRun=true`.
-- **Di Production (`NODE_ENV=production`)**:
-  1. **Internal Instrumentation Worker (Default Active)**: Begitu `next start` berjalan di PM2/CloudPanel, `src/instrumentation.ts` menyala otomatis: pengecekan SOP kedaluwarsa (**10 menit**), auto-skip antrean kurir (**1 menit**), serta tutup buku kas `16:00 WIB` & blokir `> 48 jam` (**5 menit**).
-  2. **External Crontab Backup (Opsional / Disarankan jika container idle)**:
-     ```cron
-     # Setiap 15 menit via crontab server Ubuntu
-     */15 * * * * curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://pawon.pondokrejo.id/api/cron/order-sop > /dev/null
-     ```
-
----
-
-## 4. Checklist Pra-Deployment (Pre-Deploy)
-
-- [ ] Variabel lingkungan produksi (`SANITY_API_WRITE_TOKEN`, `FONNTE_TOKEN`, `NEXT_PUBLIC_BASE_URL`, `CRON_SECRET`) terpasang di server (pastikan format `.env` bersih berbaris baru antar variabel).
-- [ ] Pastikan hanya 1 instance proses PM2 aktif di port yang dirujuk Nginx Reverse Proxy (hindari proses duplikat yang menggandakan notifikasi worker).
-- [ ] `npx tsc --noEmit` dan `npx vitest run` lulus bersih sebelum push.
-- [ ] Pemindaian rahasia bersih (`.env*`, `app-context.md`, & folder `temp/` tidak membawa token ke repo publik).
-- [ ] CORS origin pada Sanity Manage mengizinkan `https://pawon.pondokrejo.id`.
-- [ ] Pada `/admin` tab **Pengaturan & QRIS**, pastikan tarif ongkir (`6000`), upah kurir (`4000`), kas Kalurahan (`2000`), kas awal (`100000`), dan **QRIS Statis resmi** telah terkonfigurasi. Gunakan tombol **Reset Rekap Kas** di tab **Keuangan Kurir** sebelum hari perdana operasional agar order lama tidak masuk buku baru.
-- [ ] Sertifikat SSL Let's Encrypt aktif di Nginx CloudPanel.
-
----
-
-## 5. Langkah-Langkah Deployment (Ubuntu + CloudPanel)
-
-1. **Pull Kode Terkini**:
-   ```bash
-   cd /home/pawon-user/htdocs/pawon.pondokrejo.id
-   git pull origin main
+1. **Di Local Development (`NODE_ENV=development`)**: Interval background nonaktif otomatis agar pengujian lokal tidak memicu penutupan order atau WA ganda ke pengguna produksi.
+2. **Di Production (`NODE_ENV=production`)**: `src/instrumentation.ts` menyala otomatis dengan 3 interval utama:
+   - **Tiap 1 menit**: `runCourierTimeoutCheck()` (alihkan tawaran kurir tidak merespons) dan `runQrisTimeoutCheck()` (batalkan otomatis pesanan QRIS belum bayar melewati `sopQrisTimeoutMinutes`, default `20` menit).
+   - **Tiap 5 menit**: `syncDailyCourierSettlements()` (tutup buku kas harian `16:00 WIB` & blokir tunggakan `> 48 jam`).
+   - **Tiap 10 menit**: `runOrderSopEvaluation()` (tutup order `pending` 24 jam, `delivered` 24 jam, dan macet 48 jam).
+3. **External Crontab Backup (Opsional)**:
+   ```cron
+   */15 * * * * curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://pawon.pondokrejo.id/api/cron/order-sop > /dev/null
    ```
-2. **Instal Dependensi & Build**:
-   ```bash
-   npm install --ignore-scripts
-   npm run build
-   ```
-3. **Restart Service via PM2 / CloudPanel Node Manager**:
-   ```bash
-   pm2 restart pawon-app || pm2 start npm --name "pawon-app" -- start -- -p 3000
-   ```
-4. **Verifikasi Log Startup Worker**:
-   Pastikan tidak ada error koneksi Sanity pada log startup `pm2 logs pawon-app --lines 50`.
 
 ---
 
-## 6. Verifikasi Pasca-Deployment (Post-Deploy Verification)
+## 4. Checklist Pra-Deployment
 
-1. **Smoke Test Beranda & Aset Peta**: Akses `https://pawon.pondokrejo.id`, `/geo/pondokrejo-boundary.geojson`, dan `/geo/pondokrejo-toponimi.geojson` (HTTP 200 OK).
-2. **Endpoint Version Diagnostic**: Akses `https://pawon.pondokrejo.id/api/version` (HTTP 200 OK).
-3. **Smoke Test SOP Endpoint**: Panggil `GET /api/cron/order-sop?dryRun=true` dengan header `Authorization: Bearer <CRON_SECRET>` dan pastikan merespons `ok: true`.
-4. **Pusat Kendali Admin**: Login ke `https://pawon.pondokrejo.id/admin` untuk mengecek dashboard 8-tab (Pesanan, Keuangan Kurir, Mitra & Warga, Peta UMKM, Katalog, Konten, Inkubator, Pengaturan & QRIS).
+- [ ] Seluruh env rahasia (`SANITY_API_WRITE_TOKEN`, `FONNTE_TOKEN`, `CRON_SECRET`) terpasang aman di server dan `.env*` tidak ter-track Git.
+- [ ] Hanya 1 instance PM2 (`pawon-app`) aktif agar worker tidak mengirim WA ganda.
+- [ ] `npx tsc --noEmit` dan `npx vitest run` (8 files / 29 tests) lulus 100%.
+- [ ] Jangan pernah menimpa atau menjalankan skrip reset data pada dataset Sanity `production` yang sedang berjalan.
+- [ ] Di `/admin` tab **Pengaturan & QRIS**, pastikan **Timeout QRIS (Menit)** (`20`), **Respons Kurir (Menit)**, tarif ongkir, dan **QRIS Statis resmi** sudah sesuai kebutuhan operasional.
 
 ---
 
-## 7. Prosedur Rollback (Emergency Rollback Plan)
+## 5. Langkah Deployment (Ubuntu VPS + PM2)
 
-| Skenario Insiden | Prosedur Penanganan Cepat |
+```bash
+cd /home/<user>/htdocs/pawon.pondokrejo.id
+git pull origin main
+npm install --ignore-scripts
+npm run build
+pm2 restart all
+pm2 list
+```
+
+---
+
+## 6. Verifikasi Pasca-Deployment (Smoke Test)
+
+1. Cek status HTTP `200` pada `/`, `/checkout`, `/track`, `/lapak`, `/kurir`, `/admin`, `/manual/pembeli`, `/manual/penjual`, `/manual/kurir`, dan `/api/version`.
+2. Cek aset PWA & Peta: `/manifest.json`, `/sw.js`, `/pwa-toast.png`, `/icon-192.png`, `/icon-512.png`, `/geo/pondokrejo-boundary.geojson`.
+3. Cek `pm2 logs pawon-app --lines 50` untuk memastikan worker startup berjalan tanpa error Sanity.
+
+---
+
+## 7. Prosedur Rollback Cepat
+
+| Skenario Insiden | Penanganan |
 |---|---|
-| **Build Gagal di Server** | Eksekusi `git reset --hard HEAD~1`, jalankan `npm run build` kembali pada commit stabil sebelumnya. |
-| **Worker SOP Terlalu Agresif** | Nonaktifkan saklar **SOP Otomatis** di `/admin` → tab **Pengaturan & QRIS** (tersimpan seketika di `appSettings.isSopAutoEnabled = false`, tanpa perlu restart server). |
-| **Pesan WhatsApp Gagal Terkirim** | Periksa `FONNTE_TOKEN` & status koneksi device Fonnte. Transaksi tetap tersimpan di Sanity sehingga koordinasi tetap dapat dilakukan lewat tautan WA 3-arah di `/admin`. |
-| **Port Service Crash / Hang** | Jalankan `pm2 reload pawon-app --update-env` atau restart service di CloudPanel. |
+| **Build Gagal di Server** | `git reset --hard HEAD~1` lalu `npm run build && pm2 restart all`. |
+| **Worker SOP Terlalu Agresif** | Matikan saklar **SOP Otomatis** di `/admin` → Pengaturan & QRIS (efek langsung tanpa restart server). |
+| **Kirim WA Gagal** | Cek `FONNTE_TOKEN` & koneksi device Fonnte; koordinasi tetap tersedia via tautan WA langsung di `/admin`. |

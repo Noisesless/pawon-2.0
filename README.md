@@ -1,77 +1,69 @@
-# PAWON (Pasar Warga Pondokrejo) 🍲⚡
+# PAWON (Pasar Warga Pondokrejo)
 
-**PAWON** adalah platform marketplace digital resmi milik **Kalurahan Pondokrejo** yang dirancang untuk memperkuat ekonomi warga. Nama **PAWON** (*Pasar Warga Pondokrejo*) melambangkan kehangatan dapur sebagai pusat aktivitas ekonomi lokal yang menghubungkan produk UMKM, hasil bumi, dan layanan jasa profesional warga langsung ke pembeli.
-
----
-
-## 🚀 Fitur Utama
-
-### 🛒 Marketplace Produk UMKM & Jasa Warga
-- **Katalog Produk & Jasa Terverifikasi**: Produk UMKM, layanan jasa tenaga ahli lokal, serta layanan pendampingan **Inkubator Bisnis UMKM**.
-- **Checkout COD & Dynamic QRIS (EMVCo)**: Pembayaran tunai di tempat (COD) atau **Dynamic QRIS** dengan injeksi nominal tagihan tepat (TLV Tag `54` + validasi checksum CRC-16) dan opsi unduh kartu QRIS PNG siap scan.
-
-### 🛡️ Pusat Kendali Admin Zero-Draft (`/admin`)
-- **8-Tab Manajemen Langsung**: Kelola **Pesanan**, **Keuangan Kurir** (kas awal `Rp100.000`, rekap setor/refill jam `16:00 WIB`, dana talangan, & blokir `> 2x24 jam`), **Mitra & Warga**, **Peta UMKM** (peta batas wilayah resmi Pondokrejo GeoJSON + sebaran pin toko), **Katalog & Kategori**, **Konten & Banner**, **Inkubator UMKM**, serta **Pengaturan & QRIS** tanpa hambatan dokumen `drafts.*`.
-- **Analitik & Pengelompokan Transaksi**: KPI interaktif, grup pesanan berjenjang (**Bulan > Minggu > Hari**) dengan *auto-collapse* akordeon, mode tampilan Tabel/Kartu, rincian subtotal + ongkir (`Rp6.000` = `Rp4.000` kurir + `Rp2.000` Kalurahan), tautan koordinasi WhatsApp 3-arah, serta ekspor CSV.
-- **Kurir Round-Robin & Auto-Skip**: Penugasan kurir bergiliran adil (`lastAssignedAt`), opsi **Terima/Tolak Order** langsung di WA & `/kurir`, pengalihan otomatis jika melewati batas waktu respons, serta privasi identitas kurir antrean hingga kurir menyanggupi tugas.
-- **Order SOP & Settlement Worker**: Penutupan otomatis pesanan kedaluwarsa (10m), auto-skip kurir (1m), serta tutup buku kas harian `16:00 WIB` & pembekuan tunggakan `> 48 jam` (5m) melalui `src/instrumentation.ts` dan `/api/cron/order-sop`.
-
-### 🚚 Portal Mandiri & Notifikasi Multi-Channel
-- **Portal Penjual (`/lapak`)**: Autentikasi WA (`08`/`628`) + PIN untuk kelola **Pesanan Masuk**, buka/tutup toko, serta kelola produk/jasa.
-- **Portal Kurir (`/kurir`)**: Autentikasi WA (`08`/`628`) + PIN dengan **1 tombol/tautan simpel `Ambil & Mulai Antar`**, kartu **Kas Awal & Upah Harian**, serta status aktif bertugas.
-- **WhatsApp Gateway (Fonnte)**: Notifikasi otomatis bebas emoji dengan tautan konfirmasi bertanda tangan HMAC; transaksi COD berjalan otomatis penuh (**Admin log-only**) dan QRIS memakai konfirmasi mutasi 1-klik Admin.
-
-### 📱 Adaptive Mobile Experience (PWA)
-- **Invisible Mobile Rewrite**: Middleware (`src/middleware.ts`) mendeteksi perangkat mobile dan mengarahkan secara transparan ke antarmuka `/mobile/*` dengan *Bottom Navigation Bar*.
-- **PWA Ready**: Dapat dipasang di layar utama smartphone Android tanpa Play Store.
+**PAWON** adalah platform marketplace digital resmi milik **Kalurahan Pondokrejo** yang menghubungkan produk UMKM, hasil bumi, dan layanan jasa profesional warga langsung ke pembeli dengan kurir kalurahan terintegrasi.
 
 ---
 
-## 🛠️ Tech Stack
+## Fitur Utama
 
-- **Framework**: [Next.js 16](https://nextjs.org/) (App Router + Turbopack, TypeScript)
-- **Headless CMS & Data Store**: [Sanity.io v5](https://www.sanity.io/) (`next-sanity`)
-- **Styling**: [Tailwind CSS v4](https://tailwindcss.com/)
-- **Icons, Peta & QR**: [Lucide React](https://lucide.dev/), [Leaflet](https://leafletjs.com/) (+ GeoJSON Pondokrejo), [`qrcode.react`](https://www.npmjs.com/package/qrcode.react)
-- **Testing**: [Vitest](https://vitest.dev/) & React Testing Library
+### Marketplace Produk UMKM & Jasa Warga
+- **Katalog Produk, Jasa & Inkubator UMKM**: Katalog produk nyata warga, pemesanan jasa langsung, serta layanan pendampingan usaha.
+- **Checkout COD & Dynamic QRIS (EMVCo)**:
+  - Formulir **Alamat dan Ciri-Ciri / Patokan Rumah** + estimasi ongkir flat atau berbasis jarak (`Dusun` / `GPS`).
+  - **Dynamic QRIS**: QRIS dibuat otomatis setelah menekan **Buat Pesanan** (nominal terkunci TLV Tag `54` + CRC-16 + unduh kartu PNG). Halaman checkout maupun tautan lacak WA (`/track/[orderNumber]` & `/mobile/track/[orderNumber]`) menampilkan QRIS + timer mundur real-time + tombol cek status hingga Admin memverifikasi pembayaran `paid`.
+  - **Timeout QRIS Otomatis (Dinamis Admin)**: Default **20 menit** (dapat diatur langsung dari `/admin`), dicek tiap 1 menit oleh worker server untuk membatalkan pesanan belum lunas dan memberi tahu pembeli lewat WhatsApp.
+
+### Pusat Kendali Admin Zero-Draft (`/admin`)
+- **8-Tab Manajemen Langsung**: Kelola **Pesanan**, **Keuangan Kurir** (kas awal `Rp100.000`, split ongkir `Rp6.000` = `Rp4.000` kurir + `Rp2.000` Kalurahan, cutoff `16:00 WIB`, dana talangan, & blokir `> 48 jam`), **Mitra & Data Warga** (tabel + ekspor CSV), **Peta UMKM** (Leaflet + GeoJSON batas Pondokrejo), **Katalog & Kategori**, **Konten & Banner**, **Inkubator UMKM**, dan **Pengaturan & QRIS** (`Timeout QRIS`, `Respons Kurir`, SLA SOP).
+- **Round-Robin Kurir & Auto-Skip**: Penugasan kurir bergiliran adil (`lastAssignedAt`) lengkap dengan alamat jemput lapak, nomor WA penjual, & tautan Google Maps, serta proteksi privasi identitas kurir sebelum kurir menerima tugas.
+- **Force Delete History-Preserving**: Penghapusan katalog/mitra tetap menjaga histori pesanan melalui snapshot nama arsip (`*NameSnapshot`).
+
+### Portal Mandiri, Sesi 14 Hari & Adaptive Mobile (PWA)
+- **Portal Penjual (`/lapak`) & Portal Kurir (`/kurir`)**: Login WA (`08`/`628`) + PIN dengan sesi persisten 14 hari, tombol **Kembali ke Beranda**, manajemen produk/jasa, serta info kendaraan/foto kurir.
+- **Auto-Login Riwayat Pembeli (`/track`)**: Sesi 14 hari otomatis tersimpan saat checkout sehingga riwayat pesanan langsung tampil pada perangkat yang sama.
+- **Adaptive Mobile & PWA (`public/sw.js`, `manifest.json`)**: Middleware rewrite ke `/mobile/*`, BottomNav 5 tab, akses cepat portal, serta toast instalasi PWA Android (`pwa-toast.png`, ikon `192px` & `512px`).
+
+---
+
+## Tech Stack
+
+- **Framework**: [Next.js 16](https://nextjs.org/) (App Router + Turbopack, TypeScript 5)
+- **Headless CMS & Database**: [Sanity.io v5](https://www.sanity.io/) (`next-sanity` Zero-Draft)
+- **Styling**: [Tailwind CSS v4](https://tailwindcss.com/) (`--vibe-*` tokens & Android 3M `--bp-android-*`)
+- **UI, Peta & QR**: [Lucide React](https://lucide.dev/) (0 raw emoji UI), [Leaflet](https://leafletjs.com/), [`qrcode.react`](https://www.npmjs.com/package/qrcode.react)
+- **Testing**: [Vitest v4](https://vitest.dev/) & React Testing Library
 - **WhatsApp Gateway**: Fonnte API
-- **Deployment Target**: Ubuntu VPS (CloudPanel + Nginx Reverse Proxy + PM2)
+- **Deployment**: Ubuntu VPS (CloudPanel + Nginx Reverse Proxy + PM2)
 
 ---
 
-## 📚 Dokumentasi Lengkap (Single Source of Truth)
+## Dokumentasi Lengkap (10 Berkas SSOT di `.docs/`)
 
-Seluruh spesifikasi teknis terpusat di direktori [`.docs/`](.docs/architecture.md):
+1. [Arsitektur Sistem](.docs/architecture.md) — Aliran data makro, hybrid COD/QRIS, worker timeout, & PWA.
+2. [Inventaris Tech Stack](.docs/tech-stack.md) — Paket produksi/dev `package.json`, SHA-256 lockfile, & inline engines.
+3. [Spesifikasi API & Server Actions](.docs/api-spec.md) — Endpoint `/api/*`, library engines, & seluruh Server Actions.
+4. [Skema Database Sanity](.docs/database.md) — ERD dokumen, skema `order` snapshot, `appSettings`, & GROQ queries.
+5. [Peta Rute & Middleware](.docs/routes.md) — Rute desktop, subpath `/mobile/*`, cron endpoint, & `instrumentation.ts`.
+6. [Tinjauan Kualitas Kode](.docs/quality_review.md) — Hasil `tsc`, Vitest (8 berkas / 29 uji), & catatan modernisasi Next.js 16.
+7. [Graf Dependensi](.docs/dependency-graph.md) — Modul inti dan peta keterikatan komponen.
+8. [Panduan Deployment](.docs/deployment.md) — Mapping env public-safe, worker SOP produksi, & prosedur rollback.
+9. [Pelacak Isu Teknis](.docs/issues.md) — Isu terbuka (`ISS-*`) & riwayat penyelesaian terkini.
+10. [Sistem Desain Visual](.docs/design-system.md) — Token CSS `:root`, tipografi, ikonografi `lucide-react`, & Android 3M.
 
-1. [Arsitektur Sistem](.docs/architecture.md) — Aliran data makro, mobile rewrite, Pusat Kendali Admin `/admin`, dan SOP Worker.
-2. [Spesifikasi API & Server Actions](.docs/api-spec.md) — Endpoint REST (`/api/*`), Core Engines (`qrisEngine`, `orderSopEngine`), dan Server Actions.
-3. [Skema Database & Sanity Model](.docs/database.md) — ERD dokumen, skema `order` & `appSettings` terbaru, dan GROQ queries.
-4. [Peta Rute & Middleware](.docs/routes.md) — Rute desktop, subpath `/mobile/*`, cron endpoint, dan `instrumentation.ts`.
-5. [Tinjauan Kualitas Kode](.docs/quality_review.md) — Status TypeScript, Vitest, code smells, dan deprecation Next.js 16.
-6. [Graf Dependensi](.docs/dependency-graph.md) — Peta ketergantungan modul kritis dan analisis dampak perubahan.
-7. [Panduan Deployment](.docs/deployment.md) — Environment mapping, aktivasi worker production, dan rollback plan.
-8. [Pelacak Isu Teknis](.docs/issues.md) — Isu aktif (`ISS-*`) dan riwayat perbaikan (`RES-*`).
-9. [Sistem Desain Visual](.docs/design-system.md) — Token CSS `:root`, tipografi, ikonografi, dan ritme UI.
-
-*(Dokumen operasional lawas yang tidak lagi dipakai diarsipkan di folder `temp/`. Dokumen SOP Word siap pakai tersedia di [`SOP_PAWON_Admin_Penjual_Kurir.docx`](SOP_PAWON_Admin_Penjual_Kurir.docx).)*
+*(Dokumen panduan Word operasional tersedia di [`SOP_PAWON_Admin_Penjual_Kurir.docx`](SOP_PAWON_Admin_Penjual_Kurir.docx).)*
 
 ---
 
-## 📦 Instalasi & Pengembangan Lokal
+## Instalasi & Pengembangan Lokal
 
-1. **Clone Repository**:
+1. **Clone & Instal Dependensi**:
    ```bash
    git clone https://github.com/Noisesless/pawon-2.0.git
    cd pawon-2.0
+   npm install --ignore-scripts
    ```
 
-2. **Instal Dependensi**:
-   ```bash
-   npm install
-   ```
-
-3. **Konfigurasi `.env.local`**:
-   Buat file `.env.local` pada root proyek (jangan pernah commit `.env*`):
+2. **Konfigurasi `.env.local`** *(jangan pernah commit berkas `.env*`)*:
    ```env
    NEXT_PUBLIC_SANITY_PROJECT_ID="<SANITY_PROJECT_ID>"
    NEXT_PUBLIC_SANITY_DATASET="production"
@@ -81,17 +73,13 @@ Seluruh spesifikasi teknis terpusat di direktori [`.docs/`](.docs/architecture.m
    CRON_SECRET="<CRON_SECRET_OPSIONAL>"
    ENABLE_ORDER_SOP_WORKER="false"
    ```
-   > Catatan: Worker background SOP otomatis nonaktif pada `NODE_ENV=development` (`ENABLE_ORDER_SOP_WORKER=false`) agar pengujian lokal tidak memicu penutupan order atau notifikasi WA ganda terhadap server produksi.
 
-4. **Jalankan Server Pengembangan (Port `3333`)**:
+3. **Jalankan Server Pengembangan (Port `3333`)**:
    ```bash
    npx next dev -p 3333
    ```
-   - Akses desktop: `http://localhost:3333`
-   - Akses pengujian HP (Wi-Fi LAN yang sama): `http://192.168.1.39:3333`
-   - Pusat Kendali Admin: `http://localhost:3333/admin`
 
-5. **Jalankan Pemeriksaan Tipe & Pengujian**:
+4. **Pemeriksaan Tipe & Unit Test**:
    ```bash
    npx tsc --noEmit
    npx vitest run
@@ -99,16 +87,5 @@ Seluruh spesifikasi teknis terpusat di direktori [`.docs/`](.docs/architecture.m
 
 ---
 
-## 🌐 Deployment Singkat (Ubuntu + CloudPanel)
-
-1. Konfigurasi seluruh environment variable produksi (termasuk `CRON_SECRET` dan `NODE_ENV=production`) di CloudPanel.
-2. Build & jalankan melalui PM2:
-   ```bash
-   npm ci && npm run build
-   pm2 restart pawon-app || pm2 start npm --name "pawon-app" -- start -- -p 3000
-   ```
-3. Lihat checklist & opsi crontab cadangan selengkapnya di [Panduan Deployment](.docs/deployment.md).
-
----
 **PAWON** — *Membangun Kalurahan dari Tetangga.*  
 © 2026 Pemerintah Kalurahan Pondokrejo.
