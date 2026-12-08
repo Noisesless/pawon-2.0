@@ -11,15 +11,18 @@ import { Product } from '@/types'
 
 interface ProductCardProps {
   product: Product
+  forceBestSellerBadge?: boolean
 }
 
-export default function ProductCard({ product }: ProductCardProps) {
+export default function ProductCard({ product, forceBestSellerBadge = false }: ProductCardProps) {
   const { addItem } = useCart()
   const [added, setAdded] = useState(false)
+  const isShopClosed = product.vendor?.isOpen === false
 
   const handleAdd = (e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
+    if (isShopClosed) return
     addItem(product)
     setAdded(true)
     setTimeout(() => setAdded(false), 2000)
@@ -39,9 +42,15 @@ export default function ProductCard({ product }: ProductCardProps) {
       )}
 
       {/* Best Seller Badge */}
-      {product.isBestSeller && (
+      {(product.isBestSeller || forceBestSellerBadge) && (
         <div className="absolute top-4 right-4 z-20 bg-amber-500 text-white text-[10px] font-black px-3 py-1.5 rounded-full shadow-lg flex items-center gap-1">
           <Flame className="w-3.5 h-3.5 fill-current" /> TERLARIS
+        </div>
+      )}
+
+      {isShopClosed && (
+        <div className="absolute bottom-3 left-3 z-20 bg-red-600 text-white text-[10px] font-black px-2.5 py-1 rounded-full shadow-md">
+          TOKO TUTUP
         </div>
       )}
 
@@ -93,10 +102,14 @@ export default function ProductCard({ product }: ProductCardProps) {
           </div>
           <button 
             onClick={handleAdd}
+            disabled={isShopClosed}
+            title={isShopClosed ? 'Toko sedang tutup' : 'Tambah ke Keranjang'}
             className={`p-2 sm:p-4 rounded-lg sm:rounded-2xl transition-all active:scale-90 shadow-lg group/btn ${
-              added 
-                ? 'bg-amber-500 text-white shadow-amber-500/30' 
-                : 'bg-green-600 hover:bg-green-700 text-white shadow-green-600/30'
+              isShopClosed
+                ? 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
+                : added 
+                  ? 'bg-amber-500 text-white shadow-amber-500/30' 
+                  : 'bg-green-600 hover:bg-green-700 text-white shadow-green-600/30'
             }`}
           >
             {added ? (

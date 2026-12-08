@@ -1,5 +1,6 @@
 import { sanityFetch } from "@/sanity/lib/live";
-import { PRODUCTS_QUERY, BANNERS_QUERY, BEST_SELLERS_QUERY, PROMO_PRODUCTS_QUERY, CATEGORIES_QUERY, SERVICES_QUERY, LATEST_ARTICLES_QUERY } from "@/sanity/lib/queries";
+import { PRODUCTS_QUERY, BANNERS_QUERY, ORDER_PRODUCT_FREQUENCY_QUERY, PROMO_PRODUCTS_QUERY, CATEGORIES_QUERY, SERVICES_QUERY, LATEST_ARTICLES_QUERY } from "@/sanity/lib/queries";
+import { computeDynamicBestSellers, OrderFrequencyRow } from "@/lib/bestSellers";
 import { urlFor } from "@/sanity/lib/image";
 import ProductCard from "@/components/ProductCard";
 import ServiceCard from "@/components/ServiceCard";
@@ -19,18 +20,20 @@ interface Props {
 export default async function Home({ searchParams }: Props) {
   const { q: search } = await searchParams;
   
-  const [{ data: products }, { data: banners }, { data: bestSellers }, { data: promoProducts }, { data: categories }, { data: services }, { data: articles }] = await Promise.all([
+  const [{ data: products }, { data: banners }, { data: orderFreqRows }, { data: promoProducts }, { data: categories }, { data: services }, { data: articles }] = await Promise.all([
     sanityFetch({ 
       query: PRODUCTS_QUERY,
       params: { search: search || null } 
     }) as Promise<{ data: Product[] }>,
     sanityFetch({ query: BANNERS_QUERY }) as Promise<{ data: Banner[] }>,
-    sanityFetch({ query: BEST_SELLERS_QUERY }) as Promise<{ data: Product[] }>,
+    sanityFetch({ query: ORDER_PRODUCT_FREQUENCY_QUERY }) as Promise<{ data: OrderFrequencyRow[] }>,
     sanityFetch({ query: PROMO_PRODUCTS_QUERY }) as Promise<{ data: Product[] }>,
     sanityFetch({ query: CATEGORIES_QUERY }) as Promise<{ data: Category[] }>,
     sanityFetch({ query: SERVICES_QUERY, params: { search: null } }) as Promise<{ data: Service[] }>,
     sanityFetch({ query: LATEST_ARTICLES_QUERY }) as Promise<{ data: Article[] }>
   ]);
+
+  const bestSellers = computeDynamicBestSellers(products, orderFreqRows, 8);
 
   return (
     <div className="container mx-auto px-4 py-12">
@@ -162,7 +165,7 @@ export default async function Home({ searchParams }: Props) {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
               {bestSellers.map((product: Product) => (
-                <ProductCard key={product._id} product={product} />
+                <ProductCard key={product._id} product={product} forceBestSellerBadge />
               ))}
             </div>
           </div>

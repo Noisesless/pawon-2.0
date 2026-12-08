@@ -1,7 +1,7 @@
 import { defineQuery } from 'next-sanity'
 
 export const PRODUCTS_QUERY = defineQuery(`
-  *[_type == "product" && (!defined($search) || name match $search + "*")] | order(_createdAt desc) {
+  *[_type == "product" && vendor->isOpen != false && (!defined($search) || name match $search + "*")] | order(_createdAt desc) {
     _id,
     name,
     "slug": slug.current,
@@ -15,6 +15,8 @@ export const PRODUCTS_QUERY = defineQuery(`
       name,
       "slug": slug.current,
       isVerified,
+      isOpen,
+      closingMessage,
       ratingAvg,
       ratingCount
     },
@@ -26,7 +28,7 @@ export const PRODUCTS_QUERY = defineQuery(`
 `)
 
 export const BEST_SELLERS_QUERY = defineQuery(`
-  *[_type == "product" && isBestSeller == true] | order(_createdAt desc) [0...8] {
+  *[_type == "product" && vendor->isOpen != false && isBestSeller == true] | order(_createdAt desc) [0...8] {
     _id,
     name,
     "slug": slug.current,
@@ -49,7 +51,7 @@ export const BEST_SELLERS_QUERY = defineQuery(`
 `)
 
 export const PROMO_PRODUCTS_QUERY = defineQuery(`
-  *[_type == "product" && isPromo == true] | order(_createdAt desc) [0...8] {
+  *[_type == "product" && vendor->isOpen != false && isPromo == true] | order(_createdAt desc) [0...8] {
     _id,
     name,
     "slug": slug.current,
@@ -71,6 +73,15 @@ export const PROMO_PRODUCTS_QUERY = defineQuery(`
   }
 `)
 
+export const ORDER_PRODUCT_FREQUENCY_QUERY = defineQuery(`
+  *[_type == "order" && !(_id in path("drafts.**")) && status != "cancelled" && orderCategory != "service"] {
+    items[] {
+      quantity,
+      "productId": product._ref
+    }
+  }
+`)
+
 export const BANNERS_QUERY = defineQuery(`
   *[_type == "banner" && isActive == true] | order(_createdAt desc) {
     _id,
@@ -87,8 +98,8 @@ export const CATEGORIES_QUERY = defineQuery(`
     name,
     "slug": slug.current,
     image,
-    "productCount": count(*[_type == "product" && references(^._id)]),
-    "serviceCount": count(*[_type == "service" && references(^._id)])
+    "productCount": count(*[_type == "product" && vendor->isOpen != false && references(^._id)]),
+    "serviceCount": count(*[_type == "service" && vendor->isOpen != false && references(^._id)])
   }
 `)
 
@@ -117,7 +128,7 @@ export const PRODUCT_BY_SLUG_QUERY = defineQuery(`
 `)
 
 export const VENDORS_QUERY = defineQuery(`
-  *[_type == "vendor" && isVerified == true] | order(name asc) {
+  *[_type == "vendor" && isVerified == true && isOpen != false] | order(name asc) {
     _id,
     name,
     "slug": slug.current,
@@ -169,7 +180,7 @@ export const PRODUCTS_BY_VENDOR_QUERY = defineQuery(`
 `)
 
 export const SERVICES_QUERY = defineQuery(`
-  *[_type == "service" && (!defined($search) || name match $search + "*")] | order(_createdAt desc) {
+  *[_type == "service" && vendor->isOpen != false && (!defined($search) || name match $search + "*")] | order(_createdAt desc) {
     _id,
     name,
     "slug": slug.current,

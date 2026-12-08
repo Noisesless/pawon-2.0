@@ -1,5 +1,6 @@
 import { sanityFetch } from "@/sanity/lib/live";
-import { PRODUCTS_QUERY, BANNERS_QUERY, BEST_SELLERS_QUERY, PROMO_PRODUCTS_QUERY, CATEGORIES_QUERY, SERVICES_QUERY, LATEST_ARTICLES_QUERY } from "@/sanity/lib/queries";
+import { PRODUCTS_QUERY, BANNERS_QUERY, ORDER_PRODUCT_FREQUENCY_QUERY, PROMO_PRODUCTS_QUERY, CATEGORIES_QUERY, SERVICES_QUERY, LATEST_ARTICLES_QUERY } from "@/sanity/lib/queries";
+import { computeDynamicBestSellers, OrderFrequencyRow } from "@/lib/bestSellers";
 import { urlFor } from "@/sanity/lib/image";
 import ProductCard from "@/components/ProductCard";
 import ServiceCard from "@/components/ServiceCard";
@@ -19,18 +20,20 @@ interface Props {
 export default async function MobileHome({ searchParams }: Props) {
   const { q: search } = await searchParams;
 
-  const [{ data: products }, { data: banners }, { data: bestSellers }, { data: promoProducts }, { data: categories }, { data: services }, { data: articles }] = await Promise.all([
+  const [{ data: products }, { data: banners }, { data: orderFreqRows }, { data: promoProducts }, { data: categories }, { data: services }, { data: articles }] = await Promise.all([
     sanityFetch({ 
       query: PRODUCTS_QUERY,
       params: { search: search || null } 
     }) as Promise<{ data: Product[] }>,
     sanityFetch({ query: BANNERS_QUERY }) as Promise<{ data: Banner[] }>,
-    sanityFetch({ query: BEST_SELLERS_QUERY }) as Promise<{ data: Product[] }>,
+    sanityFetch({ query: ORDER_PRODUCT_FREQUENCY_QUERY }) as Promise<{ data: OrderFrequencyRow[] }>,
     sanityFetch({ query: PROMO_PRODUCTS_QUERY }) as Promise<{ data: Product[] }>,
     sanityFetch({ query: CATEGORIES_QUERY }) as Promise<{ data: Category[] }>,
     sanityFetch({ query: SERVICES_QUERY, params: { search: null } }) as Promise<{ data: Service[] }>,
     sanityFetch({ query: LATEST_ARTICLES_QUERY }) as Promise<{ data: Article[] }>
   ]);
+
+  const bestSellers = computeDynamicBestSellers(products, orderFreqRows, 8);
 
   const isSearching = !!search;
 
@@ -204,7 +207,7 @@ export default async function MobileHome({ searchParams }: Props) {
                 <div className="flex gap-4 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-4">
                   {bestSellers.map((product: Product) => (
                     <div key={product._id} className="min-w-[200px] w-[200px] snap-start">
-                      <ProductCard product={product} />
+                      <ProductCard product={product} forceBestSellerBadge />
                     </div>
                   ))}
                 </div>
