@@ -5,6 +5,7 @@ import { urlFor } from "@/sanity/lib/image";
 import Image from "next/image";
 import Link from "next/link";
 import { BadgeCheck, MapPin, Store } from "lucide-react";
+import RatingBadge from "@/components/RatingBadge";
 
 export default async function VendorsPage() {
   const { data: vendors } = await sanityFetch({ query: VENDORS_QUERY }) as { data: Vendor[] };
@@ -49,9 +50,12 @@ export default async function VendorsPage() {
             </div>
 
             <div className="flex-grow">
-              <h2 className="text-2xl font-black text-slate-900 mb-2 group-hover:text-green-600 transition-colors">
-                {vendor.name}
-              </h2>
+              <div className="flex flex-wrap items-center gap-2 mb-2">
+                <h2 className="text-2xl font-black text-slate-900 group-hover:text-green-600 transition-colors">
+                  {vendor.name}
+                </h2>
+                <RatingBadge compact avg={vendor.ratingAvg} count={vendor.ratingCount} />
+              </div>
               <div className="flex items-center gap-2 text-slate-400 text-sm font-bold mb-4">
                 <MapPin className="w-4 h-4 text-green-600" />
                 <span className="line-clamp-1">{vendor.address || 'Pondokrejo'}</span>

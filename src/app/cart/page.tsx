@@ -1,13 +1,26 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import { useCart } from '@/context/CartContext'
 import Image from 'next/image'
 import Link from 'next/link'
 import { urlFor } from '@/sanity/lib/image'
-import { Trash2, Plus, Minus, ShoppingBag } from 'lucide-react'
+import { Trash2, Plus, Minus, ShoppingBag, AlertTriangle } from 'lucide-react'
+import { getPublicPaymentSettings } from '@/app/actions/order'
 
 export default function CartPage() {
   const { items, totalPrice, shippingFee, grandTotal, updateQuantity, removeItem } = useCart()
+  const [closedReason, setClosedReason] = useState<string | null>(null)
+
+  useEffect(() => {
+    getPublicPaymentSettings().then((res) => {
+      if (res.success && res.data?.operatingStatus && !res.data.operatingStatus.isOpen) {
+        setClosedReason(
+          res.data.operatingStatus.reason || 'PAWON sedang tutup sementara (Out of Service).'
+        )
+      }
+    })
+  }, [])
 
   if (items.length === 0) {
     return (
@@ -105,9 +118,16 @@ export default function CartPage() {
                 </div>
               </div>
 
-              <Link href="/checkout" className="block w-full bg-green-600 text-white text-center font-black py-5 rounded-2xl hover:bg-green-500 transition-all shadow-xl shadow-green-600/20 hover:scale-[1.02] active:scale-95">
-                Checkout Pesanan
-              </Link>
+              {closedReason ? (
+                <div className="p-4 rounded-2xl bg-red-500/20 border border-red-400/40 text-red-100 text-xs font-bold flex items-start gap-2.5">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-red-300" />
+                  <span>{closedReason}</span>
+                </div>
+              ) : (
+                <Link href="/checkout" className="block w-full bg-green-600 text-white text-center font-black py-5 rounded-2xl hover:bg-green-500 transition-all shadow-xl shadow-green-600/20 hover:scale-[1.02] active:scale-95">
+                  Checkout Pesanan
+                </Link>
+              )}
               
               <p className="text-center text-slate-500 text-[10px] mt-6 font-bold uppercase tracking-[0.2em]">
                 Kurir Kalurahan Pondokrejo

@@ -39,7 +39,9 @@ export async function getCourierByPhone(phone: string, pin: string) {
       customFloatCash,
       isSettlementBlocked,
       settlementBlockedReason,
-      lastSettledAt
+      lastSettledAt,
+      ratingAvg,
+      ratingCount
     }`
     const courier = await writeClient.fetch(query, { variants }, { cache: 'no-store' })
 
@@ -74,7 +76,7 @@ export async function resumeCourierSession(courierId: string, sessionToken: stri
     }
     const courier = await writeClient.fetch(
       `*[_type == "courier" && _id == $id][0]{
-        _id, name, phone, isActive, status, statusMessage, customFloatCash, isSettlementBlocked, settlementBlockedReason, lastSettledAt
+        _id, name, phone, isActive, status, statusMessage, customFloatCash, isSettlementBlocked, settlementBlockedReason, lastSettledAt, ratingAvg, ratingCount
       }`,
       { id: cleanId },
       { cache: 'no-store' }

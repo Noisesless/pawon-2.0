@@ -1,13 +1,26 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import { useCart } from '@/context/CartContext'
 import Image from 'next/image'
 import Link from 'next/link'
 import { urlFor } from '@/sanity/lib/image'
-import { Trash2, Plus, Minus, ShoppingBag, ChevronLeft } from 'lucide-react'
+import { Trash2, Plus, Minus, ShoppingBag, ChevronLeft, AlertTriangle } from 'lucide-react'
+import { getPublicPaymentSettings } from '@/app/actions/order'
 
 export default function MobileCartPage() {
   const { items, totalPrice, shippingFee, grandTotal, updateQuantity, removeItem } = useCart()
+  const [closedReason, setClosedReason] = useState<string | null>(null)
+
+  useEffect(() => {
+    getPublicPaymentSettings().then((res) => {
+      if (res.success && res.data?.operatingStatus && !res.data.operatingStatus.isOpen) {
+        setClosedReason(
+          res.data.operatingStatus.reason || 'PAWON sedang tutup sementara (Out of Service).'
+        )
+      }
+    })
+  }, [])
 
   if (items.length === 0) {
     return (
@@ -98,9 +111,16 @@ export default function MobileCartPage() {
           <span className="text-slate-500 font-bold">Total Pembayaran</span>
           <span className="text-2xl font-black text-slate-900">Rp{grandTotal.toLocaleString('id-ID')}</span>
         </div>
-        <Link href="/checkout" className="block w-full bg-green-600 text-white text-center font-black py-5 rounded-2xl shadow-xl shadow-green-600/20 active:scale-95 transition-all">
-          Lanjut ke Pembayaran
-        </Link>
+        {closedReason ? (
+          <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs font-bold flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{closedReason}</span>
+          </div>
+        ) : (
+          <Link href="/checkout" className="block w-full bg-green-600 text-white text-center font-black py-5 rounded-2xl shadow-xl shadow-green-600/20 active:scale-95 transition-all">
+            Lanjut ke Pembayaran
+          </Link>
+        )}
       </div>
     </div>
   )

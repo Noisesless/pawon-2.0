@@ -100,6 +100,20 @@ export const courierType = defineType({
       type: 'datetime',
       readOnly: true,
     }),
+    defineField({
+      name: 'ratingAvg',
+      title: 'Rata-Rata Bintang Kurir',
+      type: 'number',
+      initialValue: 0,
+      readOnly: true,
+    }),
+    defineField({
+      name: 'ratingCount',
+      title: 'Jumlah Ulasan Kurir',
+      type: 'number',
+      initialValue: 0,
+      readOnly: true,
+    }),
   ],
   preview: {
     select: {

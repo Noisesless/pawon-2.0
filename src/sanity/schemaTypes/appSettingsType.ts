@@ -188,6 +188,20 @@ export const appSettingsType = defineType({
       description: 'Pesanan QRIS yang belum dibayar / belum diverifikasi lunas melebihi batas menit ini akan dibatalkan otomatis.',
     }),
     defineField({
+      name: 'estimatedPrepMinutes',
+      title: 'Estimasi Penyiapan Barang Penjual (Menit)',
+      type: 'number',
+      initialValue: 15,
+      description: 'Estimasi durasi penjual menyiapkan pesanan yang ditampilkan kepada pembeli saat status Diproses.',
+    }),
+    defineField({
+      name: 'estimatedDeliveryMinutes',
+      title: 'Estimasi Pengiriman Kurir (Menit)',
+      type: 'number',
+      initialValue: 20,
+      description: 'Estimasi durasi pengantaran kurir hingga alamat pembeli saat status Dikirim.',
+    }),
+    defineField({
       name: 'sopLastRunAt',
       title: 'Waktu Terakhir Worker SOP Berjalan',
       type: 'datetime',

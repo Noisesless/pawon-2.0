@@ -6,6 +6,9 @@ import Image from "next/image";
 import Link from "next/link";
 import ProductCard from "@/components/ProductCard";
 import ServiceCard from "@/components/ServiceCard";
+import RatingBadge from "@/components/RatingBadge";
+import VendorReviewsSection from "@/components/VendorReviewsSection";
+import { getVendorPublicReviews } from "@/app/actions/reviews";
 import { notFound } from "next/navigation";
 import { BadgeCheck, MapPin, MessageCircle, Store, ChevronLeft, Package, Briefcase } from "lucide-react";
 
@@ -25,6 +28,9 @@ export default async function MobileVendorShopPage({ params }: Props) {
   if (!vendor) {
     notFound();
   }
+
+  const reviewsRes = await getVendorPublicReviews(vendor._id);
+  const vendorReviews = reviewsRes.data || [];
 
   return (
     <div className="flex flex-col min-h-screen bg-gray-50 pb-20">
@@ -63,6 +69,9 @@ export default async function MobileVendorShopPage({ params }: Props) {
                   Terverifikasi
                 </div>
               )}
+              <div className="mt-1.5">
+                <RatingBadge compact avg={vendor.ratingAvg} count={vendor.ratingCount} />
+              </div>
               <div className="flex items-center gap-1 mt-2 text-slate-400 font-bold text-[10px]">
                 <MapPin className="w-3 h-3 text-green-600" />
                 {vendor.address || 'Pondokrejo'}
@@ -126,6 +135,12 @@ export default async function MobileVendorShopPage({ params }: Props) {
               <p className="text-slate-400 font-bold">Toko ini belum mengunggah produk atau jasa.</p>
             </div>
           )}
+
+          <VendorReviewsSection
+            reviews={vendorReviews}
+            ratingAvg={vendor.ratingAvg}
+            ratingCount={vendor.ratingCount}
+          />
         </div>
       </main>
     </div>

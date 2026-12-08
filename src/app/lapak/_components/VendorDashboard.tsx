@@ -26,6 +26,7 @@ import {
 } from 'lucide-react'
 import VendorProductManager from './VendorProductManager'
 import VendorServiceManager from './VendorServiceManager'
+import RatingBadge from '@/components/RatingBadge'
 
 interface Props {
   initialData: any
@@ -121,7 +122,10 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
         <div className="flex items-center justify-between gap-3 mb-8">
           <div className="min-w-0">
             <h1 className="text-2xl font-black text-slate-900 truncate">{initialData.name}</h1>
-            <p className="text-slate-400 font-bold text-sm">Portal UMKM Pondokrejo</p>
+            <div className="flex flex-wrap items-center gap-2 mt-0.5">
+              <p className="text-slate-400 font-bold text-sm">Portal UMKM Pondokrejo</p>
+              <RatingBadge compact avg={initialData.ratingAvg} count={initialData.ratingCount} />
+            </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <Link

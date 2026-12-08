@@ -221,6 +221,49 @@ export const orderType = defineType({
       type: 'string',
       readOnly: true,
     }),
+    defineField({
+      name: 'processingAt',
+      title: 'Waktu Mulai Disiapkan Penjual',
+      type: 'datetime',
+      readOnly: true,
+    }),
+    defineField({
+      name: 'acceptedAt',
+      title: 'Waktu Diterima Kurir',
+      type: 'datetime',
+      readOnly: true,
+    }),
+    defineField({
+      name: 'deliveringAt',
+      title: 'Waktu Mulai Dikirim ke Pembeli',
+      type: 'datetime',
+      readOnly: true,
+    }),
+    defineField({
+      name: 'deliveredAt',
+      title: 'Waktu Diserahkan ke Pembeli',
+      type: 'datetime',
+      readOnly: true,
+    }),
+    defineField({
+      name: 'estimatedPrepMinutes',
+      title: 'Estimasi Penyiapan Penjual (Menit)',
+      type: 'number',
+      readOnly: true,
+    }),
+    defineField({
+      name: 'estimatedDeliveryMinutes',
+      title: 'Estimasi Pengiriman Kurir (Menit)',
+      type: 'number',
+      readOnly: true,
+    }),
+    defineField({
+      name: 'hasSubmittedReview',
+      title: 'Sudah Dinilai Pembeli',
+      type: 'boolean',
+      initialValue: false,
+      readOnly: true,
+    }),
   ],
   preview: {
     select: {

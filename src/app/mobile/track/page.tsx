@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import TrackOrderForm from '@/components/TrackOrderForm'
-import { Package, User, LogOut, Loader2, KeyRound, ChevronLeft } from 'lucide-react'
+import { Package, User, LogOut, Loader2, KeyRound, ChevronLeft, Truck } from 'lucide-react'
 import { loginBuyer, verifyBuyerSession, getBuyerOrders, changeBuyerPin } from '@/app/actions/buyer'
 import Link from 'next/link'
 
@@ -238,8 +238,19 @@ export default function MobileTrackLandingPage() {
                     </ul>
 
                     <div className="flex justify-between items-center border-t border-slate-50 pt-3">
-                      <div className="text-sm font-black text-slate-900">
-                        Rp{order.totalAmount.toLocaleString('id-ID')}
+                      <div>
+                        <div className="text-sm font-black text-slate-900">
+                          Rp{order.totalAmount.toLocaleString('id-ID')}
+                        </div>
+                        {order.courier?.name && (
+                          <p className="text-[11px] font-bold text-green-700 inline-flex items-center gap-1 mt-0.5">
+                            <Truck className="w-3 h-3 shrink-0" />
+                            <span>
+                              {order.courier.name}
+                              {order.courier.plateNumber ? ` • ${order.courier.plateNumber}` : ''}
+                            </span>
+                          </p>
+                        )}
                       </div>
                       <Link 
                         href={`/mobile/track/${order.orderNumber}`}

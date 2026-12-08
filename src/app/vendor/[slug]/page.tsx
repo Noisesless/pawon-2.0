@@ -6,6 +6,9 @@ import { urlFor } from "@/sanity/lib/image";
 import Image from "next/image";
 import ProductCard from "@/components/ProductCard";
 import ServiceCard from "@/components/ServiceCard";
+import RatingBadge from "@/components/RatingBadge";
+import VendorReviewsSection from "@/components/VendorReviewsSection";
+import { getVendorPublicReviews } from "@/app/actions/reviews";
 import { notFound } from "next/navigation";
 import { BadgeCheck, MapPin, MessageCircle, Store, Briefcase, Package } from "lucide-react";
 
@@ -64,6 +67,9 @@ export default async function VendorShopPage({ params }: Props) {
     notFound();
   }
 
+  const reviewsRes = await getVendorPublicReviews(vendor._id);
+  const vendorReviews = reviewsRes.data || [];
+
   const siteUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://pawon.pondokrejo.id";
   const vendorJsonLd = {
     "@context": "https://schema.org",
@@ -119,6 +125,7 @@ export default async function VendorShopPage({ params }: Props) {
                   DIVERIFIKASI
                 </div>
               )}
+              <RatingBadge avg={vendor.ratingAvg} count={vendor.ratingCount} />
             </div>
 
             <div className="flex items-center justify-center md:justify-start gap-4 text-slate-400 font-bold mb-6">
@@ -190,6 +197,12 @@ export default async function VendorShopPage({ params }: Props) {
           <p className="text-slate-400 font-bold text-xl text-center">Belum ada produk atau jasa yang diunggah oleh toko ini.</p>
         </div>
       )}
+
+      <VendorReviewsSection
+        reviews={vendorReviews}
+        ratingAvg={vendor.ratingAvg}
+        ratingCount={vendor.ratingCount}
+      />
     </div>
   );
 }

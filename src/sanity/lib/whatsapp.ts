@@ -529,6 +529,7 @@ export async function sendWhatsAppNotification(target: string, message: string) 
         target: cleanTarget,
         message: message,
         countryCode: '62',
+        delay: '2-5',
       }),
     })
 

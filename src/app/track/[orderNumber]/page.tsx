@@ -21,6 +21,10 @@ import {
 import Link from 'next/link'
 import CompleteOrderButton from '@/components/CompleteOrderButton'
 import TrackQrisPaymentBox from '@/components/TrackQrisPaymentBox'
+import OrderEtaBanner from '@/components/OrderEtaBanner'
+import OrderReviewForm from '@/components/OrderReviewForm'
+import RatingBadge from '@/components/RatingBadge'
+import { ORDER_BY_NUMBER_QUERY } from '@/sanity/lib/queries'
 import { getPublicPaymentSettings } from '@/app/actions/order'
 
 interface Props {
@@ -135,33 +139,10 @@ const serviceStatusConfig: Record<
   },
 }
 
-const ORDER_BY_NUMBER_WITH_SERVICE = `*[_type == "order" && orderNumber == $orderNumber][0]{
-  ...,
-  "items": items[]{
-    quantity,
-    price,
-    productNameSnapshot,
-    "product": product->{name, "image": image.asset->url}
-  },
-  serviceNameSnapshot,
-  "serviceItem": serviceItem->{
-    name,
-    price,
-    priceType
-  },
-  "courier": courier->{
-    name,
-    phone,
-    vehicleInfo,
-    plateNumber,
-    "photoUrl": photo.asset->url
-  }
-}`
-
 export default async function OrderResultPage({ params }: Props) {
   const { orderNumber } = await params
   const { data: order } = (await sanityFetch({
-    query: ORDER_BY_NUMBER_WITH_SERVICE,
+    query: ORDER_BY_NUMBER_QUERY,
     params: { orderNumber },
   })) as { data: any }
 
@@ -176,6 +157,23 @@ export default async function OrderResultPage({ params }: Props) {
 
   const qrisSettingsRes = showPendingQrisBox ? await getPublicPaymentSettings() : null
   const qrisConfig = qrisSettingsRes?.data
+
+  const reviewVendorMap = new Map<string, { vendorId: string; vendorName: string }>()
+  if (order.serviceItem?.vendor?._id) {
+    reviewVendorMap.set(order.serviceItem.vendor._id, {
+      vendorId: order.serviceItem.vendor._id,
+      vendorName: order.serviceItem.vendor.name || 'Penyedia Jasa',
+    })
+  }
+  for (const it of order.items || []) {
+    if (it?.product?.vendor?._id) {
+      reviewVendorMap.set(it.product.vendor._id, {
+        vendorId: it.product.vendor._id,
+        vendorName: it.product.vendor.name || it.vendorNameSnapshot || 'Toko UMKM',
+      })
+    }
+  }
+  const reviewVendors = Array.from(reviewVendorMap.values())
 
   const isService = order.orderCategory === 'service'
   const config = isService ? serviceStatusConfig : productStatusConfig
@@ -218,6 +216,8 @@ export default async function OrderResultPage({ params }: Props) {
           </div>
 
           <div className="p-8">
+            <OrderEtaBanner order={order} />
+
             {showPendingQrisBox && qrisConfig && (
               <TrackQrisPaymentBox
                 orderNumber={order.orderNumber}
@@ -337,7 +337,10 @@ export default async function OrderResultPage({ params }: Props) {
                       <h3 className="text-xs font-bold text-green-700 uppercase tracking-wider mb-1">
                         Kurir yang Bertugas
                       </h3>
-                      <p className="font-black text-green-900">{order.courier.name}</p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-black text-green-900">{order.courier.name}</p>
+                        <RatingBadge compact avg={order.courier.ratingAvg} count={order.courier.ratingCount} />
+                      </div>
                       {(order.courier.vehicleInfo || order.courier.plateNumber) && (
                         <p className="text-xs font-bold text-green-800 mt-0.5">
                           {[order.courier.vehicleInfo, order.courier.plateNumber]
@@ -467,6 +470,19 @@ export default async function OrderResultPage({ params }: Props) {
               {['accepted', 'processing', 'shipped', 'delivering', 'delivered'].includes(
                 order.status
               ) && <CompleteOrderButton orderId={order._id} isService={isService} />}
+
+              {order.status === 'completed' && (
+                <OrderReviewForm
+                  orderNumber={order.orderNumber}
+                  vendors={reviewVendors}
+                  courier={
+                    !isService && order.courier?._id
+                      ? { _id: order.courier._id, name: order.courier.name }
+                      : null
+                  }
+                  hasSubmittedReview={Boolean(order.hasSubmittedReview)}
+                />
+              )}
             </div>
           </div>
         </div>

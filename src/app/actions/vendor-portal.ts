@@ -33,6 +33,8 @@ export async function getVendorByPhone(phone: string, pin: string) {
       businessType,
       latitude,
       longitude,
+      ratingAvg,
+      ratingCount,
       "slug": slug.current
     }`
     const vendor = await writeClient.fetch(query, { variants }, { cache: 'no-store' })
@@ -68,7 +70,7 @@ export async function resumeVendorSession(vendorId: string, sessionToken: string
     }
     const vendor = await writeClient.fetch(
       `*[_type == "vendor" && _id == $id][0]{
-        _id, name, phone, description, isOpen, closingMessage, businessType, latitude, longitude, "slug": slug.current
+        _id, name, phone, description, isOpen, closingMessage, businessType, latitude, longitude, ratingAvg, ratingCount, "slug": slug.current
       }`,
       { id: cleanId },
       { cache: 'no-store' }

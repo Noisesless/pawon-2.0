@@ -12,6 +12,8 @@ export interface Vendor {
   isOpen?: boolean;
   closingMessage?: string;
   pin?: string;
+  ratingAvg?: number;
+  ratingCount?: number;
 }
 
 export interface Category {

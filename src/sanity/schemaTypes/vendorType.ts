@@ -91,6 +91,20 @@ export const vendorType = defineType({
       type: 'number',
       description: 'Garis bujur lokasi lapak di wilayah Pondokrejo (contoh: 110.3059).',
     }),
+    defineField({
+      name: 'ratingAvg',
+      title: 'Rata-Rata Bintang Toko',
+      type: 'number',
+      initialValue: 0,
+      readOnly: true,
+    }),
+    defineField({
+      name: 'ratingCount',
+      title: 'Jumlah Ulasan Toko',
+      type: 'number',
+      initialValue: 0,
+      readOnly: true,
+    }),
   ],
   preview: {
     select: {

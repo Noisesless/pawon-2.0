@@ -50,6 +50,8 @@ interface AdminSettingsQrisTabProps {
     sopProcessingCancelHours?: number
     sopCourierTimeoutMinutes?: number
     sopQrisTimeoutMinutes?: number
+    estimatedPrepMinutes?: number
+    estimatedDeliveryMinutes?: number
     sopLastRunAt?: string | null
   }
   onRefresh: () => Promise<void>
@@ -342,6 +344,46 @@ export default function AdminSettingsQrisTab({
                     className="w-full p-3 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[var(--vibe-text-sub)] mb-1">
+                  Estimasi Penyiapan Penjual (Menit)
+                </label>
+                <input
+                  required
+                  type="number"
+                  min={1}
+                  max={180}
+                  value={form.estimatedPrepMinutes ?? 15}
+                  onChange={(e) =>
+                    updateForm((prev) => ({
+                      ...prev,
+                      estimatedPrepMinutes: Number(e.target.value),
+                    }))
+                  }
+                  className="w-full p-3 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[var(--vibe-text-sub)] mb-1">
+                  Estimasi Pengiriman Kurir (Menit)
+                </label>
+                <input
+                  required
+                  type="number"
+                  min={1}
+                  max={180}
+                  value={form.estimatedDeliveryMinutes ?? 20}
+                  onChange={(e) =>
+                    updateForm((prev) => ({
+                      ...prev,
+                      estimatedDeliveryMinutes: Number(e.target.value),
+                    }))
+                  }
+                  className="w-full p-3 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
+                />
               </div>
             </div>
 

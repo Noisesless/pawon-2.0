@@ -91,6 +91,14 @@ export async function getBuyerOrders(phone: string) {
       status,
       paymentMethod,
       paymentStatus,
+      courierOfferedAt,
+      hasSubmittedReview,
+      "courier": select(!defined(courierOfferedAt) => courier->{
+        name,
+        phone,
+        vehicleInfo,
+        plateNumber
+      }),
       items[]{
         quantity,
         "product": coalesce(

@@ -16,11 +16,13 @@ import {
   Wallet,
   ExternalLink,
   MapPin,
+  Power,
 } from 'lucide-react'
 import {
   fetchAdminDashboardData,
   verifyAdminPin,
   verifyAdminSession,
+  adminToggleOutOfService,
 } from '@/app/actions/admin'
 import AdminOrdersTab from './_components/AdminOrdersTab'
 import AdminFinanceTab from './_components/AdminFinanceTab'
@@ -49,6 +51,7 @@ export default function AdminDashboardPage() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('orders')
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
+  const [togglingService, setTogglingService] = useState(false)
 
   const [dashboardData, setDashboardData] = useState<any>({
     orders: [],
@@ -63,6 +66,7 @@ export default function AdminDashboardPage() {
     incubatorServices: [],
     incubatorSettings: null,
     courierSettlements: [],
+    reviews: [],
     appSettings: {
       siteName: 'PAWON PONDOKREJO',
       adminPhone: '+62895325586281',
@@ -157,6 +161,40 @@ export default function AdminDashboardPage() {
     sessionStorage.removeItem('pawon_admin_auth')
     setIsAuthenticated(false)
     setPinInput('')
+  }
+
+  const handleToggleOutOfService = async () => {
+    const currentlyClosed = Boolean(dashboardData.appSettings?.isMaintenance)
+    const nextClosed = !currentlyClosed
+    let reason: string | undefined
+    if (nextClosed) {
+      const input = window.prompt(
+        'Aktifkan Tutup Serentak PAWON (Out of Service)?\n\nMasukkan pesan pengumuman untuk warga (atau biarkan standar):',
+        dashboardData.appSettings?.operatingClosedMessage ||
+          'PAWON sedang tutup sementara (Out of Service). Pesanan baru akan dibuka kembali nanti.'
+      )
+      if (input === null) return
+      reason = input
+    } else if (!confirm('Buka kembali layanan belanja PAWON untuk warga?')) {
+      return
+    }
+
+    setTogglingService(true)
+    const res = await adminToggleOutOfService(nextClosed, reason)
+    setTogglingService(false)
+    if (res.success) {
+      setDashboardData((prev: any) => ({
+        ...prev,
+        appSettings: {
+          ...prev.appSettings,
+          isMaintenance: nextClosed,
+          operatingClosedMessage:
+            res.operatingClosedMessage ?? prev.appSettings?.operatingClosedMessage,
+        },
+      }))
+    } else {
+      alert(res.error)
+    }
   }
 
   if (!isAuthenticated && !loading) {
@@ -298,6 +336,28 @@ export default function AdminDashboardPage() {
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={togglingService}
+              onClick={handleToggleOutOfService}
+              className={`px-3 py-2 rounded-xl text-xs font-black inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 ${
+                dashboardData.appSettings?.isMaintenance
+                  ? 'bg-red-600 text-white hover:bg-red-700'
+                  : 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'
+              }`}
+              title="Buka / Tutup Serentak Seluruh Layanan Belanja PAWON"
+            >
+              {togglingService ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Power className="w-4 h-4" />
+              )}
+              <span>
+                {dashboardData.appSettings?.isMaintenance
+                  ? 'Out of Service (Klik Buka)'
+                  : 'Tutup Serentak PAWON'}
+              </span>
+            </button>
             <Link
               href="/"
               className="px-3 py-2 rounded-xl bg-[var(--vibe-surface-sub)] text-[var(--vibe-text-sub)] hover:text-[var(--vibe-text-main)] text-xs font-black inline-flex items-center gap-1.5 transition-colors"
@@ -388,6 +448,7 @@ export default function AdminDashboardPage() {
             vendors={dashboardData.vendors}
             couriers={dashboardData.couriers}
             customers={dashboardData.customers}
+            reviews={dashboardData.reviews || []}
             onRefresh={() => loadAllData(true)}
           />
         )}

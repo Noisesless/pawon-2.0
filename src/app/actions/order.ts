@@ -27,6 +27,7 @@ import {
 } from '@/lib/courierFinanceEngine'
 import { getStoreOperatingStatus } from '@/lib/operatingHours'
 import { calculateDistanceShipping, GeoPoint } from '@/lib/shippingCalculator'
+import { computeOrderEtaInfo } from '@/lib/orderEta'
 
 const writeClient = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
@@ -283,6 +284,8 @@ export async function createOrder(
 
     const isQris = formData.paymentMethod === 'qris'
     const nowIso = new Date().toISOString()
+    const estimatedPrepMinutes = Math.max(1, Number(settings?.estimatedPrepMinutes) || 15)
+    const estimatedDeliveryMinutes = Math.max(1, Number(settings?.estimatedDeliveryMinutes) || 20)
 
     // Untuk COD: langsung cari kurir giliran Round-Robin tanpa campur tangan Admin
     const roundRobinResult = !isQris
@@ -348,6 +351,9 @@ export async function createOrder(
       paymentMethod: isQris ? 'qris' : 'cod',
       paymentStatus: 'unpaid',
       status: isQris ? 'pending' : 'processing',
+      estimatedPrepMinutes,
+      estimatedDeliveryMinutes,
+      ...(!isQris ? { processingAt: nowIso } : {}),
       items: resolvedItems,
       rejectedCourierIds: [],
     }
@@ -429,12 +435,19 @@ export async function createOrder(
           adminPhone
         )
 
+        const prepEta = computeOrderEtaInfo({
+          orderCategory: 'product',
+          status: 'processing',
+          processingAt: nowIso,
+          estimatedPrepMinutes,
+          estimatedDeliveryMinutes,
+        })
         const buyerCodMsg = buildBuyerStatusMessage({
           baseUrl,
           orderNumber,
           customerName: formData.name,
           headline: 'PESANAN COD DITERIMA',
-          body: `Terima kasih telah berbelanja di PAWON Pondokrejo. Pesanan COD Anda sebesar Rp${effectiveTotalAmount.toLocaleString('id-ID')} sudah diteruskan ke penjual dan sistem sedang mencarikan kurir pengantar.`,
+          body: `Terima kasih telah berbelanja di PAWON Pondokrejo. Pesanan COD Anda sebesar Rp${effectiveTotalAmount.toLocaleString('id-ID')} sudah diteruskan ke penjual dan sistem sedang mencarikan kurir pengantar.${prepEta ? ` ${prepEta.summaryText}.` : ''}`,
           items: items.map((i) => ({ name: i.name, quantity: i.quantity })),
         })
         await sendWhatsAppNotification(formData.phone, buyerCodMsg)
@@ -590,9 +603,14 @@ export async function updateOrderStatus(
         : []
       const rr = await pickNextRoundRobinCourier(writeClient, excludedIds, courierId)
       const nowIso = new Date().toISOString()
+      const estimatedPrepMinutes = Math.max(1, Number(settings?.estimatedPrepMinutes) || 15)
+      const estimatedDeliveryMinutes = Math.max(1, Number(settings?.estimatedDeliveryMinutes) || 20)
 
       const patchFields: Record<string, any> = {
         status: 'processing',
+        processingAt: nowIso,
+        estimatedPrepMinutes,
+        estimatedDeliveryMinutes,
       }
       if (newStatus === 'paid') {
         patchFields.paymentStatus = 'paid'
@@ -603,6 +621,14 @@ export async function updateOrderStatus(
       }
       await writeClient.patch(order._id).set(patchFields).commit()
 
+      const prepEta = computeOrderEtaInfo({
+        orderCategory: order.orderCategory,
+        status: 'processing',
+        processingAt: nowIso,
+        estimatedPrepMinutes,
+        estimatedDeliveryMinutes,
+      })
+
       // Notif Pembeli (belum mencantumkan nama kurir sebelum kurir Terima Order)
       const buyerMsg = buildBuyerStatusMessage({
         baseUrl,
@@ -612,7 +638,7 @@ export async function updateOrderStatus(
           newStatus === 'paid'
             ? 'PEMBAYARAN QRIS DIKONFIRMASI'
             : 'PESANAN COD DIPROSES',
-        body: `${newStatus === 'paid' ? 'Pembayaran QRIS Anda sudah diterima.' : 'Pesanan COD Anda sudah dikonfirmasi.'} Barang sedang disiapkan penjual dan sistem sedang mencarikan kurir pengantar.`,
+        body: `${newStatus === 'paid' ? 'Pembayaran QRIS Anda sudah diterima.' : 'Pesanan COD Anda sudah dikonfirmasi.'} Barang sedang disiapkan penjual dan sistem sedang mencarikan kurir pengantar.${prepEta ? ` ${prepEta.summaryText}.` : ''}`,
         items: cleanItems,
       })
       await sendWhatsAppNotification(order.customerPhone, buyerMsg)
@@ -771,9 +797,10 @@ export async function updateOrderStatus(
 
     // 3. Kurir Menerima Order (Menuju Penjual)
     if (newStatus === 'accepted') {
+      const acceptedAt = new Date().toISOString()
       await writeClient
         .patch(order._id)
-        .set({ status: 'accepted', courierOfferedAt: null })
+        .set({ status: 'accepted', acceptedAt, courierOfferedAt: null })
         .commit()
 
       const activeCourierName = order.courier?.name || 'Kurir PAWON'
@@ -810,7 +837,10 @@ export async function updateOrderStatus(
         )
       }
 
-      // Kabari Pembeli nama + kendaraan kurir yang sudah resmi menyanggupi pengantaran
+      // Kabari Pembeli nama + kendaraan + plat + WA kurir yang sudah resmi menyanggupi pengantaran
+      const courierPhoneDisplay = order.courier?.phone
+        ? ` (WA: ${normalizePhoneTo62(order.courier.phone)})`
+        : ''
       await sendWhatsAppNotification(
         order.customerPhone,
         buildBuyerStatusMessage({
@@ -818,7 +848,7 @@ export async function updateOrderStatus(
           orderNumber,
           customerName: order.customerName,
           headline: 'KURIR MENJEMPUT PESANAN',
-          body: `Kurir ${activeCourierLabel} telah menerima tugas pengantaran dan sedang menuju penjual untuk mengambil pesanan Anda. Cek foto & profil kurir di tautan Lacak Pesanan.`,
+          body: `Kurir ${activeCourierLabel}${courierPhoneDisplay} telah menerima tugas pengantaran dan sedang menuju penjual untuk mengambil pesanan Anda. Cek foto, kendaraan, & profil kurir di tautan Lacak Pesanan.`,
           items: cleanItems,
         })
       )
@@ -919,13 +949,25 @@ export async function updateOrderStatus(
 
     // 5. Kurir Mulai Mengantar ke Alamat Pembeli
     if (newStatus === 'delivering') {
+      const deliveringAt = new Date().toISOString()
       await writeClient
         .patch(order._id)
-        .set({ status: 'delivering', courierOfferedAt: null })
+        .set({ status: 'delivering', deliveringAt, courierOfferedAt: null })
         .commit()
 
       const activeCourierName = order.courier?.name || 'Kurir PAWON'
+      const activeCourierLabel = formatCourierLabel(activeCourierName)
       const activeCourierId = order.courier?._id || courierId || ''
+      const courierPhoneDisplay = order.courier?.phone
+        ? ` (WA: ${normalizePhoneTo62(order.courier.phone)})`
+        : ''
+      const deliveryEta = computeOrderEtaInfo({
+        orderCategory: order.orderCategory,
+        status: 'delivering',
+        deliveringAt,
+        estimatedPrepMinutes: settings?.estimatedPrepMinutes,
+        estimatedDeliveryMinutes: settings?.estimatedDeliveryMinutes,
+      })
       const paymentNotice =
         order.paymentMethod === 'qris'
           ? `Pembayaran pesanan ini SUDAH LUNAS VIA QRIS (Rp${order.totalAmount.toLocaleString('id-ID')}). Anda tidak perlu membayar tunai ke kurir.`
@@ -938,7 +980,7 @@ export async function updateOrderStatus(
           orderNumber,
           customerName: order.customerName,
           headline: 'KURIR MENUJU ALAMAT ANDA',
-          body: `Pesanan Anda sedang dalam perjalanan menuju alamat Anda bersama ${activeCourierName}. ${paymentNotice}`,
+          body: `Pesanan Anda sedang dalam perjalanan menuju alamat Anda bersama ${activeCourierLabel}${courierPhoneDisplay}.${deliveryEta ? ` ${deliveryEta.summaryText}.` : ''} ${paymentNotice}`,
           items: cleanItems,
         })
       )
@@ -976,7 +1018,7 @@ export async function updateOrderStatus(
     if (newStatus === 'delivered') {
       await writeClient
         .patch(order._id)
-        .set({ status: 'delivered', courierOfferedAt: null })
+        .set({ status: 'delivered', deliveredAt: new Date().toISOString(), courierOfferedAt: null })
         .commit()
 
       await sendWhatsAppNotification(

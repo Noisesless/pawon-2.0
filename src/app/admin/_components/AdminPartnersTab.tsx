@@ -17,12 +17,14 @@ import {
   MapPin,
   Search,
   Download,
+  Star,
 } from 'lucide-react'
 import {
   saveVendor,
   saveCourier,
   saveCustomer,
   adminDeleteDocument,
+  adminDeleteReview,
   uploadAdminImage,
 } from '@/app/actions/admin'
 
@@ -30,6 +32,7 @@ interface AdminPartnersTabProps {
   vendors: any[]
   couriers: any[]
   customers: any[]
+  reviews?: any[]
   onRefresh: () => Promise<void>
 }
 
@@ -37,9 +40,10 @@ export default function AdminPartnersTab({
   vendors,
   couriers,
   customers,
+  reviews = [],
   onRefresh,
 }: AdminPartnersTabProps) {
-  const [subTab, setSubTab] = useState<'vendors' | 'couriers' | 'customers'>('vendors')
+  const [subTab, setSubTab] = useState<'vendors' | 'couriers' | 'customers' | 'reviews'>('vendors')
   const [busyId, setBusyId] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
 
@@ -205,6 +209,18 @@ export default function AdminPartnersTab({
             <Users className="w-4 h-4" />
             <span>Data Warga ({customers.length})</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('reviews')}
+            className={`px-4 py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-2 ${
+              subTab === 'reviews'
+                ? 'bg-[var(--vibe-accent-1)] text-white'
+                : 'bg-[var(--vibe-surface-sub)] text-[var(--vibe-text-sub)]'
+            }`}
+          >
+            <Star className="w-4 h-4" />
+            <span>Ulasan ({reviews.length})</span>
+          </button>
         </div>
 
         {subTab === 'vendors' && (
@@ -304,6 +320,14 @@ export default function AdminPartnersTab({
                       {v.businessType === 'service' ? 'Jasa & Layanan' : 'Produk Barang'} •{' '}
                       {v.address || 'Pondokrejo'}
                     </p>
+                    {Number(v.ratingCount) > 0 && (
+                      <p className="text-[11px] font-black text-amber-600 inline-flex items-center gap-1 mt-1">
+                        <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                        <span>
+                          {Number(v.ratingAvg || 0).toFixed(1)} ({v.ratingCount} ulasan)
+                        </span>
+                      </p>
+                    )}
                   </div>
                 </div>
               </div>
@@ -416,6 +440,14 @@ export default function AdminPartnersTab({
                   <KeyRound className="w-3.5 h-3.5" />
                   <span>PIN Portal: {c.pin || '123456'}</span>
                 </p>
+                {Number(c.ratingCount) > 0 && (
+                  <p className="text-xs font-black text-amber-600 inline-flex items-center gap-1 mt-1 ml-3">
+                    <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                    <span>
+                      {Number(c.ratingAvg || 0).toFixed(1)} ({c.ratingCount})
+                    </span>
+                  </p>
+                )}
                 {c.statusMessage && (
                   <p className="text-xs bg-[var(--vibe-surface-sub)] p-2 rounded-xl mt-2 font-bold text-[var(--vibe-text-sub)]">
                     Status: {c.statusMessage}
@@ -565,6 +597,62 @@ export default function AdminPartnersTab({
               </table>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* 4. REVIEWS MODERATION LIST */}
+      {subTab === 'reviews' && (
+        <div className="bg-[var(--vibe-surface)] rounded-2xl border border-[var(--vibe-border)] overflow-hidden">
+          {reviews.length === 0 ? (
+            <div className="p-10 text-center text-sm font-bold text-[var(--vibe-text-sub)]">
+              Belum ada bintang atau ulasan masuk dari pembeli.
+            </div>
+          ) : (
+            <div className="divide-y divide-[var(--vibe-border)]">
+              {reviews.map((rev) => (
+                <div key={rev._id} className="p-4 flex items-start justify-between gap-4">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-black">
+                        <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
+                        {rev.rating}/5
+                      </span>
+                      <span className="text-xs font-black text-[var(--vibe-text-main)]">
+                        {rev.targetType === 'courier'
+                          ? `Kurir: ${rev.courierName || '-'}`
+                          : `Toko: ${rev.vendorName || '-'}`}
+                      </span>
+                      <span className="text-[11px] font-bold text-[var(--vibe-text-sub)]">
+                        oleh {rev.reviewerName} • {rev.orderNumber}
+                      </span>
+                    </div>
+                    {rev.comment && (
+                      <p className="text-xs text-[var(--vibe-text-main)] leading-relaxed">
+                        &ldquo;{rev.comment}&rdquo;
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busyId === rev._id}
+                    onClick={async () => {
+                      if (!confirm('Hapus ulasan ini dari publik & hitung ulang rata-rata bintang?'))
+                        return
+                      setBusyId(rev._id)
+                      const res = await adminDeleteReview(rev._id)
+                      setBusyId(null)
+                      if (res.success) await onRefresh()
+                      else alert(res.error)
+                    }}
+                    className="p-2 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 shrink-0"
+                    title="Hapus Ulasan"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

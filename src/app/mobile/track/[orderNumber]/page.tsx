@@ -21,6 +21,9 @@ import {
 import Link from 'next/link'
 import CompleteOrderButton from '@/components/CompleteOrderButton'
 import TrackQrisPaymentBox from '@/components/TrackQrisPaymentBox'
+import OrderEtaBanner from '@/components/OrderEtaBanner'
+import OrderReviewForm from '@/components/OrderReviewForm'
+import RatingBadge from '@/components/RatingBadge'
 import { getPublicPaymentSettings } from '@/app/actions/order'
 
 interface Props {
@@ -105,6 +108,23 @@ export default async function MobileOrderDetailPage({ params }: Props) {
   const qrisSettingsRes = showPendingQrisBox ? await getPublicPaymentSettings() : null
   const qrisConfig = qrisSettingsRes?.data
 
+  const reviewVendorMap = new Map<string, { vendorId: string; vendorName: string }>()
+  if (order.serviceItem?.vendor?._id) {
+    reviewVendorMap.set(order.serviceItem.vendor._id, {
+      vendorId: order.serviceItem.vendor._id,
+      vendorName: order.serviceItem.vendor.name || 'Penyedia Jasa',
+    })
+  }
+  for (const it of order.items || []) {
+    if (it?.product?.vendor?._id) {
+      reviewVendorMap.set(it.product.vendor._id, {
+        vendorId: it.product.vendor._id,
+        vendorName: it.product.vendor.name || it.vendorNameSnapshot || 'Toko UMKM',
+      })
+    }
+  }
+  const reviewVendors = Array.from(reviewVendorMap.values())
+
   return (
     <div className="flex flex-col min-h-screen bg-white">
       <header className="sticky top-0 bg-white/80 backdrop-blur-md z-40 border-b border-slate-100 p-4 flex items-center gap-4">
@@ -135,6 +155,8 @@ export default async function MobileOrderDetailPage({ params }: Props) {
             )}
           </div>
         </div>
+
+        <OrderEtaBanner compact order={order} />
 
         {showPendingQrisBox && qrisConfig && (
           <TrackQrisPaymentBox
@@ -272,7 +294,10 @@ export default async function MobileOrderDetailPage({ params }: Props) {
                     </div>
                   )}
                   <div>
-                    <p className="font-black text-lg">{order.courier.name}</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-black text-lg">{order.courier.name}</p>
+                      <RatingBadge compact avg={order.courier.ratingAvg} count={order.courier.ratingCount} />
+                    </div>
                     <p className="text-slate-300 text-xs font-bold">
                       {[order.courier.vehicleInfo, order.courier.plateNumber]
                         .filter(Boolean)
@@ -311,6 +336,20 @@ export default async function MobileOrderDetailPage({ params }: Props) {
           {['accepted', 'processing', 'shipped', 'delivering', 'delivered'].includes(
             order.status
           ) && <CompleteOrderButton orderId={order._id} isService={isService} />}
+
+          {order.status === 'completed' && (
+            <OrderReviewForm
+              compact
+              orderNumber={order.orderNumber}
+              vendors={reviewVendors}
+              courier={
+                !isService && order.courier?._id
+                  ? { _id: order.courier._id, name: order.courier.name }
+                  : null
+              }
+              hasSubmittedReview={Boolean(order.hasSubmittedReview)}
+            />
+          )}
         </div>
       </main>
     </div>

@@ -14,7 +14,9 @@ export const PRODUCTS_QUERY = defineQuery(`
     "vendor": vendor->{
       name,
       "slug": slug.current,
-      isVerified
+      isVerified,
+      ratingAvg,
+      ratingCount
     },
     "categories": categories[]->{
       name,
@@ -39,7 +41,9 @@ export const BEST_SELLERS_QUERY = defineQuery(`
       "slug": slug.current,
       isVerified,
       isOpen,
-      closingMessage
+      closingMessage,
+      ratingAvg,
+      ratingCount
     }
   }
 `)
@@ -60,7 +64,9 @@ export const PROMO_PRODUCTS_QUERY = defineQuery(`
       "slug": slug.current,
       isVerified,
       isOpen,
-      closingMessage
+      closingMessage,
+      ratingAvg,
+      ratingCount
     }
   }
 `)
@@ -118,7 +124,9 @@ export const VENDORS_QUERY = defineQuery(`
     logo,
     address,
     description,
-    isVerified
+    isVerified,
+    ratingAvg,
+    ratingCount
   }
 `)
 
@@ -131,7 +139,9 @@ export const VENDOR_BY_SLUG_QUERY = defineQuery(`
     address,
     description,
     phone,
-    isVerified
+    isVerified,
+    ratingAvg,
+    ratingCount
   }
 `)
 
@@ -151,7 +161,9 @@ export const PRODUCTS_BY_VENDOR_QUERY = defineQuery(`
       "slug": slug.current,
       isVerified,
       isOpen,
-      closingMessage
+      closingMessage,
+      ratingAvg,
+      ratingCount
     }
   }
 `)
@@ -170,7 +182,9 @@ export const SERVICES_QUERY = defineQuery(`
     "vendor": vendor->{
       name,
       "slug": slug.current,
-      isVerified
+      isVerified,
+      ratingAvg,
+      ratingCount
     },
     "categories": categories[]->{
       name,
@@ -219,7 +233,9 @@ export const SERVICES_BY_VENDOR_QUERY = defineQuery(`
       "slug": slug.current,
       isVerified,
       isOpen,
-      closingMessage
+      closingMessage,
+      ratingAvg,
+      ratingCount
     }
   }
 `)
@@ -335,6 +351,8 @@ export const APP_SETTINGS_QUERY = defineQuery(`
     sopProcessingCancelHours,
     sopCourierTimeoutMinutes,
     sopQrisTimeoutMinutes,
+    estimatedPrepMinutes,
+    estimatedDeliveryMinutes,
     sopLastRunAt
   }
 `)
@@ -346,6 +364,7 @@ export const ORDER_BY_NUMBER_QUERY = defineQuery(`
     orderCategory,
     serviceDate,
     customerName,
+    customerPhone,
     status,
     totalAmount,
     shippingFee,
@@ -354,28 +373,41 @@ export const ORDER_BY_NUMBER_QUERY = defineQuery(`
     deliveryAddress,
     courierOfferedAt,
     autoResolutionReason,
+    processingAt,
+    acceptedAt,
+    deliveringAt,
+    deliveredAt,
+    estimatedPrepMinutes,
+    estimatedDeliveryMinutes,
+    hasSubmittedReview,
     _createdAt,
     "serviceItem": serviceItem->{
       name,
       price,
-      priceType
+      priceType,
+      "vendor": vendor->{ _id, name, "slug": slug.current }
     },
     "items": items[] {
       _key,
       quantity,
       price,
       productNameSnapshot,
+      vendorNameSnapshot,
       "product": product->{
         name,
-        image
+        image,
+        "vendor": vendor->{ _id, name, "slug": slug.current }
       }
     },
     serviceNameSnapshot,
     "courier": courier->{
+      _id,
       name,
       phone,
       vehicleInfo,
       plateNumber,
+      ratingAvg,
+      ratingCount,
       "photoUrl": photo.asset->url
     }
   }

@@ -5,6 +5,7 @@ import Navbar from "@/components/Navbar";
 import { SanityLive } from "@/sanity/lib/live";
 import { CartProvider } from "@/context/CartContext";
 import PwaInstallToast from "@/components/PwaInstallToast";
+import OutOfServiceBanner from "@/components/OutOfServiceBanner";
 import Link from "next/link";
 import Image from "next/image";
 import { BookOpen } from "lucide-react";
@@ -132,6 +133,7 @@ export default async function RootLayout({
         />
         <CartProvider>
           {!isMobile && <Navbar />}
+          <OutOfServiceBanner />
           <main className="flex-grow">
             {children}
           </main>

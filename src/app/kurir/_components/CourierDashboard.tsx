@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
+import RatingBadge from '@/components/RatingBadge'
 import {
   updateCourierStatus,
   getCourierOrders,
@@ -83,7 +84,10 @@ export default function CourierDashboard({ initialData, onLogout }: Props) {
         <div className="flex items-center justify-between gap-3 mb-8">
           <div className="min-w-0">
             <h1 className="text-2xl font-black text-slate-900 truncate">{initialData.name}</h1>
-            <p className="text-slate-400 font-bold text-sm uppercase tracking-widest">Kurir Logistik</p>
+            <div className="flex flex-wrap items-center gap-2 mt-0.5">
+              <p className="text-slate-400 font-bold text-sm uppercase tracking-widest">Kurir Logistik</p>
+              <RatingBadge compact avg={initialData.ratingAvg} count={initialData.ratingCount} />
+            </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <Link

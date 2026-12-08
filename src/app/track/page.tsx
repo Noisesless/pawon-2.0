@@ -239,6 +239,17 @@ export default function TrackLandingPage() {
                   <div className="text-lg font-black text-slate-900">
                     Rp{order.totalAmount.toLocaleString('id-ID')}
                   </div>
+                  {order.courier?.name && (
+                    <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-green-50 text-green-800 text-xs font-bold">
+                      <Truck className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        Kurir: {order.courier.name}
+                        {[order.courier.vehicleInfo, order.courier.plateNumber].filter(Boolean).length > 0
+                          ? ` (${[order.courier.vehicleInfo, order.courier.plateNumber].filter(Boolean).join(' • ')})`
+                          : ''}
+                      </span>
+                    </div>
+                  )}
                 </div>
                 
                 <div className="flex flex-col justify-between items-start md:items-end gap-4 border-t md:border-t-0 md:border-l border-slate-100 pt-4 md:pt-0 md:pl-6 min-w-[200px]">

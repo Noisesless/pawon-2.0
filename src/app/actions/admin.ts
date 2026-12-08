@@ -17,6 +17,7 @@ import {
   createPortalSessionToken,
   verifyPortalSessionToken,
 } from '@/lib/actionToken'
+import { recalculateTargetRating } from './reviews'
 
 const writeClient = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
@@ -205,6 +206,7 @@ export async function fetchAdminDashboardData() {
       incubatorSettings,
       rawAppSettings,
       courierSettlements,
+      reviews,
     ] = await Promise.all([
       fetchAllOrders(),
       writeClient.fetch(
@@ -222,6 +224,8 @@ export async function fetchAdminDashboardData() {
           isVerified,
           latitude,
           longitude,
+          ratingAvg,
+          ratingCount,
           "logoAssetId": logo.asset._ref,
           "logoUrl": logo.asset->url
         }`,
@@ -243,6 +247,8 @@ export async function fetchAdminDashboardData() {
           lastSettledAt,
           vehicleInfo,
           plateNumber,
+          ratingAvg,
+          ratingCount,
           "photoAssetId": photo.asset._ref,
           "photoUrl": photo.asset->url
         }`,
@@ -399,6 +405,8 @@ export async function fetchAdminDashboardData() {
           sopProcessingCancelHours,
           sopCourierTimeoutMinutes,
           sopQrisTimeoutMinutes,
+          estimatedPrepMinutes,
+          estimatedDeliveryMinutes,
           sopLastRunAt
         }`,
         {},
@@ -430,6 +438,23 @@ export async function fetchAdminDashboardData() {
           settledAt,
           settledAmount,
           notes
+        }`,
+        {},
+        { cache: 'no-store' }
+      ),
+      writeClient.fetch(
+        `*[_type == "review" && !(_id in path("drafts.**"))] | order(_createdAt desc)[0..100] {
+          _id,
+          orderNumber,
+          targetType,
+          reviewerName,
+          rating,
+          comment,
+          _createdAt,
+          "vendorId": vendor._ref,
+          "vendorName": vendor->name,
+          "courierId": courier._ref,
+          "courierName": courier->name
         }`,
         {},
         { cache: 'no-store' }
@@ -472,6 +497,10 @@ export async function fetchAdminDashboardData() {
         Number(rawAppSettings?.sopCourierTimeoutMinutes) || 5,
       sopQrisTimeoutMinutes:
         Number(rawAppSettings?.sopQrisTimeoutMinutes) || 20,
+      estimatedPrepMinutes:
+        Number(rawAppSettings?.estimatedPrepMinutes) || 15,
+      estimatedDeliveryMinutes:
+        Number(rawAppSettings?.estimatedDeliveryMinutes) || 20,
       sopLastRunAt: rawAppSettings?.sopLastRunAt || null,
     }
 
@@ -490,6 +519,7 @@ export async function fetchAdminDashboardData() {
         incubatorServices: incubatorServices || [],
         incubatorSettings: incubatorSettings || null,
         courierSettlements: courierSettlements || [],
+        reviews: reviews || [],
         appSettings,
       },
     }
@@ -794,6 +824,8 @@ export async function saveAppSettings(data: {
   sopProcessingCancelHours?: number
   sopCourierTimeoutMinutes?: number
   sopQrisTimeoutMinutes?: number
+  estimatedPrepMinutes?: number
+  estimatedDeliveryMinutes?: number
 }) {
   try {
     const cleanPayload = data.qrisStaticPayload.trim() || DEFAULT_PAWON_STATIC_QRIS
@@ -900,6 +932,14 @@ export async function saveAppSettings(data: {
       sopQrisTimeoutMinutes: Math.max(
         1,
         Number(data.sopQrisTimeoutMinutes) || 20
+      ),
+      estimatedPrepMinutes: Math.max(
+        1,
+        Number(data.estimatedPrepMinutes) || 15
+      ),
+      estimatedDeliveryMinutes: Math.max(
+        1,
+        Number(data.estimatedDeliveryMinutes) || 20
       ),
     }
 
@@ -1892,5 +1932,81 @@ export async function saveIncubatorSettings(data: {
       success: false,
       error: error?.message || 'Gagal menyimpan pengaturan halaman inkubator.',
     }
+  }
+}
+
+/**
+ * Saklar cepat 1-klik "Tutup Serentak PAWON" (Maintenance / Out of Service) dari Header Admin.
+ */
+export async function adminToggleOutOfService(isClosed: boolean, reason?: string) {
+  try {
+    const existing = await writeClient.fetch(
+      `*[_type == "appSettings"] | order(_updatedAt desc)[0]`,
+      {},
+      { cache: 'no-store' }
+    )
+    const primaryId = existing?._id ? canonicalId(existing._id) : 'appSettings'
+    const updates: Record<string, any> = {
+      isMaintenance: Boolean(isClosed),
+    }
+    if (typeof reason === 'string' && reason.trim()) {
+      updates.operatingClosedMessage = reason.trim()
+    } else if (isClosed && !existing?.operatingClosedMessage?.trim()) {
+      updates.operatingClosedMessage =
+        'PAWON sedang tutup sementara (Out of Service). Pesanan baru akan dibuka kembali nanti.'
+    }
+
+    if (existing?._id) {
+      await writeClient.patch(primaryId).set(updates).commit()
+    } else {
+      await writeClient.createOrReplace({
+        _id: primaryId,
+        _type: 'appSettings',
+        siteName: 'PAWON PONDOKREJO',
+        ...updates,
+      })
+    }
+    await purgeDraft(primaryId)
+    return { success: true, isMaintenance: Boolean(isClosed), operatingClosedMessage: updates.operatingClosedMessage || existing?.operatingClosedMessage || '' }
+  } catch (error: any) {
+    console.error('adminToggleOutOfService error:', error)
+    return { success: false, error: error?.message || 'Gagal mengubah status buka/tutup PAWON.' }
+  }
+}
+
+/**
+ * Hapus ulasan warga oleh Admin & hitung ulang rating rata-rata toko/kurir.
+ */
+export async function adminDeleteReview(reviewId: string) {
+  try {
+    const cleanId = canonicalId(reviewId)
+    const rev = await writeClient.fetch<{
+      _id: string
+      targetType?: 'vendor' | 'courier'
+      vendorId?: string
+      courierId?: string
+    } | null>(
+      `*[_type == "review" && _id in [$clean, $draft]][0]{
+        _id,
+        targetType,
+        "vendorId": vendor._ref,
+        "courierId": courier._ref
+      }`,
+      { clean: cleanId, draft: `drafts.${cleanId}` },
+      { cache: 'no-store' }
+    )
+
+    if (!rev) return { success: true }
+    await deleteWithDraftSafe(cleanId)
+
+    if (rev.targetType === 'vendor' && rev.vendorId) {
+      await recalculateTargetRating('vendor', rev.vendorId)
+    } else if (rev.targetType === 'courier' && rev.courierId) {
+      await recalculateTargetRating('courier', rev.courierId)
+    }
+    return { success: true }
+  } catch (error: any) {
+    console.error('adminDeleteReview error:', error)
+    return { success: false, error: error?.message || 'Gagal menghapus ulasan.' }
   }
 }

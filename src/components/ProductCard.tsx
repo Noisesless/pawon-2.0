@@ -5,6 +5,7 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { urlFor } from '@/sanity/lib/image'
 import { ShoppingCart, BadgeCheck, CheckCircle2, Flame } from 'lucide-react'
+import RatingBadge from '@/components/RatingBadge'
 import { useCart } from '@/context/CartContext'
 import { Product } from '@/types'
 
@@ -62,6 +63,7 @@ export default function ProductCard({ product }: ProductCardProps) {
             {product.vendor.isVerified && <BadgeCheck className="w-3 h-3 text-blue-500 flex-shrink-0" />}
             {product.vendor.name}
           </div>
+          <RatingBadge compact avg={product.vendor?.ratingAvg} count={product.vendor?.ratingCount} />
           {product.categories && product.categories.length > 0 && (
             <span className="text-[10px] px-1.5 py-0.5 rounded-md text-slate-400 font-bold border border-slate-100">
               {product.categories[0].name}
