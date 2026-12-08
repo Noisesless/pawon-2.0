@@ -338,24 +338,53 @@ export default function CourierDashboard({ initialData, onLogout }: Props) {
                       <Phone className="w-4 h-4 text-slate-300 flex-shrink-0" />
                       <a href={`https://wa.me/${order.customerPhone}`} className="text-blue-600 hover:underline">{order.customerPhone}</a>
                     </div>
-                    <div className="flex items-center gap-3 text-sm text-slate-500 font-bold">
-                      <Clock className="w-4 h-4 text-slate-300 flex-shrink-0" />
-                      {order.paymentMethod === 'qris' ? (
-                        <span>
-                          Tagihan:{' '}
-                          <span className="text-green-700 font-black">
-                            LUNAS VIA QRIS (Rp 0 - Jangan Tagih Tunai)
-                          </span>
-                        </span>
-                      ) : (
-                        <span>
-                          Tagihan COD:{' '}
-                          <span className="text-slate-900">
-                            Rp{order.totalAmount.toLocaleString('id-ID')}
-                          </span>{' '}
-                          (Tagih Tunai)
-                        </span>
-                      )}
+                    <div className="flex items-start gap-3 text-sm text-slate-600 font-bold">
+                      <Clock className="w-4 h-4 text-slate-400 flex-shrink-0 mt-0.5" />
+                      <div className="space-y-1">
+                        {(() => {
+                          const sellerCash =
+                            Number(order.productSubtotal) ||
+                            (order.items || []).reduce(
+                              (sum: number, it: any) =>
+                                sum + (Number(it.price) || 0) * (Number(it.quantity) || 1),
+                              0
+                            )
+                          return (
+                            <>
+                              {sellerCash > 0 && (
+                                <p className="text-xs font-bold text-slate-700">
+                                  Bayar Tunai ke Penjual:{' '}
+                                  <span className="font-black text-slate-900">
+                                    Rp{Math.round(sellerCash).toLocaleString('id-ID')}
+                                  </span>{' '}
+                                  (saat ambil barang)
+                                </p>
+                              )}
+                              {order.paymentMethod === 'qris' ? (
+                                <p>
+                                  Tagih ke Pembeli:{' '}
+                                  <span className="text-green-700 font-black">
+                                    LUNAS VIA QRIS (Rp 0 - Jangan Tagih Tunai)
+                                  </span>
+                                </p>
+                              ) : (
+                                <p>
+                                  Tagih ke Pembeli (COD):{' '}
+                                  <span className="text-slate-900 font-black">
+                                    Rp{Number(order.totalAmount || 0).toLocaleString('id-ID')}
+                                  </span>{' '}
+                                  (Tagih Tunai)
+                                </p>
+                              )}
+                              {typeof order.shippingDistanceKm === 'number' && (
+                                <p className="text-[11px] font-bold text-slate-500">
+                                  Jarak estimasi ongkir: {order.shippingDistanceKm} km
+                                </p>
+                              )}
+                            </>
+                          )
+                        })()}
+                      </div>
                     </div>
                   </div>
 

@@ -4,21 +4,23 @@ import { urlFor } from "@/sanity/lib/image";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { MessageCircle, MapPin, ChevronLeft, ShoppingCart, Share2 } from "lucide-react";
+import { MessageCircle, MapPin, ChevronLeft, Share2 } from "lucide-react";
 import AddToCartButton from "@/components/Cart/AddToCartButton";
 import CartIconBadge from "@/components/Cart/CartIconBadge";
+import { normalizeSlugSegments } from "@/lib/slug";
 import { Product } from "@/types";
 
 interface Props {
-  params: Promise<{ slug: string }>;
+  params: Promise<{ slug: string[] }>;
 }
 
 export default async function MobileProductPage({ params }: Props) {
-  const { slug } = await params;
-  const { data: product } = await sanityFetch({
+  const { slug: slugSegments } = await params;
+  const slug = normalizeSlugSegments(slugSegments);
+  const { data: product } = (await sanityFetch({
     query: PRODUCT_BY_SLUG_QUERY,
     params: { slug },
-  }) as { data: Product | null };
+  })) as { data: Product | null };
 
   if (!product) {
     notFound();

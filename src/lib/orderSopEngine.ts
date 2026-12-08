@@ -2,6 +2,7 @@ import { createClient } from 'next-sanity'
 import {
   sendWhatsAppNotification,
   buildAdminProgressLogMessage,
+  buildAdminRefundAlertMessage,
   buildCourierOfferMessage,
   buildBuyerStatusMessage,
 } from '@/sanity/lib/whatsapp'
@@ -28,6 +29,7 @@ export interface SopCandidate {
   customerId?: string
   paymentMethod?: string
   paymentStatus?: string
+  totalAmount?: number
   status: string
   ageHours: number
   isLegacySilent: boolean
@@ -111,6 +113,7 @@ export function classifyOrderForSop(
           customerId: order.customerId,
           paymentMethod: order.paymentMethod,
           paymentStatus: order.paymentStatus,
+          totalAmount: Number(order.totalAmount) || 0,
           status: order.status,
           ageHours: Math.max(1, Math.round(ageMinutes / 60)),
           isLegacySilent,
@@ -131,6 +134,7 @@ export function classifyOrderForSop(
         customerId: order.customerId,
         paymentMethod: order.paymentMethod,
         paymentStatus: order.paymentStatus,
+        totalAmount: Number(order.totalAmount) || 0,
         status: order.status,
         ageHours: Math.round(ageSinceCreatedHours),
         isLegacySilent,
@@ -151,6 +155,7 @@ export function classifyOrderForSop(
         customerId: order.customerId,
         paymentMethod: order.paymentMethod,
         paymentStatus: order.paymentStatus,
+        totalAmount: Number(order.totalAmount) || 0,
         status: order.status,
         ageHours: Math.round(ageSinceUpdatedHours),
         isLegacySilent,
@@ -171,6 +176,7 @@ export function classifyOrderForSop(
         customerId: order.customerId,
         paymentMethod: order.paymentMethod,
         paymentStatus: order.paymentStatus,
+        totalAmount: Number(order.totalAmount) || 0,
         status: order.status,
         ageHours: Math.round(ageSinceUpdatedHours),
         isLegacySilent,
@@ -222,11 +228,13 @@ export async function runCourierTimeoutCheck(options: {
         customerName,
         deliveryAddress,
         paymentMethod,
+        paymentStatus,
         totalAmount,
+        productSubtotal,
         courierOfferedAt,
         rejectedCourierIds,
         courier->{_id, name, phone},
-        items[]{ quantity, product->{name, vendor->{name, address, phone, latitude, longitude}} }
+        items[]{ quantity, price, product->{name, vendor->{name, address, phone, latitude, longitude}} }
       }`,
       {},
       { cache: 'no-store' }
@@ -307,9 +315,11 @@ export async function runCourierTimeoutCheck(options: {
         deliveryAddress: ord.deliveryAddress,
         paymentMethod: ord.paymentMethod === 'qris' ? 'qris' : 'cod',
         totalAmount: ord.totalAmount || 0,
+        sellerSubtotal: Number(ord.productSubtotal) || undefined,
         items: (ord.items || []).map((i: any) => ({
           name: i.product?.name || 'Produk',
           quantity: i.quantity || 1,
+          price: i.price,
           vendorName: i.product?.vendor?.name,
           vendorAddress: i.product?.vendor?.address,
           vendorPhone: i.product?.vendor?.phone,
@@ -332,14 +342,20 @@ export async function runCourierTimeoutCheck(options: {
         })
       )
     } else {
-      const noteText = `${currentCourierName} tidak merespons dan seluruh kurir aktif sudah melewati antrean. Mohon tugaskan lewat Pusat Kendali Admin.`
+      const isPaidQris =
+        ord.paymentMethod === 'qris' && ord.paymentStatus === 'paid'
+      const noteText = isPaidQris
+        ? `${currentCourierName} tidak merespons dan seluruh kurir aktif sudah melewati antrean. Pesanan ini SUDAH LUNAS QRIS (Rp${Math.round(Number(ord.totalAmount) || 0).toLocaleString('id-ID')}) - tugaskan kurir manual atau batalkan untuk proses refund.`
+        : `${currentCourierName} tidak merespons dan seluruh kurir aktif sudah melewati antrean. Mohon tugaskan lewat Pusat Kendali Admin.`
       alerts.push(`${ord.orderNumber}: ${noteText}`)
       await sendWhatsAppNotification(
         adminPhone,
         buildAdminProgressLogMessage({
           orderNumber: ord.orderNumber,
           customerName: ord.customerName,
-          stageLabel: 'Perlu Penugasan Kurir Admin',
+          stageLabel: isPaidQris
+            ? 'Perlu Penugasan Kurir / Cek Refund QRIS'
+            : 'Perlu Penugasan Kurir Admin',
           detail: noteText,
         })
       )
@@ -560,6 +576,7 @@ export async function runOrderSopEvaluation(options: {
       "customerId": customer._ref,
       paymentMethod,
       paymentStatus,
+      totalAmount,
       status,
       _createdAt,
       _updatedAt
@@ -620,14 +637,20 @@ export async function runOrderSopEvaluation(options: {
           waSent++
         }
       } else {
-        await client
-          .patch(cleanId)
-          .set({
-            status: 'cancelled',
-            autoResolutionReason: item.reason,
-            courierOfferedAt: null,
-          })
-          .commit()
+        const isPaidQrisRefund =
+          item.paymentMethod === 'qris' && item.paymentStatus === 'paid'
+        const cancelUpdates: Record<string, any> = {
+          status: 'cancelled',
+          autoResolutionReason: item.reason,
+          cancellationReason: item.reason,
+          courierOfferedAt: null,
+        }
+        if (isPaidQrisRefund) {
+          cancelUpdates.paymentStatus = 'refund_pending'
+          cancelUpdates.refundRequestedAt = evaluatedAt
+        }
+
+        await client.patch(cleanId).set(cancelUpdates).commit()
 
         if (sendWaForRecent && !item.isLegacySilent && item.customerPhone) {
           await sendWhatsAppNotification(
@@ -637,7 +660,23 @@ export async function runOrderSopEvaluation(options: {
               orderNumber: item.orderNumber,
               customerName: item.customerName,
               headline: 'PESANAN DIBATALKAN OTOMATIS',
-              body: `Pesanan Anda dibatalkan otomatis (${item.reason}). Silakan pesan kembali bila Anda masih membutuhkannya.`,
+              body: isPaidQrisRefund
+                ? `Pesanan QRIS Anda dibatalkan otomatis (${item.reason}). Dana pembayaran QRIS sebesar Rp${Math.round(Number(item.totalAmount) || 0).toLocaleString('id-ID')} masuk antrean refund Admin PAWON Pondokrejo.`
+                : `Pesanan Anda dibatalkan otomatis (${item.reason}). Silakan pesan kembali bila Anda masih membutuhkannya.`,
+            })
+          )
+          waSent++
+        }
+
+        if (isPaidQrisRefund && config.adminPhone) {
+          await sendWhatsAppNotification(
+            config.adminPhone,
+            buildAdminRefundAlertMessage({
+              baseUrl,
+              orderNumber: item.orderNumber,
+              customerName: item.customerName,
+              totalAmount: Number(item.totalAmount) || 0,
+              reason: item.reason,
             })
           )
           waSent++

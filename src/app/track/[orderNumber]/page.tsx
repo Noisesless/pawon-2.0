@@ -1,5 +1,5 @@
 import { sanityFetch } from '@/sanity/lib/live'
-import { isCourierConfirmedForOrder } from '@/lib/courierAssigner'
+import { hasAssignedCourier, isCourierConfirmedForOrder } from '@/lib/courierAssigner'
 import { notFound } from 'next/navigation'
 import {
   MapPin,
@@ -230,6 +230,33 @@ export default async function OrderResultPage({ params }: Props) {
               />
             )}
 
+            {order.paymentMethod === 'qris' &&
+              (order.paymentStatus === 'refund_pending' ||
+                (order.status === 'cancelled' && order.paymentStatus === 'paid')) && (
+                <div className="mb-8 rounded-2xl border border-purple-200 bg-purple-50 p-5 text-purple-900 space-y-1.5">
+                  <p className="text-sm font-black">
+                    Pengembalian Dana (Refund QRIS) Sedang Diproses
+                  </p>
+                  <p className="text-xs font-bold leading-relaxed">
+                    Pembayaran QRIS sebesar Rp{Number(order.totalAmount || 0).toLocaleString('id-ID')}{' '}
+                    sudah tercatat masuk, namun pesanan dibatalkan
+                    {order.cancellationReason ? ` (${order.cancellationReason})` : ''}. Admin
+                    PAWON Pondokrejo akan segera mengembalikan dana Anda.
+                  </p>
+                </div>
+              )}
+
+            {order.paymentMethod === 'qris' && order.paymentStatus === 'refunded' && (
+              <div className="mb-8 rounded-2xl border border-green-200 bg-green-50 p-5 text-green-900 space-y-1">
+                <p className="text-sm font-black">Dana QRIS Sudah Direfund</p>
+                <p className="text-xs font-bold leading-relaxed">
+                  Dana sebesar Rp{Number(order.totalAmount || 0).toLocaleString('id-ID')} telah
+                  dikembalikan oleh Admin PAWON Pondokrejo
+                  {order.refundNote ? ` (${order.refundNote})` : ''}.
+                </p>
+              </div>
+            )}
+
             {/* Real-time Timeline */}
             {visibleTimeline.length > 0 && (
               <div className="mb-12">
@@ -320,52 +347,92 @@ export default async function OrderResultPage({ params }: Props) {
                   </div>
                 )}
 
-                {!isService && isCourierConfirmedForOrder(order) ? (
-                  <div className="bg-green-50 p-4 rounded-2xl border border-green-100 flex items-center gap-3.5">
-                    {order.courier.photoUrl ? (
-                      <img
-                        src={order.courier.photoUrl}
-                        alt={order.courier.name}
-                        className="w-14 h-14 rounded-2xl object-cover border border-green-200 flex-shrink-0"
-                      />
-                    ) : (
-                      <div className="w-14 h-14 rounded-2xl bg-green-100 flex items-center justify-center flex-shrink-0 text-green-700">
-                        <PackageCheck className="w-6 h-6" />
-                      </div>
-                    )}
-                    <div className="min-w-0">
-                      <h3 className="text-xs font-bold text-green-700 uppercase tracking-wider mb-1">
-                        Kurir yang Bertugas
-                      </h3>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="font-black text-green-900">{order.courier.name}</p>
-                        <RatingBadge compact avg={order.courier.ratingAvg} count={order.courier.ratingCount} />
-                      </div>
-                      {(order.courier.vehicleInfo || order.courier.plateNumber) && (
-                        <p className="text-xs font-bold text-green-800 mt-0.5">
-                          {[order.courier.vehicleInfo, order.courier.plateNumber]
-                            .filter(Boolean)
-                            .join(' • ')}
-                        </p>
-                      )}
-                      <a
-                        href={`https://wa.me/${order.courier.phone}`}
-                        className="text-green-600 text-xs font-black hover:underline inline-block mt-1"
+                {!isService && hasAssignedCourier(order) ? (
+                  (() => {
+                    const courierConfirmed = isCourierConfirmedForOrder(order)
+                    return (
+                      <div
+                        className={`p-4 rounded-2xl border flex items-center gap-3.5 ${
+                          courierConfirmed
+                            ? 'bg-green-50 border-green-100'
+                            : 'bg-amber-50 border-amber-200'
+                        }`}
                       >
-                        Hubungi Kurir (WA)
-                      </a>
-                    </div>
-                  </div>
+                        {order.courier.photoUrl ? (
+                          <img
+                            src={order.courier.photoUrl}
+                            alt={order.courier.name}
+                            className="w-14 h-14 rounded-2xl object-cover border border-slate-200 flex-shrink-0"
+                          />
+                        ) : (
+                          <div
+                            className={`w-14 h-14 rounded-2xl flex items-center justify-center flex-shrink-0 ${
+                              courierConfirmed
+                                ? 'bg-green-100 text-green-700'
+                                : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            <PackageCheck className="w-6 h-6" />
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <h3
+                            className={`text-xs font-bold uppercase tracking-wider mb-1 ${
+                              courierConfirmed ? 'text-green-700' : 'text-amber-800'
+                            }`}
+                          >
+                            {courierConfirmed
+                              ? 'Kurir yang Bertugas'
+                              : 'Kurir Giliran (Menunggu Konfirmasi)'}
+                          </h3>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p
+                              className={`font-black ${
+                                courierConfirmed ? 'text-green-900' : 'text-amber-950'
+                              }`}
+                            >
+                              {order.courier.name}
+                            </p>
+                            <RatingBadge
+                              compact
+                              avg={order.courier.ratingAvg}
+                              count={order.courier.ratingCount}
+                            />
+                          </div>
+                          {(order.courier.vehicleInfo || order.courier.plateNumber) && (
+                            <p
+                              className={`text-xs font-bold mt-0.5 ${
+                                courierConfirmed ? 'text-green-800' : 'text-amber-800'
+                              }`}
+                            >
+                              {[order.courier.vehicleInfo, order.courier.plateNumber]
+                                .filter(Boolean)
+                                .join(' • ')}
+                            </p>
+                          )}
+                          {order.courier.phone && (
+                            <a
+                              href={`https://wa.me/${order.courier.phone}`}
+                              className={`text-xs font-black hover:underline inline-block mt-1 ${
+                                courierConfirmed ? 'text-green-600' : 'text-amber-800'
+                              }`}
+                            >
+                              Hubungi Kurir (WA)
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })()
                 ) : (
                   !isService &&
                   ['processing', 'shipped', 'accepted'].includes(order.status) && (
                     <div className="bg-amber-50 p-4 rounded-2xl border border-amber-100">
                       <h3 className="text-xs font-bold text-amber-800 uppercase tracking-wider mb-1.5 flex items-center gap-2">
-                        <Search className="w-4 h-4" /> Menunggu Konfirmasi Kurir
+                        <Search className="w-4 h-4" /> Menunggu Penugasan Kurir
                       </h3>
                       <p className="text-xs font-medium text-amber-700 leading-relaxed">
-                        Sistem sedang mencarikan dan menunggu konfirmasi kurir aktif. Nama kurir
-                        akan tampil setelah kurir menyanggupi pengantaran.
+                        Sistem sedang mencarikan kurir aktif terdekat untuk mengantarkan pesanan Anda.
                       </p>
                     </div>
                   )
@@ -452,7 +519,11 @@ export default async function OrderResultPage({ params }: Props) {
                   {order.paymentMethod === 'qris'
                     ? order.paymentStatus === 'paid'
                       ? 'Total QRIS (Lunas)'
-                      : 'Total QRIS (Menunggu Verifikasi)'
+                      : order.paymentStatus === 'refund_pending'
+                        ? 'Total QRIS (Menunggu Refund)'
+                        : order.paymentStatus === 'refunded'
+                          ? 'Total QRIS (Sudah Direfund)'
+                          : 'Total QRIS (Menunggu Verifikasi)'
                     : isService
                       ? 'Total Tagihan (Estimasi)'
                       : 'Total COD'}

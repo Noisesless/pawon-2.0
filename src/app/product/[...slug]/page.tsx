@@ -7,14 +7,16 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { MessageCircle, MapPin } from "lucide-react";
 import AddToCartButton from "@/components/Cart/AddToCartButton";
+import { normalizeSlugSegments } from "@/lib/slug";
 import { Product } from "@/types";
 
 interface Props {
-  params: Promise<{ slug: string }>;
+  params: Promise<{ slug: string[] }>;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { slug } = await params;
+  const { slug: slugSegments } = await params;
+  const slug = normalizeSlugSegments(slugSegments);
   const { data: product } = (await sanityFetch({
     query: PRODUCT_BY_SLUG_QUERY,
     params: { slug },
@@ -54,11 +56,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function ProductPage({ params }: Props) {
-  const { slug } = await params;
-  const { data: product } = await sanityFetch({
+  const { slug: slugSegments } = await params;
+  const slug = normalizeSlugSegments(slugSegments);
+  const { data: product } = (await sanityFetch({
     query: PRODUCT_BY_SLUG_QUERY,
     params: { slug },
-  }) as { data: Product | null };
+  })) as { data: Product | null };
 
   if (!product) {
     notFound();

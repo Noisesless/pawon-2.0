@@ -11,6 +11,18 @@ export interface AssignedCourier {
  * Kurir hanya dianggap resmi bertugas setelah mengklik Terima Order (courierOfferedAt sudah null).
  * Selama penawaran masih menunggu / dapat di-skip atau ditolak, nama & WA kurir tidak ditampilkan ke Pembeli/Penjual.
  */
+/**
+ * Kurir dianggap sudah ditugaskan (baik masih giliran ditawarkan maupun sudah konfirmasi)
+ * selama field courier terisi dan pesanan belum dibatalkan.
+ */
+export function hasAssignedCourier(order: {
+  status?: string
+  courier?: any
+}): boolean {
+  if (!order?.courier) return false
+  return order.status !== 'cancelled'
+}
+
 export function isCourierConfirmedForOrder(order: {
   status?: string
   courier?: any

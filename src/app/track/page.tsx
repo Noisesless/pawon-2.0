@@ -116,7 +116,15 @@ export default function TrackLandingPage() {
 
   const getStatusText = (status: string, paymentMethod: string, paymentStatus: string, category: string) => {
     if (status === 'completed') return 'Selesai'
-    if (status === 'cancelled') return 'Batal'
+    if (status === 'cancelled') {
+      if (paymentMethod === 'qris' && (paymentStatus === 'refund_pending' || paymentStatus === 'paid')) {
+        return 'Batal (Perlu Refund QRIS)'
+      }
+      if (paymentMethod === 'qris' && paymentStatus === 'refunded') {
+        return 'Batal (Sudah Direfund)'
+      }
+      return 'Batal'
+    }
     if (status === 'problem') return 'Bermasalah'
     if (paymentMethod === 'qris' && paymentStatus === 'unpaid') return 'Menunggu QRIS'
     if (status === 'pending') return category === 'service' ? 'Menunggu Penjual' : 'Menunggu Admin'
@@ -127,7 +135,16 @@ export default function TrackLandingPage() {
 
   const getStatusColor = (status: string, paymentMethod: string, paymentStatus: string, category: string) => {
     if (status === 'completed') return 'bg-green-100 text-green-700'
-    if (status === 'cancelled' || status === 'problem') return 'bg-red-100 text-red-700'
+    if (status === 'cancelled') {
+      if (paymentMethod === 'qris' && (paymentStatus === 'refund_pending' || paymentStatus === 'paid')) {
+        return 'bg-purple-100 text-purple-800'
+      }
+      if (paymentMethod === 'qris' && paymentStatus === 'refunded') {
+        return 'bg-slate-100 text-slate-700'
+      }
+      return 'bg-red-100 text-red-700'
+    }
+    if (status === 'problem') return 'bg-red-100 text-red-700'
     if (paymentMethod === 'qris' && paymentStatus === 'unpaid') return 'bg-yellow-100 text-yellow-800'
     if (status === 'pending') return 'bg-yellow-50 text-yellow-700'
     if (status === 'delivering') return 'bg-purple-100 text-purple-700'
@@ -240,13 +257,20 @@ export default function TrackLandingPage() {
                     Rp{order.totalAmount.toLocaleString('id-ID')}
                   </div>
                   {order.courier?.name && (
-                    <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-green-50 text-green-800 text-xs font-bold">
+                    <div
+                      className={`mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-bold ${
+                        order.courierOfferedAt
+                          ? 'bg-amber-50 text-amber-800'
+                          : 'bg-green-50 text-green-800'
+                      }`}
+                    >
                       <Truck className="w-3.5 h-3.5 shrink-0" />
                       <span>
                         Kurir: {order.courier.name}
                         {[order.courier.vehicleInfo, order.courier.plateNumber].filter(Boolean).length > 0
                           ? ` (${[order.courier.vehicleInfo, order.courier.plateNumber].filter(Boolean).join(' • ')})`
                           : ''}
+                        {order.courierOfferedAt ? ' • Menunggu Konfirmasi' : ''}
                       </span>
                     </div>
                   )}

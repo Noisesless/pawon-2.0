@@ -238,6 +238,32 @@ vi.mock('next-sanity', () => ({
         return mockDb.get(params.cleanId) || null
       }
 
+      if (query.includes('_type == "order" && _id == $id')) {
+        const ord = mockDb.get(params.id)
+        if (!ord) return null
+        const c = ord.courier?._ref ? mockDb.get(ord.courier._ref) : null
+        const hydratedItems = (ord.items || []).map((it: any) => {
+          const prod = mockDb.get(it.product?._ref)
+          const vend = prod?.vendor?._ref ? mockDb.get(prod.vendor._ref) : null
+          return {
+            quantity: it.quantity,
+            price: it.price,
+            product: prod
+              ? {
+                  _id: prod._id,
+                  name: prod.name,
+                  vendor: vend ? { _id: vend._id, name: vend.name, phone: vend.phone } : null,
+                }
+              : null,
+          }
+        })
+        return {
+          ...ord,
+          courier: c ? { _id: c._id, name: c.name, phone: c.phone } : null,
+          items: hydratedItems,
+        }
+      }
+
       if (query.includes('_type == "vendor" && _id in path("drafts.**")')) {
         return docs.filter((d) => d._type === 'vendor' && d._id.startsWith('drafts.'))
       }
@@ -494,16 +520,20 @@ describe('Factual E2E Simulation: Admin Center, Dynamic QRIS, Courier Sync & Wha
     expect(orderAfterConfirm.courierNotes).toBe('Titip di teras rumah cat hijau')
 
     // Verify 3 WhatsApp broadcasts fired accurately without any hardcoded fallback phones or emojis:
-    // a) Buyer (6281277778888) - nama kurir belum ditampilkan sebelum kurir klik Terima Order
+    // a) Buyer (6281277778888) - kurir giliran tampil disertai keterangan menunggu konfirmasi
     const buyerPaidWa = waOutbox.find((m) => m.target === '6281277778888')
     expect(buyerPaidWa?.message).toContain('Pembayaran QRIS Anda sudah diterima')
-    expect(buyerPaidWa?.message).not.toContain('Mas Bagus Kurir')
+    expect(buyerPaidWa?.message).toContain('Mas Bagus Kurir')
+    expect(buyerPaidWa?.message).toContain('menunggu konfirmasi')
 
-    // b) Seller UMKM Warung Mak Mur (6285611112222)
+    // b) Seller UMKM Warung Mak Mur (6285611112222) - info kurir + tunai dari kurir tanpa istilah QRIS
     const sellerWa = waOutbox.find((m) => m.target === '6285611112222')
     expect(sellerWa?.message).toContain('PESANAN MASUK PENJUAL')
     expect(sellerWa?.message).toContain('Lanting Singkong Super Gurih')
-    expect(sellerWa?.message).not.toContain('Mas Bagus Kurir')
+    expect(sellerWa?.message).toContain('Mas Bagus Kurir')
+    expect(sellerWa?.message).toContain('Menunggu Konfirmasi')
+    expect(sellerWa?.message).toContain('Dibayar tunai kurir saat ambil')
+    expect(sellerWa?.message).not.toContain('QRIS')
 
     // c) Courier Mas Bagus (6287733334444) -> Explicitly states Lunas via QRIS + Accept/Reject buttons
     const courierWa = waOutbox.find((m) => m.target === '6287733334444')
@@ -591,8 +621,9 @@ describe('Factual E2E Simulation: Admin Center, Dynamic QRIS, Courier Sync & Wha
     expect(vendorOrdersRes.data?.some((o: any) => o.orderNumber === ordNum)).toBe(true)
 
     // Even if seller marks 'shipped' before courier accepts, courierOfferedAt stays active for auto-skip
-    // AND buyer/seller WA & track page MUST NOT display queued courier until accepted
-    const { isCourierConfirmedForOrder } = await import('@/lib/courierAssigner')
+    // while assigned courier identity is already visible as waiting confirmation
+    const { hasAssignedCourier, isCourierConfirmedForOrder } = await import('@/lib/courierAssigner')
+    expect(hasAssignedCourier(mockDb.get(ordId))).toBe(true)
     expect(isCourierConfirmedForOrder(mockDb.get(ordId))).toBe(false)
 
     waOutbox.length = 0
@@ -602,10 +633,10 @@ describe('Factual E2E Simulation: Admin Center, Dynamic QRIS, Courier Sync & Wha
     })
     expect(mockDb.get(ordId).status).toBe('shipped')
     expect(mockDb.get(ordId).courierOfferedAt).toBeTruthy()
+    expect(hasAssignedCourier(mockDb.get(ordId))).toBe(true)
     expect(isCourierConfirmedForOrder(mockDb.get(ordId))).toBe(false)
     const buyerWaitWa = waOutbox.find((m) => m.target === '6281277778888')
     expect(buyerWaitWa?.message).toContain('menunggu konfirmasi kurir')
-    expect(buyerWaitWa?.message).not.toContain('Mas Bagus')
 
     // Courier #1 rejects -> auto-rotates to Courier #2 (courier-resting)
     const rejectRes = await updateOrderStatus(ordNum, 'reject', 'Ban bocor', 'courier-active')
@@ -627,5 +658,147 @@ describe('Factual E2E Simulation: Admin Center, Dynamic QRIS, Courier Sync & Wha
     for (const msg of waOutbox) {
       expect(rawEmojiPattern.test(msg.message)).toBe(false)
     }
+  })
+
+  it('5. Handles Null-Safe saveCourier, Monotonic Status Guard, Paid QRIS Cancellation Refund & Late QRIS Recovery', async () => {
+    const { saveCourier, adminMarkOrderRefunded, adminRecoverCancelledQrisOrder } =
+      await import('@/app/actions/admin')
+    const { createOrder, updateOrderStatus } = await import('@/app/actions/order')
+    const { createOrderActionToken } = await import('@/lib/actionToken')
+
+    // a) Null fields on toggle/save courier never throw null.trim TypeError
+    const nullSaveRes = await saveCourier({
+      _id: 'courier-active',
+      name: 'Mas Bagus Kurir',
+      phone: '087733334444',
+      pin: null,
+      isActive: true,
+      vehicleInfo: null,
+      plateNumber: null,
+      statusMessage: null,
+    })
+    expect(nullSaveRes.success).toBe(true)
+
+    // b) Paid QRIS cancellation -> automatic refund_pending + Admin Refund Alert, then adminMarkOrderRefunded
+    const qrisOrderRes = await createOrder(
+      {
+        name: 'Ibu Ani QRIS',
+        phone: '081255556666',
+        address: 'Dusun Karanganyar',
+        paymentMethod: 'qris',
+      },
+      [
+        {
+          _id: 'product-1',
+          name: 'Lanting Singkong Super Gurih',
+          price: 18000,
+          quantity: 1,
+          image: {} as any,
+          vendorName: 'Warung Mak Mur',
+        },
+      ],
+      24000,
+      6000,
+      'customer-1',
+      { lat: -7.6512, lng: 110.3335 }
+    )
+    expect(qrisOrderRes.success).toBe(true)
+    const ordId = qrisOrderRes.orderId!
+    const ordNum = qrisOrderRes.orderNumber!
+    expect(mockDb.get(ordId).shippingDistanceKm).not.toBeUndefined()
+
+    await updateOrderStatus(ordNum, 'paid')
+    waOutbox.length = 0
+
+    // Courier accepts and starts delivering, then stale seller 'shipped' link must NOT regress status
+    await updateOrderStatus(ordNum, 'accepted', undefined, 'courier-active', undefined, {
+      role: 'courier',
+      token: createOrderActionToken(ordNum, 'courier', 'accepted', 'courier-active'),
+    })
+    await updateOrderStatus(ordNum, 'delivering', undefined, 'courier-active', undefined, {
+      role: 'courier',
+      token: createOrderActionToken(ordNum, 'courier', 'delivering', 'courier-active'),
+    })
+    const staleShippedRes = await updateOrderStatus(ordNum, 'shipped', undefined, undefined, undefined, {
+      role: 'seller',
+      token: createOrderActionToken(ordNum, 'seller', 'shipped'),
+    })
+    expect(staleShippedRes.success).toBe(false)
+    expect(mockDb.get(ordId).status).toBe('delivering')
+
+    // Paid QRIS cancelled by buyer/admin -> paymentStatus becomes refund_pending + alerts buyer & admin
+    waOutbox.length = 0
+    const cancelRes = await updateOrderStatus(ordNum, 'cancelled', 'Barang rusak di jalan')
+    expect(cancelRes.success).toBe(true)
+    expect(mockDb.get(ordId).paymentStatus).toBe('refund_pending')
+    expect(mockDb.get(ordId).cancellationReason).toBe('Barang rusak di jalan')
+    expect(
+      waOutbox.some(
+        (m) => m.target === '6281328128315' && m.message.includes('PERLU REFUND QRIS')
+      )
+    ).toBe(true)
+    expect(
+      waOutbox.some(
+        (m) => m.target === '6281255556666' && m.message.includes('antrean refund')
+      )
+    ).toBe(true)
+
+    waOutbox.length = 0
+    const markRefundRes = await adminMarkOrderRefunded({
+      orderId: ordId,
+      orderNumber: ordNum,
+      refundNote: 'Ditransfer balik via BRI',
+    })
+    expect(markRefundRes.success).toBe(true)
+    expect(mockDb.get(ordId).paymentStatus).toBe('refunded')
+    expect(mockDb.get(ordId).refundNote).toBe('Ditransfer balik via BRI')
+    expect(
+      waOutbox.some(
+        (m) => m.target === '6281255556666' && m.message.includes('REFUND QRIS SELESAI')
+      )
+    ).toBe(true)
+
+    // c) Recover late-verified cancelled unpaid QRIS order back into processing
+    mockDb.set('ord-late-qris', {
+      _id: 'ord-late-qris',
+      _rev: 'rev-1',
+      _type: 'order',
+      orderNumber: 'ORD-LATEQRIS',
+      orderCategory: 'product',
+      customerName: 'Pak Budi Late',
+      customerPhone: '081299991111',
+      deliveryAddress: 'Dusun Glagahmalang',
+      paymentMethod: 'qris',
+      paymentStatus: 'unpaid',
+      status: 'cancelled',
+      autoResolutionReason: 'Batal otomatis 20 menit',
+      totalAmount: 24000,
+      productSubtotal: 18000,
+      items: [
+        {
+          quantity: 1,
+          price: 18000,
+          product: { _type: 'reference', _ref: 'product-1' },
+        },
+      ],
+    })
+
+    waOutbox.length = 0
+    const recoverRes = await adminRecoverCancelledQrisOrder({
+      orderId: 'ord-late-qris',
+      orderNumber: 'ORD-LATEQRIS',
+      mode: 'proceed',
+    })
+    expect(recoverRes.success).toBe(true)
+    const recovered = mockDb.get('ord-late-qris')
+    expect(recovered.status).toBe('processing')
+    expect(recovered.paymentStatus).toBe('paid')
+    expect(recovered.courier?._ref).toBeTruthy()
+    expect(
+      waOutbox.some((m) => m.target === '6285611112222' && m.message.includes('PESANAN MASUK PENJUAL'))
+    ).toBe(true)
+    expect(
+      waOutbox.some((m) => m.target === '6281299991111' && m.message.includes('DIPULIHKAN'))
+    ).toBe(true)
   })
 })

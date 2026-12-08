@@ -5,7 +5,7 @@ import {
   getVendorOrders,
   vendorOrderTransition,
 } from '@/app/actions/vendor-portal'
-import { isCourierConfirmedForOrder } from '@/lib/courierAssigner'
+import { hasAssignedCourier, isCourierConfirmedForOrder } from '@/lib/courierAssigner'
 import {
   Save,
   Power,
@@ -235,7 +235,7 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
                         Layanan: {ord.serviceItem?.name || 'Jasa Warga'}
                       </div>
                     ) : (
-                      <div className="bg-slate-50 p-3.5 rounded-2xl space-y-1.5">
+                      <div className="bg-slate-50 p-3.5 rounded-2xl space-y-2">
                         {(ord.items || []).map((it: any, idx: number) => (
                           <div
                             key={idx}
@@ -249,50 +249,105 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
                             </span>
                           </div>
                         ))}
+                        <div className="border-t border-slate-200 pt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <span className="font-bold text-slate-500">
+                            Dibayar tunai kurir saat ambil barang
+                          </span>
+                          <span className="font-black text-slate-900">
+                            Total Barang: Rp
+                            {(ord.items || [])
+                              .reduce(
+                                (sum: number, it: any) =>
+                                  sum + (Number(it.price) || 0) * (Number(it.quantity) || 1),
+                                0
+                              )
+                              .toLocaleString('id-ID')}
+                          </span>
+                        </div>
                       </div>
                     )}
 
                     {!isService &&
-                      (isCourierConfirmedForOrder(ord) ? (
-                        <div className="flex items-center gap-3 p-3 rounded-2xl bg-green-50 border border-green-100">
-                          {ord.courier.photoUrl ? (
-                            <img
-                              src={ord.courier.photoUrl}
-                              alt={ord.courier.name}
-                              className="w-11 h-11 rounded-full object-cover border border-green-200 flex-shrink-0"
-                            />
-                          ) : (
-                            <div className="w-11 h-11 rounded-full bg-green-100 flex items-center justify-center flex-shrink-0 text-green-700">
-                              <Truck className="w-5 h-5" />
+                      (hasAssignedCourier(ord) ? (
+                        (() => {
+                          const confirmed = isCourierConfirmedForOrder(ord)
+                          return (
+                            <div
+                              className={`flex items-center gap-3 p-3 rounded-2xl border ${
+                                confirmed
+                                  ? 'bg-green-50 border-green-100'
+                                  : 'bg-amber-50 border-amber-200'
+                              }`}
+                            >
+                              {ord.courier.photoUrl ? (
+                                <img
+                                  src={ord.courier.photoUrl}
+                                  alt={ord.courier.name}
+                                  className="w-11 h-11 rounded-full object-cover border border-slate-200 flex-shrink-0"
+                                />
+                              ) : (
+                                <div
+                                  className={`w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0 ${
+                                    confirmed
+                                      ? 'bg-green-100 text-green-700'
+                                      : 'bg-amber-100 text-amber-800'
+                                  }`}
+                                >
+                                  <Truck className="w-5 h-5" />
+                                </div>
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <p
+                                    className={`text-xs font-black truncate ${
+                                      confirmed ? 'text-green-900' : 'text-amber-900'
+                                    }`}
+                                  >
+                                    Kurir: {ord.courier.name}
+                                  </p>
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                                      confirmed
+                                        ? 'bg-green-100 text-green-700'
+                                        : 'bg-amber-100 text-amber-800'
+                                    }`}
+                                  >
+                                    {confirmed
+                                      ? 'Kurir Bertugas'
+                                      : 'Kurir Giliran (Menunggu Konfirmasi)'}
+                                  </span>
+                                </div>
+                                {(ord.courier.vehicleInfo || ord.courier.plateNumber) && (
+                                  <p
+                                    className={`text-[11px] font-bold truncate mt-0.5 ${
+                                      confirmed ? 'text-green-700' : 'text-amber-800'
+                                    }`}
+                                  >
+                                    {[ord.courier.vehicleInfo, ord.courier.plateNumber]
+                                      .filter(Boolean)
+                                      .join(' • ')}
+                                  </p>
+                                )}
+                                {ord.courier.phone && (
+                                  <a
+                                    href={`https://wa.me/${String(ord.courier.phone).replace(/\D/g, '').replace(/^0/, '62')}`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className={`text-[11px] font-black hover:underline ${
+                                      confirmed ? 'text-green-700' : 'text-amber-800'
+                                    }`}
+                                  >
+                                    Hubungi Kurir (WA)
+                                  </a>
+                                )}
+                              </div>
                             </div>
-                          )}
-                          <div className="min-w-0 flex-1">
-                            <p className="text-xs font-black text-green-900 truncate">
-                              Kurir: {ord.courier.name}
-                            </p>
-                            {(ord.courier.vehicleInfo || ord.courier.plateNumber) && (
-                              <p className="text-[11px] font-bold text-green-700 truncate">
-                                {[ord.courier.vehicleInfo, ord.courier.plateNumber]
-                                  .filter(Boolean)
-                                  .join(' • ')}
-                              </p>
-                            )}
-                            {ord.courier.phone && (
-                              <a
-                                href={`https://wa.me/${String(ord.courier.phone).replace(/\D/g, '').replace(/^0/, '62')}`}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="text-[11px] font-black text-green-700 hover:underline"
-                              >
-                                Hubungi Kurir (WA)
-                              </a>
-                            )}
-                          </div>
-                        </div>
+                          )
+                        })()
                       ) : (
                         <div className="flex items-center gap-2 text-xs font-bold text-amber-700">
                           <Truck className="w-4 h-4 text-amber-600" />
-                          <span>Kurir: Menunggu konfirmasi kurir dalam antrean</span>
+                          <span>Kurir: Menunggu penugasan kurir aktif</span>
                         </div>
                       ))}
 

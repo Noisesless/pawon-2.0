@@ -14,6 +14,8 @@ export interface Vendor {
   pin?: string;
   ratingAvg?: number;
   ratingCount?: number;
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 export interface Category {

@@ -16,7 +16,7 @@ export default function CartPage() {
     getPublicPaymentSettings().then((res) => {
       if (res.success && res.data?.operatingStatus && !res.data.operatingStatus.isOpen) {
         setClosedReason(
-          res.data.operatingStatus.reason || 'PAWON sedang tutup sementara (Out of Service).'
+          res.data.operatingStatus.reason || 'PAWON sedang tutup sementara.'
         )
       }
     })

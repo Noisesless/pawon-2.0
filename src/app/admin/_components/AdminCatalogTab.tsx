@@ -88,42 +88,42 @@ export default function AdminCatalogTab({
   return (
     <div className="space-y-6">
       {/* Top Bar */}
-      <div className="bg-[var(--vibe-surface)] p-4 rounded-2xl border border-[var(--vibe-border)] flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap gap-2">
+      <div className="bg-[var(--vibe-surface)] p-3.5 sm:p-4 rounded-2xl border border-[var(--vibe-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap sm:pb-0">
           <button
             type="button"
             onClick={() => setSubTab('products')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-2 ${
+            className={`px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-2 whitespace-nowrap shrink-0 min-h-[36px] ${
               subTab === 'products'
                 ? 'bg-[var(--vibe-accent-1)] text-white'
                 : 'bg-[var(--vibe-surface-sub)] text-[var(--vibe-text-sub)]'
             }`}
           >
-            <ShoppingBag className="w-4 h-4" />
+            <ShoppingBag className="w-4 h-4 shrink-0" />
             <span>Produk Barang ({products.length})</span>
           </button>
           <button
             type="button"
             onClick={() => setSubTab('services')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-2 ${
+            className={`px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-2 whitespace-nowrap shrink-0 min-h-[36px] ${
               subTab === 'services'
                 ? 'bg-[var(--vibe-accent-1)] text-white'
                 : 'bg-[var(--vibe-surface-sub)] text-[var(--vibe-text-sub)]'
             }`}
           >
-            <Wrench className="w-4 h-4" />
+            <Wrench className="w-4 h-4 shrink-0" />
             <span>Jasa & Layanan ({services.length})</span>
           </button>
           <button
             type="button"
             onClick={() => setSubTab('categories')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-2 ${
+            className={`px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-2 whitespace-nowrap shrink-0 min-h-[36px] ${
               subTab === 'categories'
                 ? 'bg-[var(--vibe-accent-1)] text-white'
                 : 'bg-[var(--vibe-surface-sub)] text-[var(--vibe-text-sub)]'
             }`}
           >
-            <Tags className="w-4 h-4" />
+            <Tags className="w-4 h-4 shrink-0" />
             <span>Kategori ({categories.length})</span>
           </button>
         </div>
@@ -146,7 +146,7 @@ export default function AdminCatalogTab({
                 imageUrl: '',
               })
             }
-            className="px-4 py-2.5 rounded-xl bg-[var(--vibe-text-main)] text-white text-xs font-black inline-flex items-center gap-2"
+            className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[var(--vibe-text-main)] text-white text-xs font-black inline-flex items-center justify-center gap-2 shrink-0 min-h-[38px]"
           >
             <Plus className="w-4 h-4" />
             <span>Tambah Produk</span>
@@ -171,7 +171,7 @@ export default function AdminCatalogTab({
                 imageUrl: '',
               })
             }
-            className="px-4 py-2.5 rounded-xl bg-[var(--vibe-text-main)] text-white text-xs font-black inline-flex items-center gap-2"
+            className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[var(--vibe-text-main)] text-white text-xs font-black inline-flex items-center justify-center gap-2 shrink-0 min-h-[38px]"
           >
             <Plus className="w-4 h-4" />
             <span>Tambah Jasa</span>
@@ -189,7 +189,7 @@ export default function AdminCatalogTab({
                 imageUrl: '',
               })
             }
-            className="px-4 py-2.5 rounded-xl bg-[var(--vibe-text-main)] text-white text-xs font-black inline-flex items-center gap-2"
+            className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[var(--vibe-text-main)] text-white text-xs font-black inline-flex items-center justify-center gap-2 shrink-0 min-h-[38px]"
           >
             <Plus className="w-4 h-4" />
             <span>Tambah Kategori</span>

@@ -136,7 +136,7 @@ export function buildAdminCodLogMessage(params: {
   const sellerText =
     params.sellerNames.length > 0 ? params.sellerNames.join(', ') : 'UMKM Pondokrejo'
   const courierText = params.courierName
-    ? `${params.courierName} (Giliran Otomatis)`
+    ? `${params.courierName} (Giliran Otomatis - Menunggu Konfirmasi)`
     : 'Belum ada kurir aktif bertugas'
 
   return `${params.baseMessage}
@@ -145,6 +145,25 @@ Penjual     : ${sellerText}
 Kurir       : ${courierText}
 
 Pesanan COD ini sudah otomatis diteruskan ke penjual dan kurir. Admin hanya memantau log transaksi.`
+}
+
+export function buildAdminRefundAlertMessage(params: {
+  baseUrl: string
+  orderNumber: string
+  customerName: string
+  totalAmount: number
+  reason: string
+}): string {
+  const cleanBase = params.baseUrl.replace(/\/+$/, '')
+  return `*PAWON PONDOKREJO - PERLU REFUND QRIS*
+${LINE}
+No. Pesanan : ${params.orderNumber}
+Pemesan     : ${params.customerName}
+Nominal     : Rp${Math.round(params.totalAmount).toLocaleString('id-ID')} (Sudah Lunas QRIS)
+Alasan Batal: ${params.reason}
+${LINE}
+Mohon segera kembalikan dana QRIS pembeli, lalu tandai *Sudah Direfund* di tab Pesanan Admin:
+${cleanBase}/admin`
 }
 
 /**
@@ -192,6 +211,21 @@ Keterangan  : ${params.detail}${itemsBlock}
 ${LINE}`
 }
 
+function formatCourierBillingText(
+  paymentMethod?: 'cod' | 'qris',
+  totalAmount?: number
+): string {
+  if (!paymentMethod) return ''
+  if (paymentMethod === 'qris') {
+    return 'Lunas via QRIS (Rp 0 - Jangan tagih tunai ke pembeli)'
+  }
+  const amountText =
+    typeof totalAmount === 'number'
+      ? `Rp${Math.round(totalAmount).toLocaleString('id-ID')}`
+      : 'sesuai nota'
+  return `${amountText} (Tagih tunai COD ke pembeli)`
+}
+
 /**
  * Pesan WA untuk Penjual (berisi item khusus lapaknya saja + tombol aksi).
  */
@@ -200,12 +234,34 @@ export function buildSellerOrderMessage(params: {
   orderNumber: string
   customerName: string
   courierName?: string | null
+  courierConfirmed?: boolean
+  sellerSubtotal?: number
   items: WaItemSummary[]
 }): string {
-  const courierText = params.courierName || 'Menunggu penugasan kurir'
+  const courierText = params.courierName
+    ? params.courierConfirmed
+      ? `${params.courierName} (Kurir Bertugas)`
+      : `${params.courierName} (Giliran Otomatis - Menunggu Konfirmasi)`
+    : 'Menunggu penugasan kurir'
+  const computedSubtotal =
+    typeof params.sellerSubtotal === 'number'
+      ? params.sellerSubtotal
+      : params.items.reduce(
+          (sum, i) => sum + (Number(i.price) || 0) * (Number(i.quantity) || 0),
+          0
+        )
   const itemLines = params.items
-    .map((i) => `- ${i.name} (x${i.quantity})`)
+    .map((i) => {
+      const subtotal = (Number(i.price) || 0) * (Number(i.quantity) || 0)
+      return subtotal > 0
+        ? `- ${i.name} (x${i.quantity}) - Rp${Math.round(subtotal).toLocaleString('id-ID')}`
+        : `- ${i.name} (x${i.quantity})`
+    })
     .join('\n')
+  const paymentSummaryLine =
+    computedSubtotal > 0
+      ? `\nTotal Barang: Rp${Math.round(computedSubtotal).toLocaleString('id-ID')} (Dibayar tunai kurir saat ambil)`
+      : '\nPembayaran  : Dibayar tunai kurir saat ambil barang'
 
   const shippedUrl = buildOrderActionUrl(params.baseUrl, {
     orderNumber: params.orderNumber,
@@ -224,7 +280,7 @@ export function buildSellerOrderMessage(params: {
 ${LINE}
 No. Pesanan : ${params.orderNumber}
 Pemesan     : ${params.customerName}
-Kurir       : ${courierText}
+Kurir       : ${courierText}${paymentSummaryLine}
 ${LINE}
 Barang yang perlu disiapkan:
 ${itemLines}
@@ -249,14 +305,23 @@ export function buildCourierOfferMessage(params: {
   deliveryAddress: string
   paymentMethod: 'cod' | 'qris'
   totalAmount: number
+  sellerSubtotal?: number
   items: WaItemSummary[]
   notice?: string
 }): string {
   const cleanBase = params.baseUrl.replace(/\/+$/, '')
-  const billingText =
-    params.paymentMethod === 'qris'
-      ? 'Lunas via QRIS (Rp 0 - Jangan tagih tunai ke pembeli)'
-      : `Rp${params.totalAmount.toLocaleString('id-ID')} (Tagih tunai COD ke pembeli)`
+  const billingText = formatCourierBillingText(params.paymentMethod, params.totalAmount)
+  const sellerSubtotalValue =
+    typeof params.sellerSubtotal === 'number'
+      ? params.sellerSubtotal
+      : params.items.reduce(
+          (sum, i) => sum + (Number(i.price) || 0) * (Number(i.quantity) || 0),
+          0
+        )
+  const sellerPayLine =
+    sellerSubtotalValue > 0
+      ? `\nBayar Penjual: Rp${Math.round(sellerSubtotalValue).toLocaleString('id-ID')} (Tunai saat ambil)`
+      : ''
 
   const itemLines = params.items
     .map((i) => `- ${i.name} (x${i.quantity}) dari ${i.vendorName || 'Penjual'}`)
@@ -286,7 +351,7 @@ Halo ${params.courierName}, ada giliran pengantaran pesanan baru untuk Anda.${ex
 No. Pesanan : ${params.orderNumber}
 Penerima    : ${params.customerName}
 Alamat      : ${params.deliveryAddress}
-Tagihan     : ${billingText}
+Tagihan     : ${billingText}${sellerPayLine}
 ${LINE}
 Barang yang diambil:
 ${itemLines}${pickupBlock ? `\n${pickupBlock}` : ''}
@@ -312,9 +377,25 @@ export function buildCourierNextStepMessage(params: {
   stage: 'accepted' | 'shipped' | 'delivering'
   customerName: string
   deliveryAddress: string
+  paymentMethod?: 'cod' | 'qris'
+  totalAmount?: number
+  sellerSubtotal?: number
   items?: WaItemSummary[]
 }): string {
   const cleanBase = params.baseUrl.replace(/\/+$/, '')
+  const billingText = formatCourierBillingText(params.paymentMethod, params.totalAmount)
+  const billingLine = billingText ? `\nTagihan      : ${billingText}` : ''
+  const sellerSubtotalValue =
+    typeof params.sellerSubtotal === 'number'
+      ? params.sellerSubtotal
+      : (params.items || []).reduce(
+          (sum, i) => sum + (Number(i.price) || 0) * (Number(i.quantity) || 0),
+          0
+        )
+  const sellerPayLine =
+    sellerSubtotalValue > 0
+      ? `\nBayar Penjual: Rp${Math.round(sellerSubtotalValue).toLocaleString('id-ID')} (Tunai saat ambil)`
+      : ''
 
   if (params.stage === 'accepted' || params.stage === 'shipped') {
     const deliverUrl = buildOrderActionUrl(params.baseUrl, {
@@ -328,7 +409,7 @@ export function buildCourierNextStepMessage(params: {
 
     return `*PAWON PONDOKREJO - LANGKAH PENGANTARAN*
 ${LINE}
-Tugas pesanan ${params.orderNumber} tercatat atas nama ${params.courierName}.${pickupBlock ? `\n${pickupBlock}\n` : '\n'}
+Tugas pesanan ${params.orderNumber} tercatat atas nama ${params.courierName}.${billingLine}${sellerPayLine}${pickupBlock ? `\n${pickupBlock}\n` : '\n'}
 Tujuan antar : ${params.customerName} (${params.deliveryAddress})
 
 Saat barang sudah diambil dari penjual dan mulai berangkat mengantar, klik tautan berikut:
@@ -356,7 +437,7 @@ Portal Kurir: ${cleanBase}/kurir`
 
   return `*PAWON PONDOKREJO - KONFIRMASI PENGANTARAN*
 ${LINE}
-Anda sedang dalam perjalanan mengantar pesanan ${params.orderNumber} ke ${params.customerName}.
+Anda sedang dalam perjalanan mengantar pesanan ${params.orderNumber} ke ${params.customerName}.${billingLine}
 
 Saat pesanan sudah diterima pembeli, klik tautan berikut:
 [1] Pesanan Sudah Diserahkan ke Pembeli:
@@ -506,6 +587,52 @@ ${actionLine}`
 /**
  * Mengirim pesan WhatsApp menggunakan API Fonnte.
  */
+const WA_MIN_SPACING_MS = 600
+const WA_DEDUP_WINDOW_MS = 60_000
+let waSendQueueTail: Promise<void> = Promise.resolve()
+let waLastDispatchAt = 0
+const waRecentMessageCache = new Map<string, number>()
+
+export function __resetWhatsAppStateForTesting() {
+  waLastDispatchAt = 0
+  waRecentMessageCache.clear()
+  waSendQueueTail = Promise.resolve()
+}
+
+function pruneExpiredWaCache(now: number) {
+  for (const [key, sentAt] of waRecentMessageCache.entries()) {
+    if (now - sentAt >= WA_DEDUP_WINDOW_MS) {
+      waRecentMessageCache.delete(key)
+    }
+  }
+}
+
+async function computeWaDedupKey(target: string, message: string): Promise<string> {
+  try {
+    const { createHash } = await import('node:crypto')
+    return createHash('sha256').update(`${target}|${message}`).digest('hex')
+  } catch {
+    return `${target}|${message}`
+  }
+}
+
+function enqueueWaTask<T>(task: () => Promise<T>): Promise<T> {
+  const scheduled = waSendQueueTail.then(async () => {
+    if (waLastDispatchAt > 0) {
+      const waitMs = Math.max(0, WA_MIN_SPACING_MS - (Date.now() - waLastDispatchAt))
+      if (waitMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, waitMs))
+      }
+    }
+    return task()
+  })
+  waSendQueueTail = scheduled.then(
+    () => undefined,
+    () => undefined
+  )
+  return scheduled
+}
+
 export async function sendWhatsAppNotification(target: string, message: string) {
   const token = process.env.FONNTE_TOKEN || process.env.FONNTE_API_TOKEN
 
@@ -519,23 +646,46 @@ export async function sendWhatsAppNotification(target: string, message: string) 
     return { success: false, error: 'Nomor tujuan tidak valid.' }
   }
 
-  try {
-    const response = await fetch('https://api.fonnte.com/send', {
-      method: 'POST',
-      headers: {
-        Authorization: token,
-      },
-      body: new URLSearchParams({
-        target: cleanTarget,
-        message: message,
-        countryCode: '62',
-        delay: '2-5',
-      }),
-    })
+  const dedupKey = await computeWaDedupKey(cleanTarget, message)
+  pruneExpiredWaCache(Date.now())
+  if (waRecentMessageCache.has(dedupKey)) {
+    console.log(`Fonnte WA deduplicated within 60s window (${cleanTarget})`)
+    return { success: true, deduplicated: true }
+  }
 
-    const data = await response.json()
-    console.log(`Fonnte API Response (${cleanTarget}):`, data)
-    return { success: data.status, data }
+  try {
+    return await enqueueWaTask(async () => {
+      const now = Date.now()
+      pruneExpiredWaCache(now)
+      if (waRecentMessageCache.has(dedupKey)) {
+        return { success: true, deduplicated: true }
+      }
+
+      const response = await fetch('https://api.fonnte.com/send', {
+        method: 'POST',
+        headers: {
+          Authorization: token,
+        },
+        body: new URLSearchParams({
+          target: cleanTarget,
+          message: message,
+          countryCode: '62',
+          delay: '2-5',
+          typing: 'true',
+          duration: '2',
+        }),
+      })
+
+      waLastDispatchAt = Date.now()
+      const data = await response.json()
+      console.log(`Fonnte API Response (${cleanTarget}):`, data)
+
+      if (response.ok && data?.status) {
+        waRecentMessageCache.set(dedupKey, Date.now())
+      }
+
+      return { success: Boolean(data?.status), data }
+    })
   } catch (error) {
     console.error(`Fonnte API Error Detail (${cleanTarget}):`, error)
     return { success: false, error: 'Gagal menghubungi server Fonnte.' }

@@ -30,6 +30,8 @@ import {
 import {
   adminConfirmAndAssignOrder,
   adminUpdateOrderDirect,
+  adminRecoverCancelledQrisOrder,
+  adminMarkOrderRefunded,
   adminDeleteDocument,
   adminQuickOrderTransition,
   previewOrderSopAction,
@@ -52,6 +54,7 @@ type StatusFilter =
   | 'active_delivery'
   | 'stuck'
   | 'missing_courier'
+  | 'refund_pending'
   | 'completed'
   | 'problem'
 
@@ -194,6 +197,7 @@ export default function AdminOrdersTab({
     let completed = 0
     let completedOmzet = 0
     let problem = 0
+    let refundPending = 0
     let sopEligible = 0
 
     for (const o of orders) {
@@ -232,6 +236,13 @@ export default function AdminOrdersTab({
       if (o.status === 'problem' || o.status === 'cancelled') {
         problem++
       }
+      if (
+        o.paymentMethod === 'qris' &&
+        (o.paymentStatus === 'refund_pending' ||
+          (o.status === 'cancelled' && o.paymentStatus === 'paid'))
+      ) {
+        refundPending++
+      }
 
       if (classifyOrderForSop(o, effectiveSop)) {
         sopEligible++
@@ -248,6 +259,7 @@ export default function AdminOrdersTab({
       completed,
       completedOmzet,
       problem,
+      refundPending,
       sopEligible,
     }
   }, [orders, effectiveSop])
@@ -320,6 +332,16 @@ export default function AdminOrdersTab({
             ['accepted', 'processing', 'shipped', 'delivering', 'delivered'].includes(
               o.status
             ) && ageHours >= effectiveSop.sopStuckWarningHours
+          )
+        ) {
+          return false
+        }
+      } else if (statusFilter === 'refund_pending') {
+        if (
+          !(
+            o.paymentMethod === 'qris' &&
+            (o.paymentStatus === 'refund_pending' ||
+              (o.status === 'cancelled' && o.paymentStatus === 'paid'))
           )
         ) {
           return false
@@ -410,6 +432,27 @@ export default function AdminOrdersTab({
       }
     }
     if (order.status === 'cancelled') {
+      if (order.paymentMethod === 'qris' && order.paymentStatus === 'refund_pending') {
+        return {
+          label: 'Batal (Perlu Refund)',
+          cls: 'bg-purple-100 text-purple-800 border-purple-200',
+          icon: <AlertTriangle className="w-3.5 h-3.5" />,
+        }
+      }
+      if (order.paymentMethod === 'qris' && order.paymentStatus === 'paid') {
+        return {
+          label: 'Batal (Belum Direfund)',
+          cls: 'bg-purple-100 text-purple-800 border-purple-200',
+          icon: <AlertTriangle className="w-3.5 h-3.5" />,
+        }
+      }
+      if (order.paymentMethod === 'qris' && order.paymentStatus === 'refunded') {
+        return {
+          label: 'Batal (Sudah Direfund)',
+          cls: 'bg-slate-100 text-slate-700 border-slate-200',
+          icon: <CheckCircle className="w-3.5 h-3.5" />,
+        }
+      }
       return {
         label: 'Dibatalkan',
         cls: 'bg-red-50 text-red-700 border-red-200',
@@ -580,6 +623,51 @@ export default function AdminOrdersTab({
     } else {
       alert(res.error || 'Gagal menyimpan perubahan pesanan.')
     }
+  }
+
+  const handleRecoverCancelledQris = async (
+    order: any,
+    mode: 'proceed' | 'refund'
+  ) => {
+    const promptMsg =
+      mode === 'proceed'
+        ? `Dana QRIS untuk ${order.orderNumber} ditemukan terlambat?\n\nPesanan akan diaktifkan ke tahap Diproses Penjual (status bayar: Lunas) dan diteruskan ke penjual & kurir.`
+        : `Dana QRIS ${order.orderNumber} masuk terlambat tetapi pesanan sudah tidak dilanjutkan?\n\nPesanan akan dimasukkan ke daftar Perlu Refund untuk pengembalian dana pembeli.`
+    if (!confirm(promptMsg)) return
+
+    setBusyOrderId(order._id)
+    const chosenCourierId = selectedCourierByOrder[order._id] || undefined
+    const res = await adminRecoverCancelledQrisOrder({
+      orderId: order._id,
+      orderNumber: order.orderNumber,
+      mode,
+      courierId: chosenCourierId,
+    })
+    setBusyOrderId(null)
+    if (res.success) {
+      await onRefresh()
+      if ((res as any).message) alert((res as any).message)
+    } else {
+      alert(res.error || 'Gagal memulihkan pesanan QRIS.')
+    }
+  }
+
+  const handleMarkRefunded = async (order: any) => {
+    const note = prompt(
+      `Konfirmasi dana QRIS ${order.orderNumber} (Rp${Number(order.totalAmount || 0).toLocaleString('id-ID')}) sudah dikembalikan ke pembeli.\n\nCatatan refund (opsional):`,
+      'Dana QRIS telah ditransfer kembali ke pembeli.'
+    )
+    if (note === null) return
+
+    setBusyOrderId(order._id)
+    const res = await adminMarkOrderRefunded({
+      orderId: order._id,
+      orderNumber: order.orderNumber,
+      refundNote: note,
+    })
+    setBusyOrderId(null)
+    if (res.success) await onRefresh()
+    else alert(res.error || 'Gagal menandai refund selesai.')
   }
 
   const handleDeleteOrder = async (order: any) => {
@@ -763,6 +851,11 @@ export default function AdminOrdersTab({
                   <AlertTriangle className="w-3 h-3" /> Belum Ada Kurir
                 </span>
               )}
+              {typeof order.shippingDistanceKm === 'number' && (
+                <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[11px] font-black">
+                  Jarak {order.shippingDistanceKm} km
+                </span>
+              )}
             </div>
 
             <div className="flex items-center gap-2">
@@ -910,7 +1003,11 @@ export default function AdminOrdersTab({
                     {order.paymentMethod === 'qris'
                       ? order.paymentStatus === 'paid'
                         ? 'QRIS (LUNAS)'
-                        : 'QRIS (Belum Diverifikasi)'
+                        : order.paymentStatus === 'refund_pending'
+                          ? 'QRIS (Perlu Refund)'
+                          : order.paymentStatus === 'refunded'
+                            ? 'QRIS (Sudah Direfund)'
+                            : 'QRIS (Belum Diverifikasi)'
                       : order.status === 'completed'
                         ? 'Tunai (COD - Lunas)'
                         : 'Tunai (COD)'}
@@ -1052,7 +1149,13 @@ export default function AdminOrdersTab({
                 <CreditCard className="w-4 h-4" />
                 <span>
                   {order.paymentMethod === 'qris'
-                    ? `QRIS (${order.paymentStatus === 'paid' ? 'Lunas' : 'Belum Lunas'})`
+                    ? order.paymentStatus === 'paid'
+                      ? 'QRIS (Lunas)'
+                      : order.paymentStatus === 'refund_pending'
+                        ? 'QRIS (Perlu Refund)'
+                        : order.paymentStatus === 'refunded'
+                          ? 'QRIS (Sudah Direfund)'
+                          : 'QRIS (Belum Lunas)'
                     : order.status === 'completed'
                       ? 'Tunai (COD - Lunas)'
                       : 'Tunai (COD)'}
@@ -1105,6 +1208,63 @@ export default function AdminOrdersTab({
                 </p>
               )}
 
+              {order.status === 'cancelled' &&
+                order.paymentMethod === 'qris' &&
+                (order.paymentStatus === 'refund_pending' ||
+                  order.paymentStatus === 'paid') && (
+                  <div className="bg-purple-50 border border-purple-200 p-3 rounded-xl space-y-2">
+                    <p className="text-[11px] font-black text-purple-900">
+                      Pembayaran QRIS terlanjur lunas sebelum pesanan batal. Segera kembalikan
+                      dana pembeli, lalu tandai selesai.
+                    </p>
+                    <button
+                      type="button"
+                      disabled={busyOrderId === order._id}
+                      onClick={() => handleMarkRefunded(order)}
+                      className="w-full py-2 px-3 rounded-xl bg-purple-700 text-white text-xs font-black hover:bg-purple-800 transition-colors"
+                    >
+                      Tandai Sudah Direfund
+                    </button>
+                  </div>
+                )}
+
+              {order.status === 'cancelled' &&
+                order.paymentMethod === 'qris' &&
+                order.paymentStatus === 'refunded' && (
+                  <div className="bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-[11px] font-bold text-slate-700 space-y-1">
+                    <p className="font-black text-green-700">Refund QRIS Sudah Selesai</p>
+                    {order.refundNote && <p>{order.refundNote}</p>}
+                  </div>
+                )}
+
+              {order.status === 'cancelled' &&
+                order.paymentMethod === 'qris' &&
+                (!order.paymentStatus || order.paymentStatus === 'unpaid') && (
+                  <div className="bg-amber-50 border border-amber-200 p-3 rounded-xl space-y-2">
+                    <p className="text-[11px] font-bold text-amber-900">
+                      Mutasi QRIS masuk terlambat setelah batas waktu habis?
+                    </p>
+                    <div className="grid grid-cols-1 gap-1.5">
+                      <button
+                        type="button"
+                        disabled={busyOrderId === order._id}
+                        onClick={() => handleRecoverCancelledQris(order, 'proceed')}
+                        className="w-full py-2 px-3 rounded-xl bg-amber-600 text-white text-xs font-black hover:bg-amber-700 transition-colors"
+                      >
+                        Dana Masuk (Pulihkan Order)
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyOrderId === order._id}
+                        onClick={() => handleRecoverCancelledQris(order, 'refund')}
+                        className="w-full py-2 px-3 rounded-xl bg-white border border-amber-300 text-amber-800 text-xs font-black hover:bg-amber-100 transition-colors"
+                      >
+                        Dana Masuk (Masuk Daftar Refund)
+                      </button>
+                    </div>
+                  </div>
+                )}
+
               {isActiveStage && (
                 <button
                   type="button"
@@ -1155,11 +1315,11 @@ export default function AdminOrdersTab({
   return (
     <div className="space-y-5">
       {/* 1. Interactive KPI Row (Clickable Filters) */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 sm:gap-3">
         <button
           type="button"
           onClick={() => setStatusFilter('needs_action')}
-          className={`text-left p-4 rounded-2xl border transition-colors ${
+          className={`text-left p-3 sm:p-4 rounded-2xl border transition-colors ${
             statusFilter === 'needs_action'
               ? 'bg-amber-50 border-amber-400'
               : 'bg-[var(--vibe-surface)] border-[var(--vibe-border)] hover:border-amber-300'
@@ -1183,7 +1343,7 @@ export default function AdminOrdersTab({
                 : 'active_delivery'
             )
           }
-          className={`text-left p-4 rounded-2xl border transition-colors ${
+          className={`text-left p-3 sm:p-4 rounded-2xl border transition-colors ${
             statusFilter === 'active_delivery' || statusFilter === 'missing_courier'
               ? 'bg-blue-50 border-blue-400'
               : 'bg-[var(--vibe-surface)] border-[var(--vibe-border)] hover:border-blue-300'
@@ -1207,7 +1367,7 @@ export default function AdminOrdersTab({
         <button
           type="button"
           onClick={() => setStatusFilter('stuck')}
-          className={`text-left p-4 rounded-2xl border transition-colors ${
+          className={`text-left p-3 sm:p-4 rounded-2xl border transition-colors ${
             statusFilter === 'stuck'
               ? 'bg-orange-50 border-orange-400'
               : 'bg-[var(--vibe-surface)] border-[var(--vibe-border)] hover:border-orange-300'
@@ -1227,7 +1387,7 @@ export default function AdminOrdersTab({
         <button
           type="button"
           onClick={() => setStatusFilter('problem')}
-          className={`text-left p-4 rounded-2xl border transition-colors ${
+          className={`text-left p-3 sm:p-4 rounded-2xl border transition-colors ${
             statusFilter === 'problem'
               ? 'bg-red-50 border-red-400'
               : 'bg-[var(--vibe-surface)] border-[var(--vibe-border)] hover:border-red-300'
@@ -1245,7 +1405,7 @@ export default function AdminOrdersTab({
         <button
           type="button"
           onClick={() => setStatusFilter('completed')}
-          className={`col-span-2 md:col-span-1 text-left p-4 rounded-2xl border transition-colors ${
+          className={`col-span-2 md:col-span-1 text-left p-3 sm:p-4 rounded-2xl border transition-colors ${
             statusFilter === 'completed'
               ? 'bg-green-50 border-green-400'
               : 'bg-[var(--vibe-surface)] border-[var(--vibe-border)] hover:border-green-300'
@@ -1299,16 +1459,23 @@ export default function AdminOrdersTab({
       )}
 
       {/* 3. Period, Grouping, View Mode, Search & CSV Export Bar */}
-      <div className="bg-[var(--vibe-surface)] p-4 rounded-2xl border border-[var(--vibe-border)] space-y-3">
+      <div className="bg-[var(--vibe-surface)] p-3.5 sm:p-4 rounded-2xl border border-[var(--vibe-border)] space-y-3">
         {/* Row A: Status Filters + Search */}
-        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap sm:pb-0">
             {[
               { id: 'all', label: `Semua (${orders.length})` },
               { id: 'pending_qris', label: 'Verifikasi QRIS' },
               { id: 'pending_cod', label: 'Konfirmasi COD' },
               { id: 'active_delivery', label: 'Sedang Berjalan' },
               { id: 'missing_courier', label: 'Tanpa Kurir' },
+              {
+                id: 'refund_pending',
+                label:
+                  kpiStats.refundPending > 0
+                    ? `Perlu Refund (${kpiStats.refundPending})`
+                    : 'Perlu Refund',
+              },
               { id: 'completed', label: 'Selesai' },
               { id: 'problem', label: 'Bermasalah / Batal' },
             ].map((tab) => (
@@ -1316,7 +1483,7 @@ export default function AdminOrdersTab({
                 key={tab.id}
                 type="button"
                 onClick={() => setStatusFilter(tab.id as StatusFilter)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-black transition-colors ${
+                className={`px-3 py-1.5 min-h-[34px] rounded-xl text-xs font-black transition-colors whitespace-nowrap shrink-0 ${
                   statusFilter === tab.id
                     ? 'bg-[var(--vibe-accent-1)] text-white'
                     : 'bg-[var(--vibe-surface-sub)] text-[var(--vibe-text-sub)] hover:text-[var(--vibe-text-main)]'
@@ -1328,11 +1495,11 @@ export default function AdminOrdersTab({
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="relative flex-grow lg:w-72">
+            <div className="relative flex-grow lg:w-72 min-w-0">
               <Search className="w-4 h-4 text-[var(--vibe-text-muted)] absolute left-3 top-2.5" />
               <input
                 type="text"
-                placeholder="Cari order, warga, produk, UMKM, kurir"
+                placeholder="Cari order, warga, produk"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full pl-9 pr-3 py-2 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-xs font-bold text-[var(--vibe-text-main)] outline-none focus:border-[var(--vibe-accent-1)]"
@@ -1342,7 +1509,7 @@ export default function AdminOrdersTab({
             <button
               type="button"
               onClick={handleExportCsv}
-              className="px-3 py-2 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-xs font-black text-[var(--vibe-text-main)] hover:bg-[var(--vibe-accent-1-lt)] inline-flex items-center gap-1.5 flex-shrink-0"
+              className="hidden sm:inline-flex px-3 py-2 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-xs font-black text-[var(--vibe-text-main)] hover:bg-[var(--vibe-accent-1-lt)] items-center gap-1.5 flex-shrink-0"
               title="Unduh Data CSV untuk Excel"
             >
               <Download className="w-4 h-4 text-[var(--vibe-accent-1)]" />
@@ -1352,104 +1519,129 @@ export default function AdminOrdersTab({
         </div>
 
         {/* Row B: Period Filter + GroupBy + View Switch + Hide Test */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[var(--vibe-border)]">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] font-black text-[var(--vibe-text-sub)] inline-flex items-center gap-1">
-              <Calendar className="w-3.5 h-3.5" /> Periode:
+        <div className="pt-3 border-t border-[var(--vibe-border)] space-y-2.5">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+            <span className="text-[11px] font-black text-[var(--vibe-text-sub)] inline-flex items-center gap-1 shrink-0">
+              <Calendar className="w-3.5 h-3.5" /> Periode
             </span>
-            {[
-              { id: 'all', label: 'Semua Waktu' },
-              { id: 'today', label: 'Hari Ini' },
-              { id: 'week', label: 'Minggu Ini' },
-              { id: 'month', label: 'Bulan Ini' },
-            ].map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => {
-                  setPeriodFilter(p.id as PeriodFilter)
-                  setSelectedMonth('all')
-                }}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
-                  periodFilter === p.id && selectedMonth === 'all'
-                    ? 'bg-[var(--vibe-text-main)] text-white'
-                    : 'bg-[var(--vibe-surface-sub)] text-[var(--vibe-text-sub)]'
-                }`}
-              >
-                {p.label}
-              </button>
-            ))}
-
-            <select
-              value={selectedMonth}
-              onChange={(e) => {
-                setSelectedMonth(e.target.value)
-                if (e.target.value !== 'all') setPeriodFilter('all')
-              }}
-              className="px-2.5 py-1 rounded-lg bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-xs font-bold text-[var(--vibe-text-main)]"
-            >
-              <option value="all">Pilih Bulan...</option>
-              {availableMonths.map(([ym, label]) => (
-                <option key={ym} value={ym}>
-                  {label}
-                </option>
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap sm:pb-0">
+              {[
+                { id: 'all', label: 'Semua Waktu' },
+                { id: 'today', label: 'Hari Ini' },
+                { id: 'week', label: 'Minggu Ini' },
+                { id: 'month', label: 'Bulan Ini' },
+              ].map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => {
+                    setPeriodFilter(p.id as PeriodFilter)
+                    setSelectedMonth('all')
+                  }}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 min-h-[32px] ${
+                    periodFilter === p.id && selectedMonth === 'all'
+                      ? 'bg-[var(--vibe-text-main)] text-white'
+                      : 'bg-[var(--vibe-surface-sub)] text-[var(--vibe-text-sub)]'
+                  }`}
+                >
+                  {p.label}
+                </button>
               ))}
-            </select>
-
-            <span className="text-[11px] font-black text-[var(--vibe-text-sub)] ml-2">
-              Kelompok:
-            </span>
-            <select
-              value={groupBy}
-              onChange={(e) => {
-                setGroupBy(e.target.value as GroupByMode)
-                setActiveGroupKey(undefined)
-                setExpandedRowId(null)
-              }}
-              className="px-2.5 py-1 rounded-lg bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-xs font-bold text-[var(--vibe-text-main)]"
-            >
-              <option value="month">Per Bulan</option>
-              <option value="week">Per Minggu</option>
-              <option value="day">Per Tanggal</option>
-              <option value="none">Tanpa Kelompok</option>
-            </select>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--vibe-text-sub)] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={hideTestOrders}
-                onChange={(e) => setHideTestOrders(e.target.checked)}
-              />
-              <span>Sembunyikan Order Test</span>
-            </label>
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-1.5">
+                <span className="text-[11px] font-black text-[var(--vibe-text-sub)] sm:hidden">
+                  Bulan
+                </span>
+                <select
+                  value={selectedMonth}
+                  onChange={(e) => {
+                    setSelectedMonth(e.target.value)
+                    if (e.target.value !== 'all') setPeriodFilter('all')
+                  }}
+                  className="w-full sm:w-auto px-2.5 py-2 sm:py-1.5 rounded-xl sm:rounded-lg bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-xs font-bold text-[var(--vibe-text-main)]"
+                >
+                  <option value="all">Pilih Bulan...</option>
+                  {availableMonths.map(([ym, label]) => (
+                    <option key={ym} value={ym}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-            <div className="inline-flex rounded-xl bg-[var(--vibe-surface-sub)] p-1 border border-[var(--vibe-border)]">
-              <button
-                type="button"
-                onClick={() => setViewMode('table')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-black inline-flex items-center gap-1 ${
-                  viewMode === 'table'
-                    ? 'bg-[var(--vibe-surface)] text-[var(--vibe-text-main)]'
-                    : 'text-[var(--vibe-text-sub)]'
-                }`}
-              >
-                <LayoutList className="w-3.5 h-3.5" />
-                <span>Ringkas</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('cards')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-black inline-flex items-center gap-1 ${
-                  viewMode === 'cards'
-                    ? 'bg-[var(--vibe-surface)] text-[var(--vibe-text-main)]'
-                    : 'text-[var(--vibe-text-sub)]'
-                }`}
-              >
-                <LayoutGrid className="w-3.5 h-3.5" />
-                <span>Kartu</span>
-              </button>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-1.5">
+                <span className="text-[11px] font-black text-[var(--vibe-text-sub)] shrink-0">
+                  Kelompok
+                </span>
+                <select
+                  value={groupBy}
+                  onChange={(e) => {
+                    setGroupBy(e.target.value as GroupByMode)
+                    setActiveGroupKey(undefined)
+                    setExpandedRowId(null)
+                  }}
+                  className="w-full sm:w-auto px-2.5 py-2 sm:py-1.5 rounded-xl sm:rounded-lg bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-xs font-bold text-[var(--vibe-text-main)]"
+                >
+                  <option value="month">Per Bulan</option>
+                  <option value="week">Per Minggu</option>
+                  <option value="day">Per Tanggal</option>
+                  <option value="none">Tanpa Kelompok</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--vibe-border)] lg:border-t-0 lg:pt-0">
+              <label className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--vibe-text-sub)] cursor-pointer min-h-[36px]">
+                <input
+                  type="checkbox"
+                  checked={hideTestOrders}
+                  onChange={(e) => setHideTestOrders(e.target.checked)}
+                />
+                <span>Sembunyikan Order Test</span>
+              </label>
+
+              <div className="flex items-center gap-2 ml-auto">
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  className="sm:hidden px-2.5 py-1.5 min-h-[36px] rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-xs font-black text-[var(--vibe-text-main)] inline-flex items-center gap-1.5"
+                  title="Unduh Data CSV untuk Excel"
+                >
+                  <Download className="w-3.5 h-3.5 text-[var(--vibe-accent-1)]" />
+                  <span>Ekspor CSV</span>
+                </button>
+
+                <div className="inline-flex rounded-xl bg-[var(--vibe-surface-sub)] p-1 border border-[var(--vibe-border)]">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('table')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-black inline-flex items-center gap-1 min-h-[28px] ${
+                      viewMode === 'table'
+                        ? 'bg-[var(--vibe-surface)] text-[var(--vibe-text-main)]'
+                        : 'text-[var(--vibe-text-sub)]'
+                    }`}
+                  >
+                    <LayoutList className="w-3.5 h-3.5" />
+                    <span>Ringkas</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('cards')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-black inline-flex items-center gap-1 min-h-[28px] ${
+                      viewMode === 'cards'
+                        ? 'bg-[var(--vibe-surface)] text-[var(--vibe-text-main)]'
+                        : 'text-[var(--vibe-text-sub)]'
+                    }`}
+                  >
+                    <LayoutGrid className="w-3.5 h-3.5" />
+                    <span>Kartu</span>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -1468,13 +1660,13 @@ export default function AdminOrdersTab({
                     setActiveGroupKey(open ? null : group.key)
                     setExpandedRowId(null)
                   }}
-                  className="w-full bg-[var(--vibe-surface)] px-4 py-3 rounded-2xl border border-[var(--vibe-border)] flex flex-wrap items-center justify-between gap-2 hover:border-[var(--vibe-accent-1)] transition-colors"
+                  className="w-full text-left bg-[var(--vibe-surface)] px-3.5 sm:px-4 py-3 rounded-2xl border border-[var(--vibe-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 hover:border-[var(--vibe-accent-1)] transition-colors"
                 >
                   <div className="flex items-center gap-2">
                     {open ? (
-                      <ChevronDown className="w-4 h-4 text-[var(--vibe-accent-1)]" />
+                      <ChevronDown className="w-4 h-4 text-[var(--vibe-accent-1)] shrink-0" />
                     ) : (
-                      <ChevronRight className="w-4 h-4 text-[var(--vibe-text-sub)]" />
+                      <ChevronRight className="w-4 h-4 text-[var(--vibe-text-sub)] shrink-0" />
                     )}
                     <span className="text-sm font-black text-[var(--vibe-text-main)]">
                       {group.label}
@@ -1484,7 +1676,7 @@ export default function AdminOrdersTab({
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-4 text-xs font-bold text-[var(--vibe-text-sub)]">
+                  <div className="flex items-center gap-3 sm:gap-4 pl-6 sm:pl-0 text-xs font-bold text-[var(--vibe-text-sub)]">
                     <span>
                       Selesai:{' '}
                       <strong className="text-[var(--vibe-text-main)]">
@@ -1510,7 +1702,7 @@ export default function AdminOrdersTab({
                   ) : (
                     <div className="bg-[var(--vibe-surface)] rounded-2xl border border-[var(--vibe-border)] overflow-hidden">
                       <div className="overflow-x-auto">
-                        <table className="w-full text-left border-collapse text-xs">
+                        <table className="w-full min-w-[680px] text-left border-collapse text-xs">
                           <thead>
                             <tr className="bg-[var(--vibe-surface-sub)] border-b border-[var(--vibe-border)] text-[var(--vibe-text-sub)] font-black uppercase">
                               <th className="py-3 px-4">Order & Waktu</th>
@@ -1818,13 +2010,19 @@ export default function AdminOrdersTab({
                 onChange={(e) =>
                   setEditingOrder({
                     ...editingOrder,
-                    paymentStatus: e.target.value as 'unpaid' | 'paid',
+                    paymentStatus: e.target.value as
+                      | 'unpaid'
+                      | 'paid'
+                      | 'refund_pending'
+                      | 'refunded',
                   })
                 }
                 className="w-full p-3 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
               >
                 <option value="unpaid">Belum Dibayar</option>
                 <option value="paid">Sudah Dibayar / Lunas</option>
+                <option value="refund_pending">Perlu Refund QRIS</option>
+                <option value="refunded">Sudah Direfund</option>
               </select>
             </div>
 

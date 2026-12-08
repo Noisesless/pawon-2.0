@@ -12,7 +12,18 @@ import {
   syncDailyCourierSettlements,
   isOrderEligibleForCashLedger,
 } from '@/lib/courierFinanceEngine'
-import { sendWhatsAppNotification } from '@/sanity/lib/whatsapp'
+import {
+  sendWhatsAppNotification,
+  buildBuyerStatusMessage,
+  buildCourierOfferMessage,
+  buildAdminProgressLogMessage,
+  WaItemSummary,
+} from '@/sanity/lib/whatsapp'
+import { APP_SETTINGS_QUERY } from '@/sanity/lib/queries'
+import { pickNextRoundRobinCourier } from '@/lib/courierAssigner'
+import { notifyVendorsGrouped } from '@/lib/orderNotifications'
+import { computeOrderEtaInfo } from '@/lib/orderEta'
+import { sanitizeSlug } from '@/lib/slug'
 import {
   createPortalSessionToken,
   verifyPortalSessionToken,
@@ -40,16 +51,12 @@ async function purgeDraft(id: string) {
   }
 }
 
+function cleanStr(val: unknown): string {
+  return typeof val === 'string' ? val.trim() : val == null ? '' : String(val).trim()
+}
+
 function toSlug(input: string, withSuffix = false): string {
-  const base = input
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9\s-]/g, '')
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-')
-    .slice(0, 90)
-  if (!withSuffix) return base || `item-${Date.now()}`
-  return `${base}-${Math.random().toString(36).substring(2, 6)}`
+  return sanitizeSlug(cleanStr(input), withSuffix)
 }
 
 /**
@@ -101,11 +108,18 @@ export async function fetchAllOrders() {
       deliveryAddress,
       totalAmount,
       shippingFee,
+      shippingDistanceKm,
+      isDistanceBasedShipping,
       paymentMethod,
       paymentStatus,
       status,
+      courierOfferedAt,
       courierNotes,
       autoResolutionReason,
+      cancellationReason,
+      refundRequestedAt,
+      refundedAt,
+      refundNote,
       completedAt,
       productSubtotal,
       courierCommissionAmount,
@@ -1017,16 +1031,22 @@ export async function adminUpdateOrderDirect(params: {
   orderId: string
   orderNumber: string
   status: string
-  paymentStatus: 'unpaid' | 'paid'
+  paymentStatus: 'unpaid' | 'paid' | 'refund_pending' | 'refunded'
   courierId?: string
   courierNotes?: string
 }) {
   try {
     const cleanId = canonicalId(params.orderId)
+    const nowIso = new Date().toISOString()
     const updates: any = {
       status: params.status,
       paymentStatus: params.paymentStatus,
-      courierNotes: params.courierNotes || '',
+      courierNotes: cleanStr(params.courierNotes),
+    }
+    if (params.paymentStatus === 'refund_pending') {
+      updates.refundRequestedAt = nowIso
+    } else if (params.paymentStatus === 'refunded') {
+      updates.refundedAt = nowIso
     }
     if (params.courierId) {
       updates.courier = { _type: 'reference', _ref: canonicalId(params.courierId) }
@@ -1040,6 +1060,329 @@ export async function adminUpdateOrderDirect(params: {
     return {
       success: false,
       error: error?.message || 'Gagal memperbarui data pesanan.',
+    }
+  }
+}
+
+/**
+ * Memulihkan pesanan QRIS yang terlanjur dibatalkan otomatis saat mutasi dana masuk ditemukan terlambat.
+ * - mode "proceed": ubah ke paid + processing dan teruskan ke penjual & kurir.
+ * - mode "refund": ubah paymentStatus ke refund_pending agar masuk alur pengembalian dana Admin.
+ */
+export async function adminRecoverCancelledQrisOrder(params: {
+  orderId: string
+  orderNumber: string
+  mode: 'proceed' | 'refund'
+  courierId?: string
+  note?: string
+}) {
+  try {
+    const cleanId = canonicalId(params.orderId)
+    const [order, settings] = await Promise.all([
+      writeClient.fetch<any>(
+        `*[_type == "order" && _id == $id][0]{
+          _id, _rev, orderNumber, customerName, customerPhone, deliveryAddress,
+          paymentMethod, paymentStatus, status, totalAmount, productSubtotal,
+          rejectedCourierIds, estimatedPrepMinutes, estimatedDeliveryMinutes,
+          items[]{
+            quantity,
+            price,
+            product->{
+              _id,
+              name,
+              vendor->{ _id, name, phone, address, latitude, longitude }
+            }
+          }
+        }`,
+        { id: cleanId },
+        { cache: 'no-store' }
+      ),
+      writeClient.fetch(APP_SETTINGS_QUERY, {}, { cache: 'no-store' }),
+    ])
+
+    if (!order) {
+      return { success: false, error: 'Pesanan tidak ditemukan.' }
+    }
+    if (order.paymentMethod !== 'qris' || order.status !== 'cancelled') {
+      return {
+        success: false,
+        error: 'Hanya pesanan QRIS yang berstatus dibatalkan yang dapat dipulihkan.',
+      }
+    }
+
+    const baseUrl =
+      (process.env.NEXT_PUBLIC_BASE_URL || '').trim() || 'https://pawon.pondokrejo.id'
+    const adminPhone = settings?.adminPhone || '+62895325586281'
+    const nowIso = new Date().toISOString()
+
+    const makeLockPatch = () => {
+      let patch: any = writeClient.patch(cleanId)
+      if (order._rev && typeof patch.ifRevisionId === 'function') {
+        patch = patch.ifRevisionId(order._rev)
+      }
+      return patch
+    }
+
+    if (params.mode === 'refund') {
+      if (order.paymentStatus === 'refunded') {
+        return { success: false, error: 'Pesanan ini sudah berstatus direfund.' }
+      }
+      const refundNote =
+        cleanStr(params.note) ||
+        'Dana QRIS terkonfirmasi masuk setelah pesanan batal otomatis (perlu refund).'
+
+      await makeLockPatch()
+        .set({
+          paymentStatus: 'refund_pending',
+          refundRequestedAt: nowIso,
+          refundNote,
+          courierOfferedAt: null,
+        })
+        .commit()
+      await purgeDraft(cleanId)
+
+      if (order.customerPhone) {
+        await sendWhatsAppNotification(
+          order.customerPhone,
+          buildBuyerStatusMessage({
+            baseUrl,
+            orderNumber: order.orderNumber,
+            customerName: order.customerName || 'Warga',
+            headline: 'DANA QRIS DITEMUKAN - PROSES REFUND',
+            body: `Dana QRIS sebesar Rp${Math.round(order.totalAmount || 0).toLocaleString('id-ID')} sudah tercatat oleh Admin setelah batas waktu pesanan berakhir. Dana Anda masuk antrean refund dan akan segera dikembalikan oleh Admin PAWON Pondokrejo.`,
+          })
+        )
+      }
+
+      return {
+        success: true,
+        message: 'Pembayaran QRIS dicatat dan masuk daftar Perlu Refund Admin.',
+      }
+    }
+
+    // mode === 'proceed'
+    const rr = await pickNextRoundRobinCourier(
+      writeClient,
+      [],
+      params.courierId ? canonicalId(params.courierId) : undefined
+    )
+    const estimatedPrepMinutes = Math.max(
+      1,
+      Number(order.estimatedPrepMinutes || settings?.estimatedPrepMinutes) || 15
+    )
+    const estimatedDeliveryMinutes = Math.max(
+      1,
+      Number(order.estimatedDeliveryMinutes || settings?.estimatedDeliveryMinutes) || 20
+    )
+
+    const patchFields: Record<string, any> = {
+      status: 'processing',
+      paymentStatus: 'paid',
+      processingAt: nowIso,
+      estimatedPrepMinutes,
+      estimatedDeliveryMinutes,
+      autoResolutionReason: '',
+      cancellationReason: '',
+      refundNote: cleanStr(params.note) || 'Dipulihkan Admin karena dana QRIS masuk.',
+      rejectedCourierIds: [],
+      courierOfferedAt: rr.courier ? nowIso : null,
+    }
+
+    let recoverPatch = makeLockPatch().set(patchFields)
+    if (rr.courier) {
+      recoverPatch = makeLockPatch().set({
+        ...patchFields,
+        courier: { _type: 'reference', _ref: rr.courier._id },
+      })
+    } else {
+      recoverPatch = recoverPatch.unset(['courier'])
+    }
+    await recoverPatch.commit()
+    await purgeDraft(cleanId)
+
+    const cleanItems: WaItemSummary[] = (order.items || []).map((i: any) => ({
+      name: i.product?.name || 'Produk',
+      quantity: i.quantity || 1,
+      price: i.price || 0,
+      vendorName: i.product?.vendor?.name,
+      vendorAddress: i.product?.vendor?.address,
+      vendorPhone: i.product?.vendor?.phone,
+      vendorLat: i.product?.vendor?.latitude ?? null,
+      vendorLng: i.product?.vendor?.longitude ?? null,
+    }))
+    const enrichedForSeller = (order.items || []).map((i: any) => ({
+      name: i.product?.name || 'Produk',
+      quantity: i.quantity || 1,
+      price: i.price || 0,
+      vendorId: i.product?.vendor?._id,
+      vendorName: i.product?.vendor?.name,
+      vendorPhone: i.product?.vendor?.phone,
+    }))
+    const sellerSubtotal =
+      Number(order.productSubtotal) ||
+      cleanItems.reduce(
+        (sum, it) => sum + (Number(it.price) || 0) * (Number(it.quantity) || 0),
+        0
+      )
+
+    const prepEta = computeOrderEtaInfo({
+      orderCategory: 'product',
+      status: 'processing',
+      processingAt: nowIso,
+      estimatedPrepMinutes,
+      estimatedDeliveryMinutes,
+    })
+
+    const queuedCourierName = rr.courier?.name || null
+    const courierNotice = queuedCourierName
+      ? `kurir giliran (${queuedCourierName}) sedang menunggu konfirmasi tugas`
+      : 'sistem sedang mencarikan kurir pengantar'
+
+    if (order.customerPhone) {
+      await sendWhatsAppNotification(
+        order.customerPhone,
+        buildBuyerStatusMessage({
+          baseUrl,
+          orderNumber: order.orderNumber,
+          customerName: order.customerName || 'Warga',
+          headline: 'PEMBAYARAN QRIS DIPULIHKAN & DIPROSES',
+          body: `Pembayaran QRIS Anda sudah dikonfirmasi masuk oleh Admin. Barang sedang disiapkan penjual dan ${courierNotice}.${prepEta ? ` ${prepEta.summaryText}.` : ''}`,
+          items: cleanItems,
+        })
+      )
+    }
+
+    const sellerNames = await notifyVendorsGrouped(
+      baseUrl,
+      order.orderNumber,
+      order.customerName || 'Warga',
+      queuedCourierName,
+      enrichedForSeller,
+      adminPhone,
+      false
+    )
+
+    if (rr.courier?.phone) {
+      await sendWhatsAppNotification(
+        rr.courier.phone,
+        buildCourierOfferMessage({
+          baseUrl,
+          orderNumber: order.orderNumber,
+          courierId: rr.courier._id,
+          courierName: rr.courier.name,
+          customerName: order.customerName || 'Warga',
+          deliveryAddress: order.deliveryAddress || '-',
+          paymentMethod: 'qris',
+          totalAmount: order.totalAmount || 0,
+          sellerSubtotal,
+          items: cleanItems,
+        })
+      )
+    }
+
+    await sendWhatsAppNotification(
+      adminPhone,
+      buildAdminProgressLogMessage({
+        orderNumber: order.orderNumber,
+        customerName: order.customerName || 'Warga',
+        stageLabel: 'Pesanan QRIS Dipulihkan Admin',
+        detail: `Penjual: ${sellerNames.join(', ') || '-'}. Kurir giliran: ${queuedCourierName || 'Belum ada kurir aktif'}.`,
+      })
+    )
+
+    return {
+      success: true,
+      message: 'Pesanan QRIS dipulihkan ke tahap proses dan diteruskan ke penjual & kurir.',
+    }
+  } catch (error: any) {
+    console.error('adminRecoverCancelledQrisOrder error:', error)
+    const msg = String(error?.message || '')
+    if (error?.statusCode === 409 || /revision/i.test(msg)) {
+      return {
+        success: false,
+        error: 'Pesanan baru saja berubah. Muat ulang data lalu coba lagi.',
+      }
+    }
+    return {
+      success: false,
+      error: error?.message || 'Gagal memulihkan pesanan QRIS.',
+    }
+  }
+}
+
+/**
+ * Menandai pesanan QRIS yang dibatalkan sudah selesai dikembalikan dananya (Refund) ke pembeli.
+ */
+export async function adminMarkOrderRefunded(params: {
+  orderId: string
+  orderNumber: string
+  refundNote?: string
+}) {
+  try {
+    const cleanId = canonicalId(params.orderId)
+    const order = await writeClient.fetch<any>(
+      `*[_type == "order" && _id == $id][0]{
+        _id, _rev, orderNumber, customerName, customerPhone, paymentMethod, paymentStatus, totalAmount
+      }`,
+      { id: cleanId },
+      { cache: 'no-store' }
+    )
+
+    if (!order) {
+      return { success: false, error: 'Pesanan tidak ditemukan.' }
+    }
+    if (order.paymentMethod !== 'qris') {
+      return { success: false, error: 'Hanya pesanan QRIS yang memiliki alur refund dana.' }
+    }
+    if (order.paymentStatus === 'refunded') {
+      return { success: false, error: 'Refund pesanan ini sudah ditandai selesai sebelumnya.' }
+    }
+
+    const nowIso = new Date().toISOString()
+    const refundNote =
+      cleanStr(params.refundNote) || 'Dana QRIS telah dikembalikan ke pembeli oleh Admin.'
+
+    let patch: any = writeClient.patch(cleanId)
+    if (order._rev && typeof patch.ifRevisionId === 'function') {
+      patch = patch.ifRevisionId(order._rev)
+    }
+    await patch
+      .set({
+        paymentStatus: 'refunded',
+        refundedAt: nowIso,
+        refundNote,
+      })
+      .commit()
+    await purgeDraft(cleanId)
+
+    const baseUrl =
+      (process.env.NEXT_PUBLIC_BASE_URL || '').trim() || 'https://pawon.pondokrejo.id'
+    if (order.customerPhone) {
+      await sendWhatsAppNotification(
+        order.customerPhone,
+        buildBuyerStatusMessage({
+          baseUrl,
+          orderNumber: order.orderNumber,
+          customerName: order.customerName || 'Warga',
+          headline: 'REFUND QRIS SELESAI',
+          body: `Pengembalian dana QRIS untuk pesanan ${order.orderNumber} sebesar Rp${Math.round(order.totalAmount || 0).toLocaleString('id-ID')} telah diproses Admin PAWON Pondokrejo (${refundNote}).`,
+        })
+      )
+    }
+
+    return { success: true }
+  } catch (error: any) {
+    console.error('adminMarkOrderRefunded error:', error)
+    const msg = String(error?.message || '')
+    if (error?.statusCode === 409 || /revision/i.test(msg)) {
+      return {
+        success: false,
+        error: 'Status refund baru saja diperbarui proses lain. Muat ulang halaman.',
+      }
+    }
+    return {
+      success: false,
+      error: error?.message || 'Gagal menandai refund selesai.',
     }
   }
 }
@@ -1346,17 +1689,18 @@ export async function saveVendor(data: {
   logoAssetId?: string
 }) {
   try {
-    const cleanName = data.name.trim()
-    if (!cleanName || !data.phone.trim()) {
+    const cleanName = cleanStr(data.name)
+    const cleanPhone = cleanStr(data.phone)
+    if (!cleanName || !cleanPhone) {
       return { success: false, error: 'Nama UMKM dan Nomor WhatsApp wajib diisi.' }
     }
 
     const latNum =
-      data.latitude !== undefined && data.latitude !== null && String(data.latitude).trim() !== ''
+      data.latitude !== undefined && data.latitude !== null && cleanStr(data.latitude) !== ''
         ? Number(data.latitude)
         : null
     const lngNum =
-      data.longitude !== undefined && data.longitude !== null && String(data.longitude).trim() !== ''
+      data.longitude !== undefined && data.longitude !== null && cleanStr(data.longitude) !== ''
         ? Number(data.longitude)
         : null
 
@@ -1364,13 +1708,13 @@ export async function saveVendor(data: {
       _type: 'vendor',
       name: cleanName,
       slug: { _type: 'slug', current: toSlug(cleanName) },
-      phone: data.phone.trim(),
-      pin: data.pin.trim() || '123456',
-      address: data.address.trim(),
-      description: data.description.trim(),
+      phone: cleanPhone,
+      pin: cleanStr(data.pin) || '123456',
+      address: cleanStr(data.address),
+      description: cleanStr(data.description),
       businessType: data.businessType || 'product',
       isOpen: Boolean(data.isOpen),
-      closingMessage: data.closingMessage?.trim() || '',
+      closingMessage: cleanStr(data.closingMessage),
       isVerified: Boolean(data.isVerified),
     }
 
@@ -1450,36 +1794,38 @@ export async function updateVendorLocationAction(params: {
  */
 export async function saveCourier(data: {
   _id?: string
-  name: string
-  phone: string
-  pin: string
+  name: string | null
+  phone: string | null
+  pin?: string | null
   isActive: boolean
-  statusMessage?: string
-  vehicleInfo?: string
-  plateNumber?: string
+  statusMessage?: string | null
+  vehicleInfo?: string | null
+  plateNumber?: string | null
   photoAssetId?: string
 }) {
   try {
-    if (!data.name.trim() || !data.phone.trim()) {
+    const cleanName = cleanStr(data.name)
+    const cleanPhone = cleanStr(data.phone)
+    if (!cleanName || !cleanPhone) {
       return { success: false, error: 'Nama Kurir dan Nomor WhatsApp wajib diisi.' }
     }
 
     const active = Boolean(data.isActive)
     const payload: { _type: string; [key: string]: any } = {
       _type: 'courier',
-      name: data.name.trim(),
-      phone: data.phone.trim(),
-      pin: data.pin.trim() || '123456',
+      name: cleanName,
+      phone: cleanPhone,
+      pin: cleanStr(data.pin) || '123456',
       isActive: active,
       status: active ? 'active' : 'inactive',
-      statusMessage: data.statusMessage?.trim() || '',
+      statusMessage: cleanStr(data.statusMessage),
     }
 
     if (data.vehicleInfo !== undefined) {
-      payload.vehicleInfo = data.vehicleInfo.trim()
+      payload.vehicleInfo = cleanStr(data.vehicleInfo)
     }
     if (data.plateNumber !== undefined) {
-      payload.plateNumber = data.plateNumber.trim().toUpperCase()
+      payload.plateNumber = cleanStr(data.plateNumber).toUpperCase()
     }
     if (data.photoAssetId) {
       payload.photo = {
@@ -1515,16 +1861,18 @@ export async function saveCustomer(data: {
   isVerified: boolean
 }) {
   try {
-    if (!data.name.trim() || !data.phone.trim()) {
+    const cleanName = cleanStr(data.name)
+    const cleanPhone = cleanStr(data.phone)
+    if (!cleanName || !cleanPhone) {
       return { success: false, error: 'Nama dan Nomor WhatsApp warga wajib diisi.' }
     }
 
     const payload = {
       _type: 'customer',
-      name: data.name.trim(),
-      phone: data.phone.trim(),
-      address: data.address.trim(),
-      pin: data.pin.trim() || '123456',
+      name: cleanName,
+      phone: cleanPhone,
+      address: cleanStr(data.address),
+      pin: cleanStr(data.pin) || '123456',
       isVerified: Boolean(data.isVerified),
     }
 
@@ -1953,7 +2301,7 @@ export async function adminToggleOutOfService(isClosed: boolean, reason?: string
       updates.operatingClosedMessage = reason.trim()
     } else if (isClosed && !existing?.operatingClosedMessage?.trim()) {
       updates.operatingClosedMessage =
-        'PAWON sedang tutup sementara (Out of Service). Pesanan baru akan dibuka kembali nanti.'
+        'PAWON sedang tutup sementara. Pesanan baru akan dibuka kembali nanti.'
     }
 
     if (existing?._id) {

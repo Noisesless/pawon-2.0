@@ -49,6 +49,7 @@ export default function AdminPartnersTab({
 
   const [vendorModal, setVendorModal] = useState<any | null>(null)
   const [courierModal, setCourierModal] = useState<any | null>(null)
+  const [courierModalError, setCourierModalError] = useState<string | null>(null)
   const [customerModal, setCustomerModal] = useState<any | null>(null)
   const [customerSearch, setCustomerSearch] = useState('')
 
@@ -134,11 +135,11 @@ export default function AdminPartnersTab({
     setBusyId(courier._id)
     const res = await saveCourier({
       _id: courier._id,
-      name: courier.name,
-      phone: courier.phone,
+      name: courier.name ?? '',
+      phone: courier.phone ?? '',
       pin: courier.pin || '123456',
       isActive: !courier.isActive,
-      statusMessage: courier.statusMessage || '',
+      statusMessage: courier.statusMessage ?? '',
     })
     setBusyId(null)
     if (res.success) await onRefresh()
@@ -171,54 +172,54 @@ export default function AdminPartnersTab({
   return (
     <div className="space-y-6">
       {/* Sub-navigation + Add button */}
-      <div className="bg-[var(--vibe-surface)] p-4 rounded-2xl border border-[var(--vibe-border)] flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap gap-2">
+      <div className="bg-[var(--vibe-surface)] p-3.5 sm:p-4 rounded-2xl border border-[var(--vibe-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap sm:pb-0">
           <button
             type="button"
             onClick={() => setSubTab('vendors')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-2 ${
+            className={`px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-2 whitespace-nowrap shrink-0 min-h-[36px] ${
               subTab === 'vendors'
                 ? 'bg-[var(--vibe-accent-1)] text-white'
                 : 'bg-[var(--vibe-surface-sub)] text-[var(--vibe-text-sub)]'
             }`}
           >
-            <Store className="w-4 h-4" />
+            <Store className="w-4 h-4 shrink-0" />
             <span>Penjual UMKM ({vendors.length})</span>
           </button>
           <button
             type="button"
             onClick={() => setSubTab('couriers')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-2 ${
+            className={`px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-2 whitespace-nowrap shrink-0 min-h-[36px] ${
               subTab === 'couriers'
                 ? 'bg-[var(--vibe-accent-1)] text-white'
                 : 'bg-[var(--vibe-surface-sub)] text-[var(--vibe-text-sub)]'
             }`}
           >
-            <Truck className="w-4 h-4" />
+            <Truck className="w-4 h-4 shrink-0" />
             <span>Kurir Kalurahan ({couriers.length})</span>
           </button>
           <button
             type="button"
             onClick={() => setSubTab('customers')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-2 ${
+            className={`px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-2 whitespace-nowrap shrink-0 min-h-[36px] ${
               subTab === 'customers'
                 ? 'bg-[var(--vibe-accent-1)] text-white'
                 : 'bg-[var(--vibe-surface-sub)] text-[var(--vibe-text-sub)]'
             }`}
           >
-            <Users className="w-4 h-4" />
+            <Users className="w-4 h-4 shrink-0" />
             <span>Data Warga ({customers.length})</span>
           </button>
           <button
             type="button"
             onClick={() => setSubTab('reviews')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-2 ${
+            className={`px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-2 whitespace-nowrap shrink-0 min-h-[36px] ${
               subTab === 'reviews'
                 ? 'bg-[var(--vibe-accent-1)] text-white'
                 : 'bg-[var(--vibe-surface-sub)] text-[var(--vibe-text-sub)]'
             }`}
           >
-            <Star className="w-4 h-4" />
+            <Star className="w-4 h-4 shrink-0" />
             <span>Ulasan ({reviews.length})</span>
           </button>
         </div>
@@ -241,7 +242,7 @@ export default function AdminPartnersTab({
                 logoUrl: '',
               })
             }
-            className="px-4 py-2.5 rounded-xl bg-[var(--vibe-text-main)] text-white text-xs font-black inline-flex items-center gap-2"
+            className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[var(--vibe-text-main)] text-white text-xs font-black inline-flex items-center justify-center gap-2 shrink-0 min-h-[38px]"
           >
             <Plus className="w-4 h-4" />
             <span>Tambah UMKM</span>
@@ -251,16 +252,21 @@ export default function AdminPartnersTab({
         {subTab === 'couriers' && (
           <button
             type="button"
-            onClick={() =>
+            onClick={() => {
+              setCourierModalError(null)
               setCourierModal({
                 name: '',
                 phone: '',
                 pin: '123456',
                 isActive: true,
                 statusMessage: '',
+                vehicleInfo: '',
+                plateNumber: '',
+                photoAssetId: '',
+                photoUrl: '',
               })
-            }
-            className="px-4 py-2.5 rounded-xl bg-[var(--vibe-text-main)] text-white text-xs font-black inline-flex items-center gap-2"
+            }}
+            className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[var(--vibe-text-main)] text-white text-xs font-black inline-flex items-center justify-center gap-2 shrink-0 min-h-[38px]"
           >
             <Plus className="w-4 h-4" />
             <span>Tambah Kurir</span>
@@ -279,7 +285,7 @@ export default function AdminPartnersTab({
                 isVerified: true,
               })
             }
-            className="px-4 py-2.5 rounded-xl bg-[var(--vibe-text-main)] text-white text-xs font-black inline-flex items-center gap-2"
+            className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[var(--vibe-text-main)] text-white text-xs font-black inline-flex items-center justify-center gap-2 shrink-0 min-h-[38px]"
           >
             <Plus className="w-4 h-4" />
             <span>Tambah Warga</span>
@@ -320,6 +326,11 @@ export default function AdminPartnersTab({
                       {v.businessType === 'service' ? 'Jasa & Layanan' : 'Produk Barang'} •{' '}
                       {v.address || 'Pondokrejo'}
                     </p>
+                    {(typeof v.latitude !== 'number' || typeof v.longitude !== 'number') && (
+                      <p className="text-[11px] font-bold text-amber-700 mt-1">
+                        Koordinat lokasi toko belum diatur
+                      </p>
+                    )}
                     {Number(v.ratingCount) > 0 && (
                       <p className="text-[11px] font-black text-amber-600 inline-flex items-center gap-1 mt-1">
                         <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
@@ -458,7 +469,19 @@ export default function AdminPartnersTab({
               <div className="flex justify-end gap-2 pt-3 border-t border-[var(--vibe-border)]">
                 <button
                   type="button"
-                  onClick={() => setCourierModal({ ...c })}
+                  onClick={() => {
+                    setCourierModalError(null)
+                    setCourierModal({
+                      ...c,
+                      name: c.name ?? '',
+                      phone: c.phone ?? '',
+                      pin: c.pin ?? '123456',
+                      statusMessage: c.statusMessage ?? '',
+                      vehicleInfo: c.vehicleInfo ?? '',
+                      plateNumber: c.plateNumber ?? '',
+                      photoUrl: c.photoUrl ?? '',
+                    })
+                  }}
                   className="px-3 py-1.5 rounded-xl bg-[var(--vibe-surface-sub)] text-xs font-black inline-flex items-center gap-1.5"
                 >
                   <Edit3 className="w-3.5 h-3.5" />
@@ -915,15 +938,40 @@ export default function AdminPartnersTab({
       {courierModal && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
           <form
+            noValidate
             onSubmit={async (e) => {
               e.preventDefault()
+              const cleanName = String(courierModal.name ?? '').trim()
+              const cleanPhone = String(courierModal.phone ?? '').trim()
+              const cleanVehicle = String(courierModal.vehicleInfo ?? '').trim()
+              const cleanPlate = String(courierModal.plateNumber ?? '').trim()
+              const missingFields: string[] = []
+              if (!cleanName) missingFields.push('Nama Kurir')
+              if (!cleanPhone) missingFields.push('Nomor WhatsApp')
+              if (!cleanVehicle) missingFields.push('Jenis & Warna Kendaraan')
+              if (!cleanPlate) missingFields.push('Plat Nomor')
+              if (missingFields.length > 0) {
+                setCourierModalError(
+                  `Harap lengkapi seluruh data kurir terlebih dahulu: ${missingFields.join(', ')}.`
+                )
+                return
+              }
+              setCourierModalError(null)
               setBusyId('saving-courier')
-              const res = await saveCourier(courierModal)
+              const res = await saveCourier({
+                ...courierModal,
+                name: cleanName,
+                phone: cleanPhone,
+                vehicleInfo: cleanVehicle,
+                plateNumber: cleanPlate,
+              })
               setBusyId(null)
               if (res.success) {
                 setCourierModal(null)
                 await onRefresh()
-              } else alert(res.error)
+              } else {
+                setCourierModalError(res.error || 'Gagal menyimpan data kurir.')
+              }
             }}
             className="bg-[var(--vibe-surface)] rounded-2xl border border-[var(--vibe-border)] p-6 w-full max-w-md max-h-[90dvh] overflow-y-auto space-y-4"
           >
@@ -933,12 +981,21 @@ export default function AdminPartnersTab({
               </h3>
               <button
                 type="button"
-                onClick={() => setCourierModal(null)}
+                onClick={() => {
+                  setCourierModalError(null)
+                  setCourierModal(null)
+                }}
                 className="p-1.5 rounded-lg bg-[var(--vibe-surface-sub)]"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {courierModalError && (
+              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-bold text-red-700">
+                {courierModalError}
+              </div>
+            )}
 
             <div>
               <label className="block text-xs font-bold text-[var(--vibe-text-sub)] mb-1">
@@ -1010,7 +1067,7 @@ export default function AdminPartnersTab({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-bold text-[var(--vibe-text-sub)] mb-1">
-                  Jenis &amp; Warna Kendaraan
+                  Jenis &amp; Warna Kendaraan *
                 </label>
                 <input
                   type="text"
@@ -1024,7 +1081,7 @@ export default function AdminPartnersTab({
               </div>
               <div>
                 <label className="block text-xs font-bold text-[var(--vibe-text-sub)] mb-1">
-                  Plat Nomor
+                  Plat Nomor *
                 </label>
                 <input
                   type="text"

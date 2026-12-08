@@ -120,6 +120,8 @@ export const orderType = defineType({
         list: [
           { title: 'Belum Dibayar', value: 'unpaid' },
           { title: 'Sudah Dibayar', value: 'paid' },
+          { title: 'Perlu Refund', value: 'refund_pending' },
+          { title: 'Sudah Direfund', value: 'refunded' },
         ],
       },
       initialValue: 'unpaid',
@@ -264,6 +266,49 @@ export const orderType = defineType({
       initialValue: false,
       readOnly: true,
     }),
+    defineField({
+      name: 'shippingDistanceKm',
+      title: 'Jarak Ongkir (km)',
+      type: 'number',
+      readOnly: true,
+    }),
+    defineField({
+      name: 'isDistanceBasedShipping',
+      title: 'Ongkir Berbasis Jarak',
+      type: 'boolean',
+      initialValue: false,
+      readOnly: true,
+    }),
+    defineField({
+      name: 'destinationCoords',
+      title: 'Koordinat Tujuan Pengantaran',
+      type: 'geopoint',
+      readOnly: true,
+    }),
+    defineField({
+      name: 'cancellationReason',
+      title: 'Alasan Pembatalan',
+      type: 'text',
+      rows: 2,
+    }),
+    defineField({
+      name: 'refundRequestedAt',
+      title: 'Waktu Perlu Refund',
+      type: 'datetime',
+      readOnly: true,
+    }),
+    defineField({
+      name: 'refundedAt',
+      title: 'Waktu Refund Selesai',
+      type: 'datetime',
+      readOnly: true,
+    }),
+    defineField({
+      name: 'refundNote',
+      title: 'Catatan Refund',
+      type: 'text',
+      rows: 2,
+    }),
   ],
   preview: {
     select: {
@@ -286,7 +331,11 @@ export const orderType = defineType({
         paymentMethod === 'qris'
           ? paymentStatus === 'paid'
             ? 'QRIS LUNAS'
-            : 'QRIS UNPAID'
+            : paymentStatus === 'refund_pending'
+              ? 'QRIS PERLU REFUND'
+              : paymentStatus === 'refunded'
+                ? 'QRIS REFUNDED'
+                : 'QRIS UNPAID'
           : 'COD'
       return {
         title: `${orderNumber || 'ORD'} - ${customerName || 'Warga'}`,

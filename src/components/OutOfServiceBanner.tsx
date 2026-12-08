@@ -22,15 +22,32 @@ export default function OutOfServiceBanner() {
   useEffect(() => {
     if (hiddenRoute) return
     let active = true
-    getPublicPaymentSettings().then((res) => {
-      if (!active || !res.success || !res.data?.operatingStatus) return
-      setClosedInfo({
-        isOpen: res.data.operatingStatus.isOpen,
-        reason: res.data.operatingStatus.reason,
+
+    const refreshStatus = () => {
+      getPublicPaymentSettings().then((res) => {
+        if (!active || !res.success || !res.data?.operatingStatus) return
+        setClosedInfo({
+          isOpen: res.data.operatingStatus.isOpen,
+          reason: res.data.operatingStatus.reason,
+        })
       })
-    })
+    }
+
+    refreshStatus()
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        refreshStatus()
+      }
+    }
+
+    window.addEventListener('focus', refreshStatus)
+    document.addEventListener('visibilitychange', handleVisibility)
+
     return () => {
       active = false
+      window.removeEventListener('focus', refreshStatus)
+      document.removeEventListener('visibilitychange', handleVisibility)
     }
   }, [pathname, hiddenRoute])
 
@@ -38,13 +55,13 @@ export default function OutOfServiceBanner() {
 
   const msg =
     closedInfo.reason ||
-    'PAWON sedang tutup sementara (Out of Service). Pesanan baru akan dibuka kembali nanti.'
+    'PAWON sedang tutup sementara. Pesanan baru akan dibuka kembali nanti.'
 
   return (
     <>
       <div className="bg-red-600 text-white px-4 py-2.5 text-center text-xs sm:text-sm font-bold flex items-center justify-center gap-2 z-40 print:hidden">
         <AlertTriangle className="w-4 h-4 shrink-0" />
-        <span>PAWON OUT OF SERVICE: {msg}</span>
+        <span>PAWON TUTUP SEMENTARA: {msg}</span>
       </div>
 
       {!toastDismissed && (

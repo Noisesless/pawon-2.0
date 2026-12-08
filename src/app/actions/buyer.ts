@@ -93,7 +93,7 @@ export async function getBuyerOrders(phone: string) {
       paymentStatus,
       courierOfferedAt,
       hasSubmittedReview,
-      "courier": select(!defined(courierOfferedAt) => courier->{
+      "courier": select(status != "cancelled" => courier->{
         name,
         phone,
         vehicleInfo,

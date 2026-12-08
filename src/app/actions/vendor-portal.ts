@@ -173,7 +173,7 @@ export async function getVendorOrders(vendorId: string) {
     const matchingOrders = rawOrders
       .filter((ord) => !(ord.paymentMethod === 'qris' && ord.paymentStatus !== 'paid'))
       .map((ord) => {
-        const safeOrd = ord.courierOfferedAt ? { ...ord, courier: null } : ord
+        const safeOrd = ord.status === 'cancelled' ? { ...ord, courier: null } : ord
         if (safeOrd.orderCategory === 'service') {
           if (safeOrd.serviceItem?.vendorId?.replace(/^drafts\./, '') === cleanVendorId) {
             return safeOrd

@@ -187,9 +187,9 @@ export default function AdminContentTab({
         </div>
 
         {/* Daftar Layanan Inkubator */}
-        <div className="bg-[var(--vibe-surface)] p-4 rounded-2xl border border-[var(--vibe-border)] flex items-center justify-between">
+        <div className="bg-[var(--vibe-surface)] p-3.5 sm:p-4 rounded-2xl border border-[var(--vibe-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <Rocket className="w-5 h-5 text-[var(--vibe-accent-1)]" />
+            <Rocket className="w-5 h-5 text-[var(--vibe-accent-1)] shrink-0" />
             <h3 className="text-sm font-black text-[var(--vibe-text-main)]">
               Program Layanan Inkubator ({incubatorServices.length})
             </h3>
@@ -204,7 +204,7 @@ export default function AdminContentTab({
                 order: incubatorServices.length + 1,
               })
             }
-            className="px-4 py-2 rounded-xl bg-[var(--vibe-text-main)] text-white text-xs font-black inline-flex items-center gap-1.5"
+            className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[var(--vibe-text-main)] text-white text-xs font-black inline-flex items-center justify-center gap-1.5 min-h-[38px]"
           >
             <Plus className="w-4 h-4" />
             <span>Tambah Layanan</span>
@@ -387,30 +387,30 @@ export default function AdminContentTab({
   // MODE 1: CONTENT & BANNERS TAB
   return (
     <div className="space-y-6">
-      <div className="bg-[var(--vibe-surface)] p-4 rounded-2xl border border-[var(--vibe-border)] flex flex-wrap items-center justify-between gap-4">
-        <div className="flex gap-2">
+      <div className="bg-[var(--vibe-surface)] p-3.5 sm:p-4 rounded-2xl border border-[var(--vibe-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap sm:pb-0">
           <button
             type="button"
             onClick={() => setSubTab('banners')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-2 ${
+            className={`px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-2 whitespace-nowrap shrink-0 min-h-[36px] ${
               subTab === 'banners'
                 ? 'bg-[var(--vibe-accent-1)] text-white'
                 : 'bg-[var(--vibe-surface-sub)] text-[var(--vibe-text-sub)]'
             }`}
           >
-            <ImageIcon className="w-4 h-4" />
+            <ImageIcon className="w-4 h-4 shrink-0" />
             <span>Banner Promosi ({banners.length})</span>
           </button>
           <button
             type="button"
             onClick={() => setSubTab('articles')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-2 ${
+            className={`px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-2 whitespace-nowrap shrink-0 min-h-[36px] ${
               subTab === 'articles'
                 ? 'bg-[var(--vibe-accent-1)] text-white'
                 : 'bg-[var(--vibe-surface-sub)] text-[var(--vibe-text-sub)]'
             }`}
           >
-            <FileText className="w-4 h-4" />
+            <FileText className="w-4 h-4 shrink-0" />
             <span>Info & Pengumuman ({articles.length})</span>
           </button>
         </div>
@@ -429,7 +429,7 @@ export default function AdminContentTab({
                 mobileUrl: '',
               })
             }
-            className="px-4 py-2.5 rounded-xl bg-[var(--vibe-text-main)] text-white text-xs font-black inline-flex items-center gap-2"
+            className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[var(--vibe-text-main)] text-white text-xs font-black inline-flex items-center justify-center gap-2 shrink-0 min-h-[38px]"
           >
             <Plus className="w-4 h-4" />
             <span>Tambah Banner</span>
@@ -447,7 +447,7 @@ export default function AdminContentTab({
                 imageUrl: '',
               })
             }
-            className="px-4 py-2.5 rounded-xl bg-[var(--vibe-text-main)] text-white text-xs font-black inline-flex items-center gap-2"
+            className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[var(--vibe-text-main)] text-white text-xs font-black inline-flex items-center justify-center gap-2 shrink-0 min-h-[38px]"
           >
             <Plus className="w-4 h-4" />
             <span>Tulis Info Baru</span>

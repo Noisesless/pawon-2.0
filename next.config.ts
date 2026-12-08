@@ -8,6 +8,11 @@ const withPWA = withPWAInit({
 });
 
 const nextConfig: NextConfig = {
+  experimental: {
+    serverActions: {
+      bodySizeLimit: '10mb',
+    },
+  },
   turbopack: {},
   allowedDevOrigins: ['192.168.1.39', '192.168.1.39:3333', 'localhost:3333'],
   images: {

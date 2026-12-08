@@ -50,11 +50,13 @@ export default function CheckoutPage() {
   const [estimatedShippingFee, setEstimatedShippingFee] = useState<number | null>(null)
   const [estimatedDistanceKm, setEstimatedDistanceKm] = useState<number | null>(null)
   const [gpsLoading, setGpsLoading] = useState(false)
+  const [gpsNotice, setGpsNotice] = useState<string | null>(null)
+  const [checkoutError, setCheckoutError] = useState<string | null>(null)
 
   const effectiveShippingFee = estimatedShippingFee ?? shippingFee
   const effectiveGrandTotal = totalPrice + (items.length > 0 ? effectiveShippingFee : 0)
 
-  // Load existing profile & dynamic QRIS settings
+  // Load existing profile & dynamic QRIS / operating status
   useEffect(() => {
     const savedId = localStorage.getItem('pawon-customerId')
     if (savedId) {
@@ -70,22 +72,28 @@ export default function CheckoutPage() {
       })
     }
 
-    getPublicPaymentSettings().then((res) => {
-      if (res.success && res.data) {
-        setQrisConfig({
-          isQrisEnabled: res.data.isQrisEnabled,
-          qrisMerchantName: res.data.qrisMerchantName,
-          qrisNmid: res.data.qrisNmid,
-          qrisStaticPayload: res.data.qrisStaticPayload,
-          isUsingDemoPayload: res.data.isUsingDemoPayload,
-          qrisTimeoutMinutes: res.data.qrisTimeoutMinutes ?? 20,
-        })
-        if (res.data.operatingStatus) {
-          setOperatingStatus(res.data.operatingStatus)
+    const loadPublicSettings = () => {
+      getPublicPaymentSettings().then((res) => {
+        if (res.success && res.data) {
+          setQrisConfig({
+            isQrisEnabled: res.data.isQrisEnabled,
+            qrisMerchantName: res.data.qrisMerchantName,
+            qrisNmid: res.data.qrisNmid,
+            qrisStaticPayload: res.data.qrisStaticPayload,
+            isUsingDemoPayload: res.data.isUsingDemoPayload,
+            qrisTimeoutMinutes: res.data.qrisTimeoutMinutes ?? 20,
+          })
+          if (res.data.operatingStatus) {
+            setOperatingStatus(res.data.operatingStatus)
+          }
+          setIsDistanceShippingEnabled(Boolean(res.data.isDistanceShippingEnabled))
         }
-        setIsDistanceShippingEnabled(Boolean(res.data.isDistanceShippingEnabled))
-      }
-    })
+      })
+    }
+
+    loadPublicSettings()
+    window.addEventListener('focus', loadPublicSettings)
+    return () => window.removeEventListener('focus', loadPublicSettings)
   }, [])
 
   useEffect(() => {
@@ -106,8 +114,10 @@ export default function CheckoutPage() {
   }, [isDistanceShippingEnabled, destinationPoint, items])
 
   const handleUseGps = () => {
+    setGpsNotice(null)
+    setCheckoutError(null)
     if (!navigator?.geolocation) {
-      alert('Perangkat tidak mendukung GPS. Silakan pilih Dusun tujuan.')
+      setGpsNotice('Perangkat tidak mendukung GPS. Silakan pilih Dusun tujuan di daftar.')
       return
     }
     setGpsLoading(true)
@@ -115,10 +125,11 @@ export default function CheckoutPage() {
       (pos) => {
         setSelectedDusun('')
         setDestinationPoint({ lat: pos.coords.latitude, lng: pos.coords.longitude })
+        setGpsNotice('Titik GPS berhasil terbaca untuk estimasi ongkir.')
         setGpsLoading(false)
       },
       () => {
-        alert('Gagal membaca lokasi GPS. Silakan pilih Dusun tujuan secara manual.')
+        setGpsNotice('Izin GPS belum aktif atau gagal terbaca. Silakan pilih Dusun tujuan.')
         setGpsLoading(false)
       },
       { enableHighAccuracy: true, timeout: 8000 }
@@ -127,6 +138,15 @@ export default function CheckoutPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    setCheckoutError(null)
+
+    if (isDistanceShippingEnabled && !destinationPoint) {
+      setCheckoutError(
+        'Pilih Dusun tujuan atau aktifkan Lokasi Saya agar ongkos kirim dapat dihitung.'
+      )
+      return
+    }
+
     setLoading(true)
 
     // 1. Get or Create Customer Document
@@ -352,14 +372,17 @@ export default function CheckoutPage() {
             {isDistanceShippingEnabled && (
               <div className="p-4 rounded-2xl bg-green-50/70 border border-green-100 space-y-2">
                 <label className="block text-xs font-bold text-green-900">
-                  Pilih Dusun Tujuan / Titik GPS (Untuk Hitung Ongkir Otomatis)
+                  Pilih Dusun Tujuan / Titik GPS (Wajib untuk hitung ongkir)
                 </label>
                 <div className="flex flex-col sm:flex-row gap-2">
                   <select
+                    required={isDistanceShippingEnabled && !destinationPoint}
                     value={selectedDusun}
                     onChange={(e) => {
                       const val = e.target.value
                       setSelectedDusun(val)
+                      setCheckoutError(null)
+                      setGpsNotice(null)
                       const found = PONDOKREJO_DUSUNS.find((d) => d.name === val)
                       setDestinationPoint(found ? { lat: found.lat, lng: found.lng } : null)
                     }}
@@ -382,6 +405,9 @@ export default function CheckoutPage() {
                     <span>Lokasi Saya</span>
                   </button>
                 </div>
+                {gpsNotice && (
+                  <p className="text-xs font-semibold text-slate-600">{gpsNotice}</p>
+                )}
                 {estimatedDistanceKm !== null && (
                   <p className="text-xs font-semibold text-green-800">
                     Estimasi jarak pengantaran: {estimatedDistanceKm} km (Ongkir: Rp{effectiveShippingFee.toLocaleString('id-ID')})
@@ -394,6 +420,13 @@ export default function CheckoutPage() {
               <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-xs font-bold text-red-700 flex items-start gap-2">
                 <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
                 <span>{operatingStatus.reason}</span>
+              </div>
+            )}
+
+            {checkoutError && (
+              <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-xs font-bold text-red-700 flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                <span>{checkoutError}</span>
               </div>
             )}
 

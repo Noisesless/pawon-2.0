@@ -10,17 +10,19 @@ import {
   buildAdminCodLogMessage,
   buildAdminQrisVerifyMessage,
   buildAdminProgressLogMessage,
-  buildSellerOrderMessage,
+  buildAdminRefundAlertMessage,
   buildCourierOfferMessage,
   buildCourierNextStepMessage,
   buildBuyerStatusMessage,
   getStatusLabelId,
   WaItemSummary,
 } from '@/sanity/lib/whatsapp'
+import { notifyVendorsGrouped } from '@/lib/orderNotifications'
 import { APP_SETTINGS_QUERY } from '@/sanity/lib/queries'
 import { DEFAULT_PAWON_STATIC_QRIS, parseQRIS, validateCRC16 } from '@/lib/qrisEngine'
 import { verifyOrderActionToken, normalizePhoneTo62, createPortalSessionToken } from '@/lib/actionToken'
 import { pickNextRoundRobinCourier } from '@/lib/courierAssigner'
+import { evaluateProductOrderTransition } from '@/lib/orderStatus'
 import {
   resolveFinanceConfig,
   computeOrderFinanceSnapshot,
@@ -148,67 +150,6 @@ export async function estimateOrderShipping(
       data: calculateDistanceShipping({ vendorPoints: [], destinationPoint: null, config: null }),
     }
   }
-}
-
-/**
- * Mengelompokkan item pesanan berdasarkan lapak penjual dan mengirim WA berisi item milik masing-masing toko.
- */
-async function notifyVendorsGrouped(
-  baseUrl: string,
-  orderNumber: string,
-  customerName: string,
-  courierName: string | null,
-  rawItems: Array<{
-    name: string
-    quantity: number
-    vendorId?: string
-    vendorName?: string
-    vendorPhone?: string
-  }>,
-  adminFallbackPhone: string
-): Promise<string[]> {
-  const byVendor = new Map<
-    string,
-    { phone: string; vendorName: string; items: WaItemSummary[] }
-  >()
-
-  for (const it of rawItems) {
-    const cleanPhone = normalizePhoneTo62(it.vendorPhone || '')
-    const key = it.vendorId || cleanPhone || it.vendorName || 'umkm'
-    if (!byVendor.has(key)) {
-      byVendor.set(key, {
-        phone: cleanPhone,
-        vendorName: it.vendorName || 'Penjual UMKM',
-        items: [],
-      })
-    }
-    byVendor.get(key)!.items.push({
-      name: it.name,
-      quantity: it.quantity,
-      vendorName: it.vendorName,
-    })
-  }
-
-  const notifiedPhones = new Set<string>()
-  const sellerNames: string[] = []
-
-  for (const group of byVendor.values()) {
-    sellerNames.push(group.vendorName)
-    const msg = buildSellerOrderMessage({
-      baseUrl,
-      orderNumber,
-      customerName,
-      courierName,
-      items: group.items,
-    })
-    const targetPhone = group.phone || normalizePhoneTo62(adminFallbackPhone)
-    if (targetPhone && !notifiedPhones.has(targetPhone)) {
-      notifiedPhones.add(targetPhone)
-      await sendWhatsAppNotification(targetPhone, msg)
-    }
-  }
-
-  return Array.from(new Set(sellerNames))
 }
 
 export async function createOrder(
@@ -351,6 +292,19 @@ export async function createOrder(
       paymentMethod: isQris ? 'qris' : 'cod',
       paymentStatus: 'unpaid',
       status: isQris ? 'pending' : 'processing',
+      shippingDistanceKm: typeof distCalc.distanceKm === 'number' ? distCalc.distanceKm : null,
+      isDistanceBasedShipping: Boolean(distCalc.isDistanceBased),
+      ...(destinationCoords &&
+      typeof destinationCoords.lat === 'number' &&
+      typeof destinationCoords.lng === 'number'
+        ? {
+            destinationCoords: {
+              _type: 'geopoint',
+              lat: destinationCoords.lat,
+              lng: destinationCoords.lng,
+            },
+          }
+        : {}),
       estimatedPrepMinutes,
       estimatedDeliveryMinutes,
       ...(!isQris ? { processingAt: nowIso } : {}),
@@ -395,6 +349,7 @@ export async function createOrder(
         return {
           name: i.name,
           quantity: i.quantity,
+          price: i.price,
           vendorId: meta?.vendor?._id,
           vendorName: meta?.vendor?.name || i.vendorName,
           vendorPhone: meta?.vendor?.phone,
@@ -425,14 +380,16 @@ export async function createOrder(
         await sendWhatsAppNotification(formData.phone, buyerQrisMsg)
       } else {
         // COD: Otomatis penuh -> notif ke Penjual, Kurir giliran, Pembeli, dan WA Admin hanya Log
-        // Nama kurir belum dicantumkan ke Pembeli/Penjual sebelum kurir benar-benar Terima Order
+        // Identitas kurir giliran langsung diinfokan dengan keterangan menunggu konfirmasi
+        const queuedCourierName = roundRobinResult.courier?.name || null
         const sellerNames = await notifyVendorsGrouped(
           baseUrl,
           orderNumber,
           formData.name,
-          null,
+          queuedCourierName,
           enrichedItems,
-          adminPhone
+          adminPhone,
+          false
         )
 
         const prepEta = computeOrderEtaInfo({
@@ -442,12 +399,15 @@ export async function createOrder(
           estimatedPrepMinutes,
           estimatedDeliveryMinutes,
         })
+        const courierStatusText = queuedCourierName
+          ? `kurir giliran (${queuedCourierName}) sedang menunggu konfirmasi tugas`
+          : 'sistem sedang mencarikan kurir pengantar'
         const buyerCodMsg = buildBuyerStatusMessage({
           baseUrl,
           orderNumber,
           customerName: formData.name,
           headline: 'PESANAN COD DITERIMA',
-          body: `Terima kasih telah berbelanja di PAWON Pondokrejo. Pesanan COD Anda sebesar Rp${effectiveTotalAmount.toLocaleString('id-ID')} sudah diteruskan ke penjual dan sistem sedang mencarikan kurir pengantar.${prepEta ? ` ${prepEta.summaryText}.` : ''}`,
+          body: `Terima kasih telah berbelanja di PAWON Pondokrejo. Pesanan COD Anda sebesar Rp${effectiveTotalAmount.toLocaleString('id-ID')} sudah diteruskan ke penjual dan ${courierStatusText}.${prepEta ? ` ${prepEta.summaryText}.` : ''}`,
           items: items.map((i) => ({ name: i.name, quantity: i.quantity })),
         })
         await sendWhatsAppNotification(formData.phone, buyerCodMsg)
@@ -462,6 +422,7 @@ export async function createOrder(
             deliveryAddress: formData.address,
             paymentMethod: 'cod',
             totalAmount: effectiveTotalAmount,
+            sellerSubtotal: finSnap.productSubtotal,
             items: enrichedItems,
           })
           await sendWhatsAppNotification(roundRobinResult.courier.phone, courierMsg)
@@ -507,7 +468,7 @@ export async function updateOrderStatus(
     const [order, settings] = await Promise.all([
       writeClient.fetch(
         `*[_type == "order" && orderNumber == $orderNumber][0]{
-          _id, orderNumber, orderCategory, customerName, customerPhone, deliveryAddress,
+          _id, _rev, orderNumber, orderCategory, customerName, customerPhone, deliveryAddress,
           totalAmount, shippingFee, paymentMethod, paymentStatus, status,
           productSubtotal, courierCommissionAmount, kalurahanFeeAmount, exceededFloatCash,
           courierOfferedAt, rejectedCourierIds,
@@ -552,14 +513,43 @@ export async function updateOrderStatus(
       }
     }
 
-    // Cegah perubahan status pesanan yang sudah selesai atau dibatalkan
-    if (
-      (order.status === 'completed' || order.status === 'cancelled') &&
-      newStatus !== 'admin_override'
-    ) {
+    // Cegah perubahan status pesanan yang sudah selesai/dibatalkan atau langkah mundur (anti-stale WA link)
+    const atomicPatch = (id: string, rev?: string | null) => {
+      let patchBuilder: any = writeClient.patch(id)
+      if (rev && typeof patchBuilder.ifRevisionId === 'function') {
+        patchBuilder = patchBuilder.ifRevisionId(rev)
+      }
+      return patchBuilder
+    }
+
+    const actionRole =
+      actionGuard?.role === 'admin' ||
+      actionGuard?.role === 'seller' ||
+      actionGuard?.role === 'courier' ||
+      actionGuard?.role === 'buyer'
+        ? actionGuard.role
+        : undefined
+
+    const transition =
+      newStatus === 'paid' || newStatus === 'processing_cod' || newStatus === 'reject'
+        ? {
+            allowed: order.status !== 'completed' && order.status !== 'cancelled',
+            effectiveStatus: newStatus,
+            reason: `Pesanan ini sudah berstatus "${getStatusLabelId(order.status)}" dan tidak dapat diubah lagi.`,
+          }
+        : evaluateProductOrderTransition({
+            currentStatus: order.status,
+            nextStatus: newStatus,
+            role: actionRole,
+            courierOfferedAt: order.courierOfferedAt,
+          })
+
+    if (!transition.allowed && newStatus !== 'admin_override') {
       return {
         success: false,
-        error: `Pesanan ini sudah berstatus "${getStatusLabelId(order.status)}" dan tidak dapat diubah lagi.`,
+        error:
+          transition.reason ||
+          `Pesanan ini sudah berstatus "${getStatusLabelId(order.status)}" dan tidak dapat diubah lagi.`,
       }
     }
 
@@ -567,12 +557,19 @@ export async function updateOrderStatus(
     const cleanItems: WaItemSummary[] = (order.items || []).map((i: any) => ({
       name: i.product?.name || 'Produk',
       quantity: i.quantity || 1,
+      price: i.price || 0,
       vendorName: i.product?.vendor?.name,
       vendorAddress: i.product?.vendor?.address,
       vendorPhone: i.product?.vendor?.phone,
       vendorLat: i.product?.vendor?.latitude ?? null,
       vendorLng: i.product?.vendor?.longitude ?? null,
     }))
+    const orderSellerSubtotal =
+      Number(order.productSubtotal) ||
+      cleanItems.reduce(
+        (sum, it) => sum + (Number(it.price) || 0) * (Number(it.quantity) || 0),
+        0
+      )
     const itemsText = cleanItems.map((i) => `- ${i.name} (x${i.quantity})`).join('\n')
 
     const courierVehicleLabel = [order.courier?.vehicleInfo, order.courier?.plateNumber]
@@ -584,6 +581,7 @@ export async function updateOrderStatus(
     const enrichedForSeller = (order.items || []).map((i: any) => ({
       name: i.product?.name || 'Produk',
       quantity: i.quantity || 1,
+      price: i.price || 0,
       vendorId: i.product?.vendor?._id,
       vendorName: i.product?.vendor?.name,
       vendorPhone: i.product?.vendor?.phone,
@@ -619,7 +617,7 @@ export async function updateOrderStatus(
         patchFields.courier = { _type: 'reference', _ref: rr.courier._id }
         patchFields.courierOfferedAt = nowIso
       }
-      await writeClient.patch(order._id).set(patchFields).commit()
+      await atomicPatch(order._id, order._rev).set(patchFields).commit()
 
       const prepEta = computeOrderEtaInfo({
         orderCategory: order.orderCategory,
@@ -629,7 +627,12 @@ export async function updateOrderStatus(
         estimatedDeliveryMinutes,
       })
 
-      // Notif Pembeli (belum mencantumkan nama kurir sebelum kurir Terima Order)
+      const queuedCourierName = rr.courier?.name || null
+      const courierStatusNotice = queuedCourierName
+        ? `kurir giliran (${queuedCourierName}) sedang menunggu konfirmasi tugas`
+        : 'sistem sedang mencarikan kurir pengantar'
+
+      // Notif Pembeli (mencantumkan kurir giliran dengan keterangan status konfirmasi)
       const buyerMsg = buildBuyerStatusMessage({
         baseUrl,
         orderNumber,
@@ -638,7 +641,7 @@ export async function updateOrderStatus(
           newStatus === 'paid'
             ? 'PEMBAYARAN QRIS DIKONFIRMASI'
             : 'PESANAN COD DIPROSES',
-        body: `${newStatus === 'paid' ? 'Pembayaran QRIS Anda sudah diterima.' : 'Pesanan COD Anda sudah dikonfirmasi.'} Barang sedang disiapkan penjual dan sistem sedang mencarikan kurir pengantar.${prepEta ? ` ${prepEta.summaryText}.` : ''}`,
+        body: `${newStatus === 'paid' ? 'Pembayaran QRIS Anda sudah diterima.' : 'Pesanan COD Anda sudah dikonfirmasi.'} Barang sedang disiapkan penjual dan ${courierStatusNotice}.${prepEta ? ` ${prepEta.summaryText}.` : ''}`,
         items: cleanItems,
       })
       await sendWhatsAppNotification(order.customerPhone, buyerMsg)
@@ -648,9 +651,10 @@ export async function updateOrderStatus(
         baseUrl,
         orderNumber,
         order.customerName,
-        null,
+        queuedCourierName,
         enrichedForSeller,
-        adminPhone
+        adminPhone,
+        false
       )
 
       // Notif Kurir Giliran
@@ -664,6 +668,7 @@ export async function updateOrderStatus(
           deliveryAddress: order.deliveryAddress,
           paymentMethod: order.paymentMethod === 'qris' ? 'qris' : 'cod',
           totalAmount: order.totalAmount || 0,
+          sellerSubtotal: orderSellerSubtotal,
           items: cleanItems,
         })
         await sendWhatsAppNotification(rr.courier.phone, courierOffer)
@@ -715,10 +720,9 @@ export async function updateOrderStatus(
 
       if (rrNext.courier) {
         const nowIso = new Date().toISOString()
-        await writeClient
-          .patch(order._id)
+        await atomicPatch(order._id, order._rev)
           .set({
-            status: 'processing',
+            status: order.status === 'shipped' ? 'shipped' : 'processing',
             courier: { _type: 'reference', _ref: rrNext.courier._id },
             courierOfferedAt: nowIso,
             rejectedCourierIds: nextRejected,
@@ -734,6 +738,7 @@ export async function updateOrderStatus(
           deliveryAddress: order.deliveryAddress,
           paymentMethod: order.paymentMethod === 'qris' ? 'qris' : 'cod',
           totalAmount: order.totalAmount || 0,
+          sellerSubtotal: orderSellerSubtotal,
           items: cleanItems,
           notice: `Dialihkan dari ${prevCourierName} kepada Anda sesuai giliran berikutnya.`,
         })
@@ -754,8 +759,7 @@ export async function updateOrderStatus(
       }
 
       // Semua kurir aktif menolak dalam 1 putaran
-      await writeClient
-        .patch(order._id)
+      await atomicPatch(order._id, order._rev)
         .set({
           courierOfferedAt: null,
           rejectedCourierIds: nextRejected,
@@ -763,11 +767,17 @@ export async function updateOrderStatus(
         .unset(['courier'])
         .commit()
 
+      const isPaidQrisReject =
+        order.paymentMethod === 'qris' && order.paymentStatus === 'paid'
       const adminAlert = buildAdminProgressLogMessage({
         orderNumber,
         customerName: order.customerName,
-        stageLabel: 'Butuh Penugasan Kurir Manual',
-        detail: `${prevCourierName} menolak tugas dan seluruh kurir aktif sudah mendapat penawaran. Silakan atur kurir melalui Pusat Kendali Admin.`,
+        stageLabel: isPaidQrisReject
+          ? 'Butuh Penugasan Kurir / Cek Refund QRIS'
+          : 'Butuh Penugasan Kurir Manual',
+        detail: isPaidQrisReject
+          ? `${prevCourierName} menolak tugas dan seluruh kurir aktif sudah mendapat penawaran. Pesanan ini SUDAH LUNAS QRIS (Rp${Math.round(order.totalAmount || 0).toLocaleString('id-ID')}) - tugaskan kurir manual atau batalkan untuk proses refund.`
+          : `${prevCourierName} menolak tugas dan seluruh kurir aktif sudah mendapat penawaran. Silakan atur kurir melalui Pusat Kendali Admin.`,
         itemsSummary: itemsText,
       })
       await sendWhatsAppNotification(adminPhone, adminAlert)
@@ -798,25 +808,29 @@ export async function updateOrderStatus(
     // 3. Kurir Menerima Order (Menuju Penjual)
     if (newStatus === 'accepted') {
       const acceptedAt = new Date().toISOString()
-      await writeClient
-        .patch(order._id)
-        .set({ status: 'accepted', acceptedAt, courierOfferedAt: null })
+      const acceptedNextStatus =
+        transition.effectiveStatus === 'shipped' ? 'shipped' : 'accepted'
+      await atomicPatch(order._id, order._rev)
+        .set({ status: acceptedNextStatus, acceptedAt, courierOfferedAt: null })
         .commit()
 
       const activeCourierName = order.courier?.name || 'Kurir PAWON'
       const activeCourierLabel = formatCourierLabel(activeCourierName)
       const activeCourierId = order.courier?._id || courierId || ''
 
-      // Kabari Kurir dengan langkah lanjutan (Ambil / Antar + Lokasi Penjemputan Toko)
+      // Kabari Kurir dengan langkah lanjutan (Ambil / Antar + Lokasi Penjemputan Toko + Tagihan)
       if (order.courier?.phone) {
         const nextCourierMsg = buildCourierNextStepMessage({
           baseUrl,
           orderNumber,
           courierId: activeCourierId,
           courierName: activeCourierName,
-          stage: 'accepted',
+          stage: acceptedNextStatus === 'shipped' ? 'shipped' : 'accepted',
           customerName: order.customerName,
           deliveryAddress: order.deliveryAddress,
+          paymentMethod: order.paymentMethod === 'qris' ? 'qris' : 'cod',
+          totalAmount: order.totalAmount || 0,
+          sellerSubtotal: orderSellerSubtotal,
           items: cleanItems,
         })
         await sendWhatsAppNotification(order.courier.phone, nextCourierMsg)
@@ -877,7 +891,7 @@ export async function updateOrderStatus(
         shippedUpdates.courierOfferedAt = null
       }
 
-      await writeClient.patch(order._id).set(shippedUpdates).commit()
+      await atomicPatch(order._id, order._rev).set(shippedUpdates).commit()
 
       const activeCourierName = order.courier?.name || 'Kurir PAWON'
       const activeCourierLabel = formatCourierLabel(activeCourierName)
@@ -895,6 +909,7 @@ export async function updateOrderStatus(
             deliveryAddress: order.deliveryAddress,
             paymentMethod: order.paymentMethod === 'qris' ? 'qris' : 'cod',
             totalAmount: order.totalAmount || 0,
+            sellerSubtotal: orderSellerSubtotal,
             items: cleanItems,
             notice: 'Barang sudah disiapkan penjual dan siap diambil sekarang.',
           })
@@ -908,6 +923,9 @@ export async function updateOrderStatus(
             stage: 'shipped',
             customerName: order.customerName,
             deliveryAddress: order.deliveryAddress,
+            paymentMethod: order.paymentMethod === 'qris' ? 'qris' : 'cod',
+            totalAmount: order.totalAmount || 0,
+            sellerSubtotal: orderSellerSubtotal,
             items: cleanItems,
           })
           await sendWhatsAppNotification(order.courier.phone, nextCourierMsg)
@@ -950,8 +968,7 @@ export async function updateOrderStatus(
     // 5. Kurir Mulai Mengantar ke Alamat Pembeli
     if (newStatus === 'delivering') {
       const deliveringAt = new Date().toISOString()
-      await writeClient
-        .patch(order._id)
+      await atomicPatch(order._id, order._rev)
         .set({ status: 'delivering', deliveringAt, courierOfferedAt: null })
         .commit()
 
@@ -996,6 +1013,8 @@ export async function updateOrderStatus(
             stage: 'delivering',
             customerName: order.customerName,
             deliveryAddress: order.deliveryAddress,
+            paymentMethod: order.paymentMethod === 'qris' ? 'qris' : 'cod',
+            totalAmount: order.totalAmount || 0,
           })
         )
       }
@@ -1016,8 +1035,7 @@ export async function updateOrderStatus(
 
     // 6. Barang Sudah Diserahkan Kurir -> Tunggu Konfirmasi Pembeli
     if (newStatus === 'delivered') {
-      await writeClient
-        .patch(order._id)
+      await atomicPatch(order._id, order._rev)
         .set({ status: 'delivered', deliveredAt: new Date().toISOString(), courierOfferedAt: null })
         .commit()
 
@@ -1049,9 +1067,20 @@ export async function updateOrderStatus(
     }
 
     // 7. Selesai (completed), Dibatalkan (cancelled), atau Kendala (problem)
+    const isPaidQrisRefund =
+      newStatus === 'cancelled' &&
+      order.paymentMethod === 'qris' &&
+      order.paymentStatus === 'paid'
     const patchUpdates: Record<string, any> = {
       status: newStatus,
       courierOfferedAt: null,
+    }
+    if (newStatus === 'cancelled') {
+      if (note) patchUpdates.cancellationReason = note
+      if (isPaidQrisRefund) {
+        patchUpdates.paymentStatus = 'refund_pending'
+        patchUpdates.refundRequestedAt = new Date().toISOString()
+      }
     }
     if (newStatus === 'completed') {
       if (order.paymentMethod !== 'qris') {
@@ -1069,7 +1098,7 @@ export async function updateOrderStatus(
       patchUpdates.kalurahanFeeAmount = finSnap.kalurahanFeeAmount
       patchUpdates.exceededFloatCash = finSnap.exceededFloatCash
     }
-    await writeClient.patch(order._id).set(patchUpdates).commit()
+    await atomicPatch(order._id, order._rev).set(patchUpdates).commit()
 
     if (newStatus === 'completed') {
       // Tambah rekor transaksi berhasil warga
@@ -1131,13 +1160,27 @@ export async function updateOrderStatus(
           orderNumber,
           customerName: order.customerName,
           headline: 'PESANAN DIBATALKAN',
-          body: `Mohon maaf, pesanan Anda dibatalkan${note ? ` (${note})` : ''}. Anda dapat memilih produk serupa di etalase PAWON.`,
+          body: isPaidQrisRefund
+            ? `Mohon maaf, pesanan QRIS Anda dibatalkan${note ? ` (${note})` : ''}. Dana pembayaran QRIS sebesar Rp${Math.round(order.totalAmount || 0).toLocaleString('id-ID')} masuk antrean refund dan akan segera dikembalikan oleh Admin PAWON Pondokrejo.`
+            : `Mohon maaf, pesanan Anda dibatalkan${note ? ` (${note})` : ''}. Anda dapat memilih produk serupa di etalase PAWON.`,
         })
       )
       if (order.courier?.phone) {
         await sendWhatsAppNotification(
           order.courier.phone,
           `*PAWON PONDOKREJO - PESANAN DIBATALKAN*\n--------------------------------\nNo. Pesanan : ${orderNumber}\n\nPesanan atas nama ${order.customerName} dibatalkan dan pengantaran tidak perlu dilanjutkan.`
+        )
+      }
+      if (isPaidQrisRefund) {
+        await sendWhatsAppNotification(
+          adminPhone,
+          buildAdminRefundAlertMessage({
+            baseUrl,
+            orderNumber,
+            customerName: order.customerName,
+            totalAmount: order.totalAmount || 0,
+            reason: note || 'Pesanan QRIS dibatalkan setelah pembayaran diterima.',
+          })
         )
       }
     }
@@ -1154,8 +1197,15 @@ export async function updateOrderStatus(
     )
 
     return { success: true }
-  } catch (error) {
+  } catch (error: any) {
     console.error('Update status failed:', error)
+    const msg = String(error?.message || '')
+    if (error?.statusCode === 409 || /revision/i.test(msg)) {
+      return {
+        success: false,
+        error: 'Status pesanan baru saja diperbarui proses lain. Muat ulang halaman dan coba lagi.',
+      }
+    }
     return { success: false, error: 'Gagal memperbarui status pesanan.' }
   }
 }
@@ -1193,8 +1243,11 @@ export async function getOrderPickupDetails(orderNumber: string) {
         deliveryAddress,
         paymentMethod,
         totalAmount,
+        productSubtotal,
+        shippingDistanceKm,
         items[]{
           quantity,
+          price,
           product->{
             name,
             vendor->{ name, address, phone, latitude, longitude }
@@ -1225,6 +1278,12 @@ export async function getOrderPickupDetails(orderNumber: string) {
       })
     }
 
+    const fallbackSubtotal = (ord.items || []).reduce(
+      (sum: number, it: any) =>
+        sum + (Number(it.price) || 0) * (Number(it.quantity) || 1),
+      0
+    )
+
     return {
       success: true,
       data: {
@@ -1234,6 +1293,9 @@ export async function getOrderPickupDetails(orderNumber: string) {
         deliveryAddress: ord.deliveryAddress,
         paymentMethod: ord.paymentMethod,
         totalAmount: ord.totalAmount,
+        sellerSubtotal: Number(ord.productSubtotal) || fallbackSubtotal,
+        shippingDistanceKm:
+          typeof ord.shippingDistanceKm === 'number' ? ord.shippingDistanceKm : null,
         pickups: Array.from(map.values()),
       },
     }

@@ -169,9 +169,9 @@ export default function AdminDashboardPage() {
     let reason: string | undefined
     if (nextClosed) {
       const input = window.prompt(
-        'Aktifkan Tutup Serentak PAWON (Out of Service)?\n\nMasukkan pesan pengumuman untuk warga (atau biarkan standar):',
+        'Aktifkan Tutup Serentak PAWON?\n\nMasukkan pesan pengumuman untuk warga (atau biarkan standar):',
         dashboardData.appSettings?.operatingClosedMessage ||
-          'PAWON sedang tutup sementara (Out of Service). Pesanan baru akan dibuka kembali nanti.'
+          'PAWON sedang tutup sementara. Pesanan baru akan dibuka kembali nanti.'
       )
       if (input === null) return
       reason = input
@@ -320,90 +320,126 @@ export default function AdminDashboardPage() {
     <div className="min-h-screen bg-[var(--vibe-background)] pb-20 print:bg-white print:pb-0">
       {/* Header */}
       <header className="bg-[var(--vibe-surface)] border-b border-[var(--vibe-border)] sticky top-0 z-40 print:hidden">
-        <div className="container mx-auto px-4 py-4 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-[var(--vibe-accent-1)] text-white rounded-xl flex items-center justify-center">
+        <div className="container mx-auto px-3 sm:px-4 py-3 sm:py-4 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 bg-[var(--vibe-accent-1)] text-white rounded-xl flex items-center justify-center shrink-0">
               <Package className="w-5 h-5" />
             </div>
-            <div>
-              <h1 className="font-black text-[var(--vibe-text-main)] leading-none">
+            <div className="min-w-0">
+              <h1 className="text-sm sm:text-base font-black text-[var(--vibe-text-main)] leading-tight truncate">
                 Admin PAWON
               </h1>
-              <p className="text-[11px] text-[var(--vibe-text-sub)] font-bold mt-1">
+              <p className="text-[11px] text-[var(--vibe-text-sub)] font-bold truncate">
                 Kalurahan Pondokrejo
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               disabled={togglingService}
               onClick={handleToggleOutOfService}
-              className={`px-3 py-2 rounded-xl text-xs font-black inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 ${
+              className={`hidden sm:inline-flex px-3 py-2 rounded-xl text-xs font-black items-center gap-1.5 transition-colors disabled:opacity-50 whitespace-nowrap ${
                 dashboardData.appSettings?.isMaintenance
                   ? 'bg-red-600 text-white hover:bg-red-700'
                   : 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'
               }`}
-              title="Buka / Tutup Serentak Seluruh Layanan Belanja PAWON"
+              title="Buka atau tutup layanan belanja PAWON"
             >
               {togglingService ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
               ) : (
-                <Power className="w-4 h-4" />
+                <Power className="w-4 h-4 shrink-0" />
               )}
               <span>
                 {dashboardData.appSettings?.isMaintenance
-                  ? 'Out of Service (Klik Buka)'
+                  ? 'PAWON Tutup (Klik Buka)'
                   : 'Tutup Serentak PAWON'}
               </span>
             </button>
             <Link
               href="/"
-              className="px-3 py-2 rounded-xl bg-[var(--vibe-surface-sub)] text-[var(--vibe-text-sub)] hover:text-[var(--vibe-text-main)] text-xs font-black inline-flex items-center gap-1.5 transition-colors"
+              className="p-2 sm:px-3 sm:py-2 min-w-[36px] min-h-[36px] rounded-xl bg-[var(--vibe-surface-sub)] text-[var(--vibe-text-sub)] hover:text-[var(--vibe-text-main)] text-xs font-black inline-flex items-center justify-center gap-1.5 transition-colors"
               title="Buka Etalase Warga"
             >
-              <ExternalLink className="w-4 h-4" />
+              <ExternalLink className="w-4 h-4 shrink-0" />
               <span className="hidden sm:inline">Lihat Toko</span>
             </Link>
             <button
               type="button"
               onClick={() => window.print()}
-              className="p-2.5 rounded-xl bg-blue-50 text-blue-600 hover:bg-blue-100 transition-colors"
+              className="p-2 sm:p-2.5 min-w-[36px] min-h-[36px] rounded-xl bg-blue-50 text-blue-600 hover:bg-blue-100 transition-colors inline-flex items-center justify-center"
               title="Cetak Laporan Pesanan"
             >
-              <Printer className="w-5 h-5" />
+              <Printer className="w-4 h-4 sm:w-5 sm:h-5" />
             </button>
             <button
               type="button"
               onClick={() => loadAllData(true)}
-              className="p-2.5 rounded-xl bg-[var(--vibe-surface-sub)] text-[var(--vibe-text-sub)] hover:text-[var(--vibe-text-main)] transition-colors"
+              className="p-2 sm:p-2.5 min-w-[36px] min-h-[36px] rounded-xl bg-[var(--vibe-surface-sub)] text-[var(--vibe-text-sub)] hover:text-[var(--vibe-text-main)] transition-colors inline-flex items-center justify-center"
               title="Sinkronkan Data"
             >
               <RefreshCw
-                className={`w-5 h-5 ${refreshing ? 'animate-spin' : ''}`}
+                className={`w-4 h-4 sm:w-5 sm:h-5 ${refreshing ? 'animate-spin' : ''}`}
               />
             </button>
             <button
               type="button"
               onClick={handleLogout}
-              className="p-2.5 rounded-xl bg-red-50 text-red-600 hover:bg-red-100 transition-colors"
+              className="p-2 sm:p-2.5 min-w-[36px] min-h-[36px] rounded-xl bg-red-50 text-red-600 hover:bg-red-100 transition-colors inline-flex items-center justify-center"
               title="Keluar"
             >
-              <LogOut className="w-5 h-5" />
+              <LogOut className="w-4 h-4 sm:w-5 sm:h-5" />
             </button>
           </div>
         </div>
 
-        {/* 6-Tab Navigation Bar */}
-        <div className="container mx-auto px-4 pb-3 overflow-x-auto">
-          <nav className="flex items-center gap-2 min-w-max">
+        {/* Mobile Out of Service Action Strip */}
+        <div className="sm:hidden px-3 pb-2.5">
+          <button
+            type="button"
+            disabled={togglingService}
+            onClick={handleToggleOutOfService}
+            className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-black flex items-center justify-between gap-2 transition-colors disabled:opacity-50 ${
+              dashboardData.appSettings?.isMaintenance
+                ? 'bg-red-600 text-white'
+                : 'bg-amber-50 text-amber-900 border border-amber-200'
+            }`}
+          >
+            <span className="inline-flex items-center gap-2 min-w-0">
+              {togglingService ? (
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+              ) : (
+                <Power className="w-4 h-4 shrink-0" />
+              )}
+              <span className="truncate">
+                {dashboardData.appSettings?.isMaintenance
+                  ? 'PAWON Sedang Tutup Sementara'
+                  : 'Tutup Serentak PAWON'}
+              </span>
+            </span>
+            <span
+              className={`px-2 py-0.5 rounded-lg text-[11px] font-black shrink-0 ${
+                dashboardData.appSettings?.isMaintenance
+                  ? 'bg-white/20 text-white'
+                  : 'bg-amber-200/70 text-amber-950'
+              }`}
+            >
+              {dashboardData.appSettings?.isMaintenance ? 'Buka' : 'Aktifkan'}
+            </span>
+          </button>
+        </div>
+
+        {/* 8-Tab Navigation Bar */}
+        <div className="container mx-auto px-3 sm:px-4 pb-3 overflow-x-auto no-scrollbar">
+          <nav className="flex items-center gap-1.5 sm:gap-2 min-w-max">
             {navItems.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`px-4 py-2.5 rounded-xl text-xs font-black transition-colors inline-flex items-center gap-2 ${
+                className={`px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-black transition-colors inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 min-h-[36px] ${
                   activeTab === item.id
                     ? 'bg-[var(--vibe-text-main)] text-white'
                     : 'bg-[var(--vibe-surface-sub)] text-[var(--vibe-text-sub)] hover:text-[var(--vibe-text-main)]'
@@ -423,7 +459,7 @@ export default function AdminDashboardPage() {
       </header>
 
       {/* Main Content */}
-      <main className="container mx-auto px-4 mt-6 print:hidden">
+      <main className="container mx-auto px-3 sm:px-4 mt-4 sm:mt-6 print:hidden">
         {activeTab === 'orders' && (
           <AdminOrdersTab
             orders={dashboardData.orders}

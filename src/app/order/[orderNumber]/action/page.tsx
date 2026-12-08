@@ -36,6 +36,10 @@ export default function OrderActionPage({ params }: Props) {
   const [pickupInfo, setPickupInfo] = useState<{
     customerName?: string
     deliveryAddress?: string
+    paymentMethod?: string
+    totalAmount?: number
+    sellerSubtotal?: number
+    shippingDistanceKm?: number | null
     pickups: PickupLocationGroup[]
   } | null>(null)
 
@@ -46,6 +50,10 @@ export default function OrderActionPage({ params }: Props) {
         setPickupInfo({
           customerName: res.data.customerName,
           deliveryAddress: res.data.deliveryAddress,
+          paymentMethod: res.data.paymentMethod,
+          totalAmount: res.data.totalAmount,
+          sellerSubtotal: res.data.sellerSubtotal,
+          shippingDistanceKm: res.data.shippingDistanceKm,
           pickups: res.data.pickups,
         })
       }
@@ -91,9 +99,38 @@ export default function OrderActionPage({ params }: Props) {
           </div>
         ))}
         {pickupInfo.deliveryAddress && (
-          <p className="text-xs font-bold text-slate-700 pt-1 border-t border-blue-100">
-            Antar ke: {pickupInfo.customerName} ({pickupInfo.deliveryAddress})
-          </p>
+          <div className="pt-2 border-t border-blue-100 space-y-1">
+            <p className="text-xs font-bold text-slate-700">
+              Antar ke: {pickupInfo.customerName} ({pickupInfo.deliveryAddress})
+            </p>
+            {typeof pickupInfo.sellerSubtotal === 'number' && pickupInfo.sellerSubtotal > 0 && (
+              <p className="text-xs font-bold text-slate-700">
+                Bayar Tunai ke Penjual:{' '}
+                <span className="font-black text-slate-900">
+                  Rp{Math.round(pickupInfo.sellerSubtotal).toLocaleString('id-ID')}
+                </span>
+              </p>
+            )}
+            {pickupInfo.paymentMethod && (
+              <p className="text-xs font-bold">
+                {pickupInfo.paymentMethod === 'qris' ? (
+                  <span className="text-green-700 font-black">
+                    Tagih Pembeli: LUNAS VIA QRIS (Rp 0 - Jangan Tagih Tunai)
+                  </span>
+                ) : (
+                  <span className="text-slate-900 font-black">
+                    Tagih Pembeli (COD): Rp
+                    {Number(pickupInfo.totalAmount || 0).toLocaleString('id-ID')} (Tagih Tunai)
+                  </span>
+                )}
+              </p>
+            )}
+            {typeof pickupInfo.shippingDistanceKm === 'number' && (
+              <p className="text-[11px] font-bold text-slate-500">
+                Jarak pengiriman terukur: {pickupInfo.shippingDistanceKm} km
+              </p>
+            )}
+          </div>
         )}
       </div>
     )

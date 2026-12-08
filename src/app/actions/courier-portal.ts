@@ -128,6 +128,10 @@ export async function getCourierOrders(courierId: string) {
       customerPhone,
       deliveryAddress,
       totalAmount,
+      shippingFee,
+      productSubtotal,
+      shippingDistanceKm,
+      isDistanceBasedShipping,
       paymentMethod,
       paymentStatus,
       status,
@@ -135,6 +139,7 @@ export async function getCourierOrders(courierId: string) {
       _createdAt,
       items[]{
         quantity,
+        price,
         "product": product->{
           name,
           "vendorName": vendor->name,

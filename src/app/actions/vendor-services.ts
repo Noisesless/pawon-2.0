@@ -2,6 +2,7 @@
 
 import { createClient } from 'next-sanity'
 import { adminDeleteDocument } from './admin'
+import { sanitizeSlug } from '@/lib/slug'
 
 const writeClient = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
@@ -40,7 +41,7 @@ export async function createVendorService(vendorId: string, data: {
   categoryIds?: string[]
 }) {
   try {
-    const slug = data.name.toLowerCase().replace(/\s+/g, '-').slice(0, 200) + '-' + Math.random().toString(36).substr(2, 5)
+    const slug = sanitizeSlug(data.name, true)
     
     const doc: any = {
       _type: 'service',

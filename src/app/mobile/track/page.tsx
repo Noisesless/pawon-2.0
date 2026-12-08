@@ -116,7 +116,15 @@ export default function MobileTrackLandingPage() {
 
   const getStatusText = (status: string, paymentMethod: string, paymentStatus: string) => {
     if (status === 'completed') return 'Selesai'
-    if (status === 'cancelled') return 'Batal'
+    if (status === 'cancelled') {
+      if (paymentMethod === 'qris' && (paymentStatus === 'refund_pending' || paymentStatus === 'paid')) {
+        return 'Perlu Refund'
+      }
+      if (paymentMethod === 'qris' && paymentStatus === 'refunded') {
+        return 'Sudah Direfund'
+      }
+      return 'Batal'
+    }
     if (status === 'problem') return 'Kendala'
     if (paymentMethod === 'qris' && paymentStatus === 'unpaid') return 'Bayar QRIS'
     if (status === 'pending') return 'Pending'
@@ -126,7 +134,16 @@ export default function MobileTrackLandingPage() {
 
   const getStatusColor = (status: string, paymentMethod: string, paymentStatus: string) => {
     if (status === 'completed') return 'bg-green-100 text-green-700 border-green-200'
-    if (status === 'cancelled' || status === 'problem') return 'bg-red-100 text-red-700 border-red-200'
+    if (status === 'cancelled') {
+      if (paymentMethod === 'qris' && (paymentStatus === 'refund_pending' || paymentStatus === 'paid')) {
+        return 'bg-purple-100 text-purple-800 border-purple-200'
+      }
+      if (paymentMethod === 'qris' && paymentStatus === 'refunded') {
+        return 'bg-slate-100 text-slate-700 border-slate-200'
+      }
+      return 'bg-red-100 text-red-700 border-red-200'
+    }
+    if (status === 'problem') return 'bg-red-100 text-red-700 border-red-200'
     if (paymentMethod === 'qris' && paymentStatus === 'unpaid') return 'bg-yellow-100 text-yellow-800 border-yellow-200'
     if (status === 'pending') return 'bg-yellow-50 text-yellow-700 border-yellow-200'
     if (status === 'delivering') return 'bg-blue-100 text-blue-700 border-blue-200'
@@ -243,11 +260,16 @@ export default function MobileTrackLandingPage() {
                           Rp{order.totalAmount.toLocaleString('id-ID')}
                         </div>
                         {order.courier?.name && (
-                          <p className="text-[11px] font-bold text-green-700 inline-flex items-center gap-1 mt-0.5">
+                          <p
+                            className={`text-[11px] font-bold inline-flex items-center gap-1 mt-0.5 ${
+                              order.courierOfferedAt ? 'text-amber-700' : 'text-green-700'
+                            }`}
+                          >
                             <Truck className="w-3 h-3 shrink-0" />
                             <span>
                               {order.courier.name}
                               {order.courier.plateNumber ? ` • ${order.courier.plateNumber}` : ''}
+                              {order.courierOfferedAt ? ' (Menunggu Konfirmasi)' : ''}
                             </span>
                           </p>
                         )}

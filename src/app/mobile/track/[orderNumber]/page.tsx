@@ -1,6 +1,6 @@
 import { sanityFetch } from '@/sanity/lib/live'
 import { ORDER_BY_NUMBER_QUERY } from '@/sanity/lib/queries'
-import { isCourierConfirmedForOrder } from '@/lib/courierAssigner'
+import { hasAssignedCourier, isCourierConfirmedForOrder } from '@/lib/courierAssigner'
 import { notFound } from 'next/navigation'
 import {
   MapPin,
@@ -171,6 +171,30 @@ export default async function MobileOrderDetailPage({ params }: Props) {
           />
         )}
 
+        {order.paymentMethod === 'qris' &&
+          (order.paymentStatus === 'refund_pending' ||
+            (order.status === 'cancelled' && order.paymentStatus === 'paid')) && (
+            <div className="mb-6 rounded-[2rem] border border-purple-200 bg-purple-50 p-5 text-purple-900 space-y-1">
+              <p className="text-xs font-black">Pengembalian Dana (Refund QRIS) Diproses</p>
+              <p className="text-xs font-bold leading-relaxed">
+                Dana QRIS Rp{Number(order.totalAmount || 0).toLocaleString('id-ID')} sudah masuk,
+                tetapi pesanan dibatalkan
+                {order.cancellationReason ? ` (${order.cancellationReason})` : ''}. Admin PAWON
+                akan segera memproses refund Anda.
+              </p>
+            </div>
+          )}
+
+        {order.paymentMethod === 'qris' && order.paymentStatus === 'refunded' && (
+          <div className="mb-6 rounded-[2rem] border border-green-200 bg-green-50 p-5 text-green-900 space-y-1">
+            <p className="text-xs font-black">Dana QRIS Sudah Direfund</p>
+            <p className="text-xs font-bold leading-relaxed">
+              Dana Rp{Number(order.totalAmount || 0).toLocaleString('id-ID')} telah dikembalikan
+              oleh Admin PAWON{order.refundNote ? ` (${order.refundNote})` : ''}.
+            </p>
+          </div>
+        )}
+
         {/* Order Info */}
         <div className="space-y-8">
           <div>
@@ -264,7 +288,11 @@ export default async function MobileOrderDetailPage({ params }: Props) {
                   {order.paymentMethod === 'qris'
                     ? order.paymentStatus === 'paid'
                       ? 'Total QRIS (Lunas)'
-                      : 'Total QRIS (Menunggu Verifikasi)'
+                      : order.paymentStatus === 'refund_pending'
+                        ? 'Total QRIS (Menunggu Refund)'
+                        : order.paymentStatus === 'refunded'
+                          ? 'Total QRIS (Sudah Direfund)'
+                          : 'Total QRIS (Menunggu Verifikasi)'
                     : 'Total COD'}
                 </span>
                 <span className="text-xl font-black text-green-700">
@@ -275,46 +303,63 @@ export default async function MobileOrderDetailPage({ params }: Props) {
           </div>
 
           {/* Courier Info */}
-          {!isService && isCourierConfirmedForOrder(order) ? (
-            <div className="bg-slate-900 rounded-[2.5rem] p-8 text-white relative overflow-hidden">
-              <div className="relative z-10">
-                <h4 className="text-xs font-black uppercase tracking-[0.2em] text-green-400 mb-4">
-                  Informasi Kurir
-                </h4>
-                <div className="flex items-center gap-4 mb-6">
-                  {order.courier.photoUrl ? (
-                    <img
-                      src={order.courier.photoUrl}
-                      alt={order.courier.name}
-                      className="w-14 h-14 rounded-2xl object-cover border border-white/20 flex-shrink-0"
-                    />
-                  ) : (
-                    <div className="bg-white/20 p-3 rounded-2xl flex-shrink-0">
-                      <Truck className="w-6 h-6 text-white" />
+          {!isService && hasAssignedCourier(order) ? (
+            (() => {
+              const courierConfirmed = isCourierConfirmedForOrder(order)
+              return (
+                <div className="bg-slate-900 rounded-[2.5rem] p-8 text-white relative overflow-hidden">
+                  <div className="relative z-10">
+                    <h4
+                      className={`text-xs font-black uppercase tracking-[0.2em] mb-4 ${
+                        courierConfirmed ? 'text-green-400' : 'text-amber-300'
+                      }`}
+                    >
+                      {courierConfirmed
+                        ? 'Kurir yang Bertugas'
+                        : 'Kurir Giliran (Menunggu Konfirmasi)'}
+                    </h4>
+                    <div className="flex items-center gap-4 mb-6">
+                      {order.courier.photoUrl ? (
+                        <img
+                          src={order.courier.photoUrl}
+                          alt={order.courier.name}
+                          className="w-14 h-14 rounded-2xl object-cover border border-white/20 flex-shrink-0"
+                        />
+                      ) : (
+                        <div className="bg-white/20 p-3 rounded-2xl flex-shrink-0">
+                          <Truck className="w-6 h-6 text-white" />
+                        </div>
+                      )}
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-black text-lg">{order.courier.name}</p>
+                          <RatingBadge
+                            compact
+                            avg={order.courier.ratingAvg}
+                            count={order.courier.ratingCount}
+                          />
+                        </div>
+                        <p className="text-slate-300 text-xs font-bold">
+                          {[order.courier.vehicleInfo, order.courier.plateNumber]
+                            .filter(Boolean)
+                            .join(' • ') || 'Kurir Kalurahan Pondokrejo'}
+                        </p>
+                      </div>
                     </div>
-                  )}
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-black text-lg">{order.courier.name}</p>
-                      <RatingBadge compact avg={order.courier.ratingAvg} count={order.courier.ratingCount} />
-                    </div>
-                    <p className="text-slate-300 text-xs font-bold">
-                      {[order.courier.vehicleInfo, order.courier.plateNumber]
-                        .filter(Boolean)
-                        .join(' • ') || 'Kurir Kalurahan Pondokrejo'}
-                    </p>
+                    {order.courier.phone && (
+                      <a
+                        href={`https://wa.me/${order.courier.phone}`}
+                        className="inline-flex items-center gap-2 bg-green-600 text-white font-black px-6 py-3 rounded-xl text-sm active:scale-95 transition-all"
+                      >
+                        <Phone className="w-4 h-4" />
+                        Hubungi Kurir
+                      </a>
+                    )}
                   </div>
+                  <div className="absolute top-0 right-0 w-32 h-32 bg-green-500/10 blur-2xl rounded-full -mr-16 -mt-16" />
                 </div>
-                <a
-                  href={`https://wa.me/${order.courier.phone}`}
-                  className="inline-flex items-center gap-2 bg-green-600 text-white font-black px-6 py-3 rounded-xl text-sm active:scale-95 transition-all"
-                >
-                  <Phone className="w-4 h-4" />
-                  Hubungi Kurir
-                </a>
-              </div>
-              <div className="absolute top-0 right-0 w-32 h-32 bg-green-500/10 blur-2xl rounded-full -mr-16 -mt-16" />
-            </div>
+              )
+            })()
           ) : (
             !isService &&
             ['processing', 'shipped', 'accepted'].includes(order.status) && (
@@ -323,10 +368,9 @@ export default async function MobileOrderDetailPage({ params }: Props) {
                   <Search className="w-5 h-5" />
                 </div>
                 <div>
-                  <p className="font-black text-slate-900 text-sm">Menunggu Konfirmasi Kurir</p>
+                  <p className="font-black text-slate-900 text-sm">Menunggu Penugasan Kurir</p>
                   <p className="text-xs text-slate-600 font-medium mt-1 leading-relaxed">
-                    Pesanan Anda sedang ditawarkan ke kurir aktif. Nama kurir muncul otomatis
-                    setelah kurir menerima tugas.
+                    Sistem sedang mencarikan kurir aktif terdekat untuk pesanan Anda.
                   </p>
                 </div>
               </div>
