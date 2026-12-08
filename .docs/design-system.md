@@ -1,7 +1,7 @@
 # Sistem Desain Visual PAWON (Design System)
 
 **Pasar Warga Pondokrejo — Single Source of Truth Visual & Token Komponen**
-*Terakhir disinkronkan: 2026-12-04*
+*Terakhir disinkronkan: 2026-12-08*
 
 ---
 
@@ -61,7 +61,9 @@ PAWON mengusung nuansa **Agri-Commerce & Village Warmth** dengan hijau persawaha
 ## 3. Component Registry & Viewport Standar
 
 - **`DynamicQrisCard` & `TrackQrisPaymentBox`**: Menampilkan kartu QRIS dinamis dengan countdown `expiresAt` persisten, tombol salin nominal, unduh PNG, dan tombol **Cek Status Pembayaran QRIS**.
-- **`PwaInstallToast`**: Banner/toast pemasangan aplikasi Android PWA dengan pratinjau `/pwa-toast.png`.
+- **`PwaInstallToast` & `OutOfServiceBanner`**: Toast pemasangan aplikasi PWA Android dan banner/toast status tutup serentak PAWON pada etalase publik.
+- **`RatingBadge`, `OrderReviewForm`, `VendorReviewsSection`, & `OrderEtaBanner`**: Komponen bintang rating (`Star`), ulasan pembeli, dan info estimasi waktu penyiapan/pengiriman WIB berbasis token `var(--vibe-*)`.
+- **`ProductCard` (`TOKO TUTUP` Guard)**: Menampilkan bintang toko dan menonaktifkan tombol keranjang bila toko tutup diakses langsung.
 - **Android 3M (`360px` / `393px` / `412px`) & Laptop (`1366×768`)**:
   - Memakai `min-h-[100dvh]`, `overflow-x: clip`, `.no-scrollbar`, `viewportFit: 'cover'`, dan `env(safe-area-inset-bottom)`.
   - Panduan (`/manual/*`) responsif penuh (`p-5 sm:p-8 md:p-12`, `pl-0 sm:pl-11`).

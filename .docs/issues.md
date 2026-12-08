@@ -1,7 +1,7 @@
 # Pelacak Isu & Catatan Teknis (Issues Tracker)
 
 **Pasar Warga Pondokrejo — Pelacakan Masalah, Bug, & Riwayat Penyelesaian**
-*Terakhir disinkronkan: 2026-12-04*
+*Terakhir disinkronkan: 2026-12-08*
 
 ---
 
@@ -30,6 +30,18 @@
 ---
 
 ## RESOLVED ISSUES (Terbaru — FIFO Ringkas)
+
+### [ISS-026] Toko Tutup Muncul di Etalase & Ranking Dinamis "Paling Laris" dari Order Nyata
+- **Status**: RESOLVED (2026-12-08, Commit `b2b9160`)
+- **Komponen**: `src/sanity/lib/queries.ts`, `src/lib/bestSellers.ts`, `src/app/page.tsx`, `src/app/mobile/page.tsx`, `src/components/ProductCard.tsx`, `src/__tests__/bestSellers.test.ts`
+- **Solusi**:
+  1. Menambahkan filter `vendor->isOpen != false` / `isOpen != false` di seluruh kueri etalase utama (`PRODUCTS_QUERY`, `BEST_SELLERS_QUERY`, `PROMO_PRODUCTS_QUERY`, `SERVICES_QUERY`, `VENDORS_QUERY`, `CATEGORIES_QUERY`) serta menonaktifkan Add-to-Cart di `ProductCard` bila toko tutup diakses langsung.
+  2. Menambahkan `ORDER_PRODUCT_FREQUENCY_QUERY` & `computeDynamicBestSellers()` agar seksi **Paling Laris** di beranda desktop & mobile otomatis diisi oleh produk aktif yang paling sering dan paling banyak diorder warga.
+
+### [ISS-025] Tutup Serentak PAWON, Bintang & Ulasan Toko/Kurir, Identitas Kurir Lengkap, ETA Pesanan, & Fonnte Delay
+- **Status**: RESOLVED (2026-12-08, Commit `ae5d1e4`)
+- **Komponen**: `admin/page.tsx`, `AdminPartnersTab.tsx`, `AdminSettingsQrisTab.tsx`, `OutOfServiceBanner.tsx`, `reviewType.ts`, `reviews.ts`, `RatingBadge.tsx`, `OrderReviewForm.tsx`, `VendorReviewsSection.tsx`, `orderEta.ts`, `OrderEtaBanner.tsx`, `order.ts`, `buyer.ts`, `whatsapp.ts`, `cart/page.tsx`, `mobile/cart/page.tsx`, `track/*`, `vendor/*`
+- **Solusi**: Menambah tombol header 1-klik **Tutup Serentak PAWON** + banner/toast `Out of Service` & kunci Checkout Keranjang; skema `review` + bintang toko/kurir + ulasan order `completed` + moderasi Admin; kelengkapan kendaraan/plat/WA kurir di pesan WA & daftar `/track`; estimasi waktu penyiapan (`15`m) & pengiriman (`20`m) berbasis pengaturan Admin; serta jeda `delay: '2-5'` detik di Fonnte API.
 
 ### [ISS-024] QRIS Belum Tampil di `/track/[orderNumber]`, Sesi Otomatis Pembeli & Timeout QRIS 20 Menit
 - **Status**: RESOLVED (2026-12-04, Commit `d29124c` & `a513d93`)

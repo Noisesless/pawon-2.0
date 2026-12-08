@@ -1,7 +1,7 @@
 # Spesifikasi API & Server Actions PAWON
 
 **Pasar Warga Pondokrejo — Integrasi Endpoint, Engine, & Logika Server**
-*Terakhir disinkronkan: 2026-12-04*
+*Terakhir disinkronkan: 2026-12-08*
 
 Aplikasi PAWON mengombinasikan **REST Route Handlers** (diagnostik & cron worker), **Core Library Engines** (`src/lib/*`), dan **Next.js Server Actions** (`'use server'`).
 
@@ -28,6 +28,8 @@ Aplikasi PAWON mengombinasikan **REST Route Handlers** (diagnostik & cron worker
 | `src/lib/courierFinanceEngine.ts` | `resolveFinanceConfig`, `assignOrderSettlementPeriodKey`, `isOrderEligibleForCashLedger`, `computeOrderFinanceSnapshot`, `computeCourierLedgerSummary`, `syncDailyCourierSettlements` | Hitung kas awal kurir (`Rp100.000`), split ongkir (`4000:2000`), dana talangan, cutoff `16:00 WIB`, peringatan `24 jam`, dan blokir `48 jam`. |
 | `src/lib/shippingCalculator.ts` | `PONDOKREJO_DUSUNS`, `calculateDistanceShipping` | Kalkulasi ongkir berbasis jarak GPS/Dusun pembeli ke titik koordinat lapak penjual. |
 | `src/lib/operatingHours.ts` | `getStoreOperatingStatus` | Validasi jam operasional PAWON (mode pemeliharaan & jam buka-tutup WIB). |
+| `src/lib/orderEta.ts` | `computeOrderEtaInfo`, `formatWibTime` | Menghitung estimasi waktu selesai penyiapan & pengiriman dalam zona waktu WIB (`Asia/Jakarta`). |
+| `src/lib/bestSellers.ts` | `computeDynamicBestSellers` | Mengurutkan produk toko buka berdasarkan frekuensi & kuantitas pesanan non-batal terbanyak. |
 
 ---
 
@@ -57,7 +59,9 @@ Semua mutasi menulis langsung ke dokumen *published* Sanity via `SANITY_API_WRIT
 - `syncCourierSettlementsAction`, `confirmCourierSettlementAction`, `resetCourierFinanceLedgerAction`: Rekonsiliasi kas harian, pencabutan blokir kurir, dan reset periode buku kas.
 - `uploadAdminImage`: Unggah gambar ke Sanity Asset CDN.
 - `adminDeleteDocument(docId, { force? })`: Zero-draft delete dengan deteksi referrer Sanity (`requiresForce: true`, `refCount`) dan mode `force: true` (melepas referensi order/settlement sambil menyisipkan `*NameSnapshot`).
-- `saveAppSettings(...)`: Menyimpan pengaturan global termasuk `sopQrisTimeoutMinutes`, `sopCourierTimeoutMinutes`, jarak ongkir, jam operasional, dan QRIS.
+- `adminToggleOutOfService(isClosed, reason?)`: Saklar 1-klik **Tutup Serentak PAWON** pada header Admin.
+- `adminDeleteReview(reviewId)`: Menghapus ulasan publik dan menghitung ulang rata-rata rating toko/kurir.
+- `saveAppSettings(...)`: Menyimpan pengaturan global termasuk `sopQrisTimeoutMinutes`, `sopCourierTimeoutMinutes`, `estimatedPrepMinutes`, `estimatedDeliveryMinutes`, jarak ongkir, jam operasional, dan QRIS.
 - Full CRUD Zero-Draft: `saveVendor`, `saveCourier`, `saveCustomer`, `saveProduct`, `saveService`, `saveCategory`, `saveBanner`, `saveArticle`, `saveIncubatorService`, `saveIncubatorSettings`.
 
 ### D. Portal Penjual (`/lapak` — `vendor.ts`, `vendor-portal.ts`, `vendor-products.ts`, `vendor-services.ts`)
@@ -70,16 +74,17 @@ Semua mutasi menulis langsung ke dokumen *published* Sanity via `SANITY_API_WRIT
 ### E. Portal Kurir (`/kurir` — `courier.ts`, `courier-portal.ts`)
 - `registerCourier`, `getCourierByPhone` (+ token 14 hari), `resumeCourierSession`, `updateCourierStatus`, `getCourierOrders` (dilengkapi daftar lokasi penjemputan penjual + Google Maps), `getCourierFinanceSummary`.
 
-### F. Warga & Pembeli (`/track` — `customer.ts`, `buyer.ts`, `buyer-order.ts`)
+### F. Warga, Pembeli & Ulasan (`/track` — `customer.ts`, `buyer.ts`, `buyer-order.ts`, `reviews.ts`)
 - `getOrCreateCustomer`, `getCustomerById`
-- `loginBuyer(phone, pin)`, `verifyBuyerSession(phone, token)`, `getBuyerOrders(phone)` *(semuanya mendukung `getPhoneLookupVariants` + snapshot nama)*, `changeBuyerPin`.
+- `loginBuyer(phone, pin)`, `verifyBuyerSession(phone, token)`, `getBuyerOrders(phone)` *(semuanya mendukung `getPhoneLookupVariants`, snapshot nama, & identitas kurir terkonfirmasi)*, `changeBuyerPin`.
 - `completeOrder`.
+- `submitOrderReviews`, `getVendorPublicReviews`: Simpan rating 1–5 & komentar untuk toko/kurir setelah `completed`, lalu perbarui agregat `ratingAvg`/`ratingCount`.
 
 ---
 
 ## 4. Layanan Gateway WhatsApp Fonnte (`src/sanity/lib/whatsapp.ts`)
 
-Seluruh template pesan bebas emoji mentah UI dengan normalisasi nomor tujuan ke `628...`:
+Seluruh template pesan bebas emoji mentah UI dengan normalisasi nomor tujuan ke `628...` dan parameter anti-ban `delay: '2-5'` detik:
 - `sendWhatsAppNotification(target, message)`
 - `formatOrderMessage`, `formatServiceOrderMessage`
 - `buildCourierOfferMessage` *(memuat alamat jemput lapak, WA penjual, & tautan Google Maps)*, `buildCourierNextStepMessage` *(1-link `Ambil & Mulai Antar`)*

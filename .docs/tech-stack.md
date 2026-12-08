@@ -1,7 +1,7 @@
 # Inventaris Tech Stack & Dependensi PAWON
 
 **Pasar Warga Pondokrejo — Package Inventory, Lockfile Integrity, & Runtime Baseline**
-*Terakhir disinkronkan: 2026-12-04 (Commit acuan: `a513d93`)*
+*Terakhir disinkronkan: 2026-12-08 (Commit acuan: `b2b9160`)*
 
 ---
 
@@ -40,7 +40,7 @@
 
 | Paket | Versi (`package.json`) | Fungsi Utama |
 |---|---|---|
-| `vitest` | `^4.1.6` | Test runner unit & contract test (`npx vitest run` — 8 berkas, 29 uji) |
+| `vitest` | `^4.1.6` | Test runner unit & contract test (`npx vitest run` — 10 berkas, 33 uji) |
 | `@testing-library/react` | `^16.3.2` | Uji komponen UI (`AddToCartButton.test.tsx`) |
 | `@testing-library/jest-dom` | `^6.9.1` | Assertion DOM untuk Vitest |
 | `@testing-library/user-event` | `^14.6.1` | Simulasi interaksi pengguna pada komponen React |
@@ -61,3 +61,4 @@ Mengikuti prinsip *Inline-First*, logika domain inti dibangun tanpa library ekst
 - **Courier Round-Robin & Guard**: `src/lib/courierAssigner.ts` (`pickNextRoundRobinCourier` & `isCourierConfirmedForOrder`).
 - **Courier Float & Settlement**: `src/lib/courierFinanceEngine.ts` (pembukuan `16:00 WIB`, dana talangan, blokir `48 jam`).
 - **Distance Shipping & Operating Hours**: `src/lib/shippingCalculator.ts`, `src/lib/operatingHours.ts`.
+- **Order ETA & Dynamic Best Sellers**: `src/lib/orderEta.ts` (estimasi waktu siapkan/kirim WIB), `src/lib/bestSellers.ts` (ranking Paling Laris otomatis dari frekuensi order).

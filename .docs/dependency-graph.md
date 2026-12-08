@@ -1,7 +1,7 @@
 # Graf Dependensi & Analisis Dampak
 
 **Pasar Warga Pondokrejo — Peta Ketergantungan Modul & Komponen**
-*Terakhir disinkronkan: 2026-12-04*
+*Terakhir disinkronkan: 2026-12-08*
 
 ---
 
@@ -34,6 +34,10 @@
 | `src/components/DynamicQrisCard.tsx` | `qrisEngine.ts`, `qrcode.react` | `/checkout`, `/mobile/checkout`, `TrackQrisPaymentBox.tsx` | **Sedang** | Render QRIS dinamis, countdown `expiresAt` server-accurate, & ekspor kartu PNG. |
 | `src/components/TrackQrisPaymentBox.tsx` | `DynamicQrisCard.tsx`, `order.ts` | `/track/[orderNumber]`, `/mobile/track/[orderNumber]` | **Sedang** | Menampilkan QRIS belum bayar pada link WA + auto-poll 4 detik & `router.refresh()`. |
 | `src/components/PwaInstallToast.tsx` | Browser PWA Events | `src/app/layout.tsx` | **Rendah** | Toast pasang aplikasi HP dengan preview `/pwa-toast.png`. |
+| `src/components/OutOfServiceBanner.tsx` | `order.ts` (`getPublicPaymentSettings`) | `src/app/layout.tsx` | **Sedang** | Banner & toast *Out of Service* saat `isMaintenance` aktif / di luar jam operasional. |
+| `src/app/actions/reviews.ts` & `OrderReviewForm.tsx` | `next-sanity`, `admin.ts` | `/track/[orderNumber]`, `/vendor/[slug]`, `/admin` | **Sedang** | Simpan & moderasi bintang 1–5 + ulasan toko/kurir serta agregasi cache `ratingAvg`. |
+| `src/lib/orderEta.ts` & `OrderEtaBanner.tsx` | Pure TS (`Asia/Jakarta`) | `order.ts`, `/track/[orderNumber]`, `/mobile/track/[orderNumber]` | **Rendah** | Hitung & tampilkan estimasi waktu selesai penyiapan/pengiriman (WIB). |
+| `src/lib/bestSellers.ts` | Pure TS (`types`) | `src/app/page.tsx`, `src/app/mobile/page.tsx` | **Rendah** | Urutkan produk toko buka berdasarkan frekuensi pesanan nyata (*Paling Laris*). |
 
 ---
 
@@ -42,4 +46,4 @@
 - `src/app/api/version/route.ts`, `src/app/api/debug-couriers/route.ts`
 - `src/app/manual/{admin,kurir,pembeli,penjual}/page.tsx`
 - `src/app/info/page.tsx` & `[slug]/page.tsx`
-- `src/__tests__/*.test.ts` & `src/app/actions/order.test.ts` (8 berkas, 29 unit/contract test Vitest)
+- `src/__tests__/*.test.ts` & `src/app/actions/order.test.ts` (10 berkas, 33 unit/contract test Vitest)

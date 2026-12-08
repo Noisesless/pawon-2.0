@@ -1,7 +1,7 @@
 # Arsitektur Sistem PAWON
 
 **Pasar Warga Pondokrejo — Platform Marketplace & Layanan Kalurahan**
-*Terakhir disinkronkan: 2026-12-04*
+*Terakhir disinkronkan: 2026-12-08*
 
 Dokumen ini mendokumentasikan arsitektur teknis aplikasi **PAWON**, mencakup aliran data makro, alur pembayaran Dynamic QRIS EMVCo beserta timeout otomatis, automasi SOP pesanan (`instrumentation.ts` & cron), strategi multi-device (Desktop vs Mobile `/mobile/*` + PWA), integrasi WhatsApp Fonnte, serta sesi autentikasi 14 hari.
 
@@ -58,7 +58,7 @@ graph TD
 ### Penjelasan Lapisan:
 1. **Presentation Layer (Next.js 16)**:
    - **Server-First Components** untuk beranda, katalog, kabar kalurahan, dan detail pesanan (`/track/[orderNumber]`, `/mobile/track/[orderNumber]`) menggunakan `sanityFetch()` berbasis `connection()` + `cache: 'no-store'`.
-   - **Client Components** terisolasi untuk keranjang (`CartContext`), kartu QRIS dinamis (`DynamicQrisCard`, `TrackQrisPaymentBox`), notifikasi instalasi (`PwaInstallToast`), 8 tab `/admin`, `/lapak`, dan `/kurir`.
+   - **Client Components** terisolasi untuk keranjang (`CartContext`), banner/toast tutup (`OutOfServiceBanner`), kartu QRIS dinamis (`DynamicQrisCard`, `TrackQrisPaymentBox`), bintang/ulasan (`OrderReviewForm`, `RatingBadge`), notifikasi instalasi (`PwaInstallToast`), 8 tab `/admin`, `/lapak`, dan `/kurir`.
 2. **Business Logic, Payment & Automation Layer**:
    - **Server Actions (`src/app/actions/*`)**: Pusat mutasi Sanity memakai `SANITY_API_WRITE_TOKEN` (termasuk Zero-Draft Admin Center & Portal Penjual/Kurir/Pembeli).
    - **Alur Hybrid COD vs Dynamic QRIS (`order.ts`, `checkout`, `track`)**:
@@ -73,9 +73,11 @@ graph TD
 3. **Database & Snapshot Arsip (Sanity.io Zero-Draft)**:
    - Seluruh perubahan ditulis langsung ke dokumen *published* (mempublikasikan & membersihkan `drafts.*`).
    - Penghapusan produk, jasa, UMKM, kurir, atau warga dengan `force: true` (`adminDeleteDocument`, `deleteVendorProduct`, `deleteVendorService`) melepaskan referensi sambil menyimpan `productNameSnapshot`, `serviceNameSnapshot`, `vendorNameSnapshot`, dan `courierNameSnapshot` agar riwayat transaksi tidak rusak.
-4. **Sesi Portal 14 Hari & Gateway WhatsApp**:
+4. **Sesi Portal 14 Hari, Gateway WhatsApp, & Perlindungan Operasional**:
    - Token sesi HMAC (`createPortalSessionToken`, TTL 14 hari) tersimpan di `localStorage` untuk Admin (`/admin`), Penjual (`/lapak`), Kurir (`/kurir`), dan Pembeli (`pawon_buyer_session`, otomatis dibuat saat checkout).
-   - Gateway Fonnte mengirim pesan teks bersih (0 emoji UI) dengan tautan aksi bertanda tangan HMAC (`?k=...`).
+   - Gateway Fonnte mengirim pesan teks bersih (0 emoji UI) dengan parameter jeda acak `delay: '2-5'` detik (anti-ban WhatsApp) dan tautan aksi bertanda tangan HMAC (`?k=...`).
+   - **Tutup Serentak PAWON (*Out of Service*)**: Tombol 1-klik di header Admin (`adminToggleOutOfService`) mengaktifkan `isMaintenance` seketika, memunculkan banner + toast peringatan publik dan mengunci Checkout di Keranjang, tanpa memutus penyelesaian order yang sudah terlanjur masuk.
+   - **Etalase Toko Buka, Paling Laris Dinamis, ETA, & Ulasan**: Katalog beranda menyaring produk/jasa dari toko yang sedang tutup (`vendor->isOpen != false`); seksi **Paling Laris** diranking otomatis dari frekuensi order nyata (`bestSellers.ts`); pembeli melihat estimasi waktu penyiapan & pengiriman WIB (`orderEta.ts`) serta dapat memberi bintang 1–5 & ulasan toko/kurir setelah pesanan `completed` (`reviews.ts`).
 
 ---
 

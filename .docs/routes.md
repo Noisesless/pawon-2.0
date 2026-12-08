@@ -1,7 +1,7 @@
 # Peta Rute & Middleware PAWON
 
 **Pasar Warga Pondokrejo — Navigasi Halaman, API, & Device Routing**
-*Terakhir disinkronkan: 2026-12-04*
+*Terakhir disinkronkan: 2026-12-08*
 
 ---
 
@@ -10,9 +10,9 @@
 ### A. Desktop & Universal Views
 | Route Path | File Path | Fungsi & Fitur Utama | Auth / Peran | Status |
 |---|---|---|---|---|
-| `/` | `src/app/page.tsx` | Beranda etalase produk, jasa, promo, kabar, & akses login | Publik | STABLE |
-| `/admin` | `src/app/admin/page.tsx` | Pusat Kendali Admin 8-Tab Zero-Draft (Orders/SOP, Keuangan Kurir, Mitra & Warga, Peta UMKM, Katalog, Konten, Inkubator, Pengaturan & QRIS) | PIN Admin (Sesi 14 hari) | STABLE |
-| `/cart` | `src/app/cart/page.tsx` | Keranjang belanja warga & estimasi ongkir | Publik | STABLE |
+| `/` | `src/app/page.tsx` | Beranda etalase toko buka (`isOpen != false`), Paling Laris dinamis dari order, banner Out of Service | Publik | STABLE |
+| `/admin` | `src/app/admin/page.tsx` | Pusat Kendali Admin 8-Tab + tombol 1-klik **Tutup Serentak PAWON** + moderasi Ulasan + setting ETA | PIN Admin (Sesi 14 hari) | STABLE |
+| `/cart` | `src/app/cart/page.tsx` | Keranjang belanja warga, estimasi ongkir, & pengaman blokir Checkout saat PAWON tutup | Publik | STABLE |
 | `/categories` | `src/app/categories/page.tsx` | Katalog kategori produk & jasa | Publik | STABLE |
 | `/checkout` | `src/app/checkout/page.tsx` | Form Alamat & Patokan Rumah, COD / Dynamic QRIS terkunci sebelum `paid`, auto-simpan sesi pembeli | Publik / Warga | STABLE |
 | `/info`, `/info/[slug]` | `src/app/info/...` | Kabar & panduan Kalurahan Pondokrejo | Publik | STABLE |
@@ -26,8 +26,8 @@
 | `/services`, `/service/[slug]` | `src/app/service...` | Katalog & detail layanan jasa warga | Publik | STABLE |
 | `/studio/[[...tool]]` | `src/app/studio/[[...tool]]/page.tsx` | Embedded Sanity Studio CMS | Admin Kalurahan | STABLE |
 | `/track` | `src/app/track/page.tsx` | Lacak ID order + Dasbor Riwayat Pembeli (auto-login 14 hari dari checkout atau WA + PIN), tombol **Beranda** | Publik / Warga | STABLE |
-| `/track/[orderNumber]` | `src/app/track/[orderNumber]/page.tsx` | Detail & timeline order + kartu QRIS Dinamis & timer real (`TrackQrisPaymentBox`) saat QRIS belum bayar + info kurir | Publik | STABLE |
-| `/vendors`, `/vendor/[slug]` | `src/app/vendor...` | Direktori & etalase profil UMKM Kalurahan | Publik | STABLE |
+| `/track/[orderNumber]` | `src/app/track/[orderNumber]/page.tsx` | Detail, estimasi waktu WIB (`OrderEtaBanner`), kartu QRIS (`TrackQrisPaymentBox`), info & bintang kurir, & form ulasan | Publik | STABLE |
+| `/vendors`, `/vendor/[slug]` | `src/app/vendor...` | Direktori toko buka, profil UMKM, rating bintang, & daftar ulasan warga | Publik | STABLE |
 
 ### B. Dedicated Mobile Views (`/mobile/*`)
 *Rute ini dipanggil transparan oleh `src/middleware.ts` untuk perangkat smartphone.*

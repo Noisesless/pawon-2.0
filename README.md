@@ -7,14 +7,15 @@
 ## Fitur Utama
 
 ### Marketplace Produk UMKM & Jasa Warga
-- **Katalog Produk, Jasa & Inkubator UMKM**: Katalog produk nyata warga, pemesanan jasa langsung, serta layanan pendampingan usaha.
+- **Katalog Toko Buka, Paling Laris Dinamis & Inkubator**: Produk dan jasa toko tutup (`isOpen == false`) otomatis disembunyikan dari etalase utama; seksi **Paling Laris** terisi otomatis berdasarkan frekuensi order nyata warga.
 - **Checkout COD & Dynamic QRIS (EMVCo)**:
   - Formulir **Alamat dan Ciri-Ciri / Patokan Rumah** + estimasi ongkir flat atau berbasis jarak (`Dusun` / `GPS`).
   - **Dynamic QRIS**: QRIS dibuat otomatis setelah menekan **Buat Pesanan** (nominal terkunci TLV Tag `54` + CRC-16 + unduh kartu PNG). Halaman checkout maupun tautan lacak WA (`/track/[orderNumber]` & `/mobile/track/[orderNumber]`) menampilkan QRIS + timer mundur real-time + tombol cek status hingga Admin memverifikasi pembayaran `paid`.
   - **Timeout QRIS Otomatis (Dinamis Admin)**: Default **20 menit** (dapat diatur langsung dari `/admin`), dicek tiap 1 menit oleh worker server untuk membatalkan pesanan belum lunas dan memberi tahu pembeli lewat WhatsApp.
+  - **Estimasi Waktu & Ulasan Bintang 1–5**: Pembeli melihat perkiraan jam selesai penyiapan & pengiriman (WIB), info kendaraan/plat/WA kurir saat order diterima, serta dapat memberi bintang & ulasan toko/kurir setelah pesanan selesai.
 
 ### Pusat Kendali Admin Zero-Draft (`/admin`)
-- **8-Tab Manajemen Langsung**: Kelola **Pesanan**, **Keuangan Kurir** (kas awal `Rp100.000`, split ongkir `Rp6.000` = `Rp4.000` kurir + `Rp2.000` Kalurahan, cutoff `16:00 WIB`, dana talangan, & blokir `> 48 jam`), **Mitra & Data Warga** (tabel + ekspor CSV), **Peta UMKM** (Leaflet + GeoJSON batas Pondokrejo), **Katalog & Kategori**, **Konten & Banner**, **Inkubator UMKM**, dan **Pengaturan & QRIS** (`Timeout QRIS`, `Respons Kurir`, SLA SOP).
+- **Kontrol Cepat & 8-Tab Manajemen Langsung**: Tombol 1-klik **Tutup Serentak PAWON** (*Out of Service* banner/toast & blokir checkout baru) di header Admin; kelola **Pesanan**, **Keuangan Kurir** (kas awal `Rp100.000`, split ongkir `Rp6.000` = `Rp4.000` kurir + `Rp2.000` Kalurahan, cutoff `16:00 WIB`, dana talangan, & blokir `> 48 jam`), **Mitra, Data Warga & Moderasi Ulasan** (tabel + ekspor CSV), **Peta UMKM** (Leaflet + GeoJSON batas Pondokrejo), **Katalog & Kategori**, **Konten & Banner**, **Inkubator UMKM**, dan **Pengaturan & QRIS** (`Timeout QRIS`, `Respons Kurir`, `Estimasi Penyiapan/Pengiriman`).
 - **Round-Robin Kurir & Auto-Skip**: Penugasan kurir bergiliran adil (`lastAssignedAt`) lengkap dengan alamat jemput lapak, nomor WA penjual, & tautan Google Maps, serta proteksi privasi identitas kurir sebelum kurir menerima tugas.
 - **Force Delete History-Preserving**: Penghapusan katalog/mitra tetap menjaga histori pesanan melalui snapshot nama arsip (`*NameSnapshot`).
 
@@ -32,7 +33,7 @@
 - **Styling**: [Tailwind CSS v4](https://tailwindcss.com/) (`--vibe-*` tokens & Android 3M `--bp-android-*`)
 - **UI, Peta & QR**: [Lucide React](https://lucide.dev/) (0 raw emoji UI), [Leaflet](https://leafletjs.com/), [`qrcode.react`](https://www.npmjs.com/package/qrcode.react)
 - **Testing**: [Vitest v4](https://vitest.dev/) & React Testing Library
-- **WhatsApp Gateway**: Fonnte API
+- **WhatsApp Gateway**: Fonnte API (teks bersih tanpa emoji UI, jeda acak `delay: '2-5'` detik anti-ban)
 - **Deployment**: Ubuntu VPS (CloudPanel + Nginx Reverse Proxy + PM2)
 
 ---
@@ -44,7 +45,7 @@
 3. [Spesifikasi API & Server Actions](.docs/api-spec.md) — Endpoint `/api/*`, library engines, & seluruh Server Actions.
 4. [Skema Database Sanity](.docs/database.md) — ERD dokumen, skema `order` snapshot, `appSettings`, & GROQ queries.
 5. [Peta Rute & Middleware](.docs/routes.md) — Rute desktop, subpath `/mobile/*`, cron endpoint, & `instrumentation.ts`.
-6. [Tinjauan Kualitas Kode](.docs/quality_review.md) — Hasil `tsc`, Vitest (8 berkas / 29 uji), & catatan modernisasi Next.js 16.
+6. [Tinjauan Kualitas Kode](.docs/quality_review.md) — Hasil `tsc`, Vitest (10 berkas / 33 uji), & catatan modernisasi Next.js 16.
 7. [Graf Dependensi](.docs/dependency-graph.md) — Modul inti dan peta keterikatan komponen.
 8. [Panduan Deployment](.docs/deployment.md) — Mapping env public-safe, worker SOP produksi, & prosedur rollback.
 9. [Pelacak Isu Teknis](.docs/issues.md) — Isu terbuka (`ISS-*`) & riwayat penyelesaian terkini.
