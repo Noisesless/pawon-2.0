@@ -31,6 +31,7 @@ Aplikasi PAWON mengombinasikan **REST Route Handlers** (diagnostik & cron worker
 | `src/lib/orderEta.ts` | `computeOrderEtaInfo`, `formatWibTime` | Menghitung estimasi waktu selesai penyiapan & pengiriman dalam zona waktu WIB (`Asia/Jakarta`). |
 | `src/lib/bestSellers.ts` | `computeDynamicBestSellers` | Mengurutkan produk toko buka berdasarkan frekuensi & kuantitas pesanan non-batal terbanyak. |
 | `src/lib/formatDisplay.ts` | `formatDisplayTitle`, `formatDisplayAddress`, `stripRawEmojis`, `parseStructuredDescription`, `formatDescriptionText`, `formatWhatsAppNumber` | Normalisasi Title Case, alamat RT/RW, pembersihan emoji mentah view-layer, & normalisasi link WA `628...`. |
+| `src/lib/financeReport.ts` | `buildFinanceCashReport`, `getDefaultReportSelectors` | Menyusun laporan rekapitulasi kas formal Harian, Bulanan, & Tahunan untuk cetak kertas A4/F4. |
 
 ---
 

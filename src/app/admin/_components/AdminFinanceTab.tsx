@@ -13,6 +13,7 @@ import {
   ArrowUpRight,
   Loader2,
   Printer,
+  X,
 } from 'lucide-react'
 import {
   resolveFinanceConfig,
@@ -20,6 +21,14 @@ import {
   assignOrderSettlementPeriodKey,
   isOrderEligibleForCashLedger,
 } from '@/lib/courierFinanceEngine'
+import {
+  buildFinanceCashReport,
+  FinanceCashReport,
+  FinanceReportPaperSize,
+  FinanceReportPeriodType,
+  getDefaultReportSelectors,
+} from '@/lib/financeReport'
+import AdminFinancePrintReport from '@/components/AdminFinancePrintReport'
 import {
   syncCourierSettlementsAction,
   confirmCourierSettlementAction,
@@ -32,6 +41,10 @@ interface AdminFinanceTabProps {
   settlements: any[]
   appSettings: any
   onRefresh: () => Promise<void>
+  onPrintFinanceReport?: (payload: {
+    report: FinanceCashReport
+    paperSize: FinanceReportPaperSize
+  }) => void
 }
 
 function formatRp(n: number): string {
@@ -172,12 +185,45 @@ export default function AdminFinanceTab({
   settlements,
   appSettings,
   onRefresh,
+  onPrintFinanceReport,
 }: AdminFinanceTabProps) {
   const [syncing, setSyncing] = useState(false)
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<string | null>(null)
   const [showSettledHistory, setShowSettledHistory] = useState(false)
   const [showIdleCouriers, setShowIdleCouriers] = useState(false)
+
+  const defaultSelectors = useMemo(() => getDefaultReportSelectors(), [])
+  const [showReportModal, setShowReportModal] = useState(false)
+  const [reportPeriodType, setReportPeriodType] =
+    useState<FinanceReportPeriodType>('daily')
+  const [reportDate, setReportDate] = useState(defaultSelectors.dateValue)
+  const [reportMonth, setReportMonth] = useState(defaultSelectors.monthValue)
+  const [reportYear, setReportYear] = useState(defaultSelectors.yearValue)
+  const [reportPaperSize, setReportPaperSize] =
+    useState<FinanceReportPaperSize>('A4')
+
+  const cashReport = useMemo(
+    () =>
+      buildFinanceCashReport({
+        orders,
+        periodType: reportPeriodType,
+        dateValue: reportDate,
+        monthValue: reportMonth,
+        yearValue: reportYear,
+        appSettings,
+      }),
+    [orders, reportPeriodType, reportDate, reportMonth, reportYear, appSettings]
+  )
+
+  const availableYears = useMemo(() => {
+    const years = new Set<string>([defaultSelectors.yearValue])
+    for (const o of orders || []) {
+      const d = new Date(o?.completedAt || o?._createdAt || 0)
+      if (!Number.isNaN(d.getTime())) years.add(String(d.getFullYear()))
+    }
+    return Array.from(years).sort((a, b) => b.localeCompare(a))
+  }, [orders, defaultSelectors.yearValue])
 
   const finConfig = useMemo(() => resolveFinanceConfig(appSettings), [appSettings])
 
@@ -374,11 +420,11 @@ export default function AdminFinanceTab({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => setShowReportModal(true)}
             className="px-4 py-2.5 rounded-xl bg-[var(--vibe-surface-sub)] text-[var(--vibe-text-main)] text-xs font-black inline-flex items-center gap-2 hover:opacity-85 transition-opacity"
           >
             <Printer className="w-4 h-4" />
-            <span>Cetak Rekap</span>
+            <span>Cetak Laporan Kas</span>
           </button>
 
           <button
@@ -754,6 +800,110 @@ export default function AdminFinanceTab({
           </div>
         )}
       </div>
+
+      {/* Modal Pratinjau & Cetak Laporan Kas A4 / F4 */}
+      {showReportModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-sm flex flex-col p-3 sm:p-5 print:hidden">
+          <div className="bg-[var(--vibe-surface)] border border-[var(--vibe-border)] rounded-2xl p-3 sm:p-4 max-w-6xl w-full mx-auto flex flex-wrap items-center justify-between gap-3 shadow-xl">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-xl bg-[var(--vibe-surface-sub)] p-1">
+                {(['daily', 'monthly', 'yearly'] as const).map((pt) => (
+                  <button
+                    key={pt}
+                    type="button"
+                    onClick={() => setReportPeriodType(pt)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-black transition-colors ${
+                      reportPeriodType === pt
+                        ? 'bg-[var(--vibe-accent-1)] text-white'
+                        : 'text-[var(--vibe-text-sub)] hover:text-[var(--vibe-text-main)]'
+                    }`}
+                  >
+                    {pt === 'daily' ? 'Harian' : pt === 'monthly' ? 'Bulanan' : 'Tahunan'}
+                  </button>
+                ))}
+              </div>
+
+              {reportPeriodType === 'daily' && (
+                <input
+                  type="date"
+                  value={reportDate}
+                  onChange={(e) => setReportDate(e.target.value)}
+                  className="px-3 py-1.5 rounded-xl border border-[var(--vibe-border)] bg-white text-xs font-bold text-[var(--vibe-text-main)]"
+                />
+              )}
+              {reportPeriodType === 'monthly' && (
+                <input
+                  type="month"
+                  value={reportMonth}
+                  onChange={(e) => setReportMonth(e.target.value)}
+                  className="px-3 py-1.5 rounded-xl border border-[var(--vibe-border)] bg-white text-xs font-bold text-[var(--vibe-text-main)]"
+                />
+              )}
+              {reportPeriodType === 'yearly' && (
+                <select
+                  value={reportYear}
+                  onChange={(e) => setReportYear(e.target.value)}
+                  className="px-3 py-1.5 rounded-xl border border-[var(--vibe-border)] bg-white text-xs font-bold text-[var(--vibe-text-main)]"
+                >
+                  {availableYears.map((yr) => (
+                    <option key={yr} value={yr}>
+                      Tahun {yr}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <select
+                value={reportPaperSize}
+                onChange={(e) =>
+                  setReportPaperSize(e.target.value as FinanceReportPaperSize)
+                }
+                aria-label="Ukuran Kertas Laporan"
+                className="px-3 py-1.5 rounded-xl border border-[var(--vibe-border)] bg-white text-xs font-bold text-[var(--vibe-text-main)]"
+              >
+                <option value="A4">Kertas A4 Tegak</option>
+                <option value="A4-landscape">Kertas A4 Mendatar</option>
+                <option value="F4">Kertas F4 / Folio</option>
+              </select>
+            </div>
+
+            <div className="flex items-center gap-2 ml-auto">
+              <button
+                type="button"
+                onClick={() => {
+                  if (onPrintFinanceReport) {
+                    onPrintFinanceReport({
+                      report: cashReport,
+                      paperSize: reportPaperSize,
+                    })
+                  } else {
+                    window.print()
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-[var(--vibe-accent-1)] text-white text-xs font-black inline-flex items-center gap-2 hover:opacity-95"
+              >
+                <Printer className="w-4 h-4" />
+                <span>Cetak / Simpan PDF</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowReportModal(false)}
+                className="p-2 rounded-xl bg-[var(--vibe-surface-sub)] text-[var(--vibe-text-sub)] hover:text-[var(--vibe-text-main)]"
+                title="Tutup Pratinjau"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto py-5">
+            <AdminFinancePrintReport
+              report={cashReport}
+              paperSize={reportPaperSize}
+            />
+          </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -31,6 +31,11 @@ import AdminMapTab from './_components/AdminMapTab'
 import AdminCatalogTab from './_components/AdminCatalogTab'
 import AdminContentTab from './_components/AdminContentTab'
 import AdminSettingsQrisTab from './_components/AdminSettingsQrisTab'
+import AdminFinancePrintReport from '@/components/AdminFinancePrintReport'
+import type {
+  FinanceCashReport,
+  FinanceReportPaperSize,
+} from '@/lib/financeReport'
 
 type ActiveTab =
   | 'orders'
@@ -52,6 +57,24 @@ export default function AdminDashboardPage() {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [togglingService, setTogglingService] = useState(false)
+  const [financePrintPayload, setFinancePrintPayload] = useState<{
+    report: FinanceCashReport
+    paperSize: FinanceReportPaperSize
+  } | null>(null)
+
+  useEffect(() => {
+    const resetPrintMode = () => setFinancePrintPayload(null)
+    window.addEventListener('afterprint', resetPrintMode)
+    return () => window.removeEventListener('afterprint', resetPrintMode)
+  }, [])
+
+  const handlePrintFinanceReport = (payload: {
+    report: FinanceCashReport
+    paperSize: FinanceReportPaperSize
+  }) => {
+    setFinancePrintPayload(payload)
+    setTimeout(() => window.print(), 80)
+  }
 
   const [dashboardData, setDashboardData] = useState<any>({
     orders: [],
@@ -368,7 +391,10 @@ export default function AdminDashboardPage() {
             </Link>
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={() => {
+                setFinancePrintPayload(null)
+                setTimeout(() => window.print(), 40)
+              }}
               className="p-2 sm:p-2.5 min-w-[36px] min-h-[36px] rounded-xl bg-blue-50 text-blue-600 hover:bg-blue-100 transition-colors inline-flex items-center justify-center"
               title="Cetak Laporan Pesanan"
             >
@@ -476,6 +502,7 @@ export default function AdminDashboardPage() {
             settlements={dashboardData.courierSettlements || []}
             appSettings={dashboardData.appSettings}
             onRefresh={() => loadAllData(true)}
+            onPrintFinanceReport={handlePrintFinanceReport}
           />
         )}
 
@@ -537,7 +564,16 @@ export default function AdminDashboardPage() {
       </main>
 
       {/* Print Table */}
-      <div className="hidden print:block p-8 bg-white font-sans text-slate-900">
+      {financePrintPayload ? (
+        <div className="hidden print:block bg-white">
+          <AdminFinancePrintReport
+            report={financePrintPayload.report}
+            paperSize={financePrintPayload.paperSize}
+            isPrintDom
+          />
+        </div>
+      ) : (
+        <div className="hidden print:block p-8 bg-white font-sans text-slate-900">
         <div className="text-center mb-8 border-b-2 border-slate-900 pb-6">
           <h1 className="text-3xl font-black uppercase tracking-widest">
             Rekapitulasi Pesanan
@@ -610,6 +646,7 @@ export default function AdminDashboardPage() {
           </tbody>
         </table>
       </div>
+      )}
     </div>
   )
 }
