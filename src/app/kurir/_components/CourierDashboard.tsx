@@ -152,6 +152,19 @@ export default function CourierDashboard({ initialData, onLogout }: Props) {
                 </p>
               </div>
               <div>
+                <p className="text-[10px] font-bold text-slate-400">QRIS via PAWON</p>
+                <p className="text-sm font-black text-slate-700">
+                  Rp{Number(finance.liveSummary.qrisOrderTotal || 0).toLocaleString('id-ID')}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] font-bold text-slate-400">Tunai di Tangan</p>
+                <p className="text-sm font-black text-slate-900">
+                  {Number(finance.liveSummary.endingCashInHand || 0) < 0 ? '-' : ''}
+                  Rp{Math.abs(Math.round(Number(finance.liveSummary.endingCashInHand || 0))).toLocaleString('id-ID')}
+                </p>
+              </div>
+              <div>
                 <p className="text-[10px] font-bold text-slate-400">Hak Upah Anda</p>
                 <p className="text-sm font-black text-emerald-700">
                   Rp{Number(finance.liveSummary.courierCommissionTotal || 0).toLocaleString('id-ID')}
@@ -165,23 +178,15 @@ export default function CourierDashboard({ initialData, onLogout }: Props) {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5 text-xs">
-              <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-100">
-                <p className="text-[10px] font-bold text-emerald-700">Lanjut Kas Besok (Modal Tetap)</p>
-                <p className="font-black text-emerald-900 mt-0.5">
-                  {finance.liveSummary.netContinueNextDay >= 0
-                    ? `Setor Selisih Rp${Math.round(finance.liveSummary.netContinueNextDay).toLocaleString('id-ID')}`
-                    : `Terima Refill Rp${Math.abs(Math.round(finance.liveSummary.netContinueNextDay)).toLocaleString('id-ID')}`}
-                </p>
-              </div>
-              <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100">
-                <p className="text-[10px] font-bold text-slate-500">Reset / Tutup Kas Hari Ini</p>
-                <p className="font-black text-slate-900 mt-0.5">
-                  {finance.liveSummary.netFullClose >= 0
-                    ? `Setor Penuh Rp${Math.round(finance.liveSummary.netFullClose).toLocaleString('id-ID')}`
-                    : `Terima Ganti Rp${Math.abs(Math.round(finance.liveSummary.netFullClose)).toLocaleString('id-ID')}`}
-                </p>
-              </div>
+            <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-100 flex items-center justify-between gap-2 text-xs">
+              <span className="font-bold text-emerald-700">
+                Lanjut Kas (Modal Tetap)
+              </span>
+              <span className="font-black text-emerald-900">
+                {finance.liveSummary.netContinueNextDay >= 0
+                  ? `Setor Selisih Rp${Math.round(finance.liveSummary.netContinueNextDay).toLocaleString('id-ID')}`
+                  : `Terima Refill Rp${Math.abs(Math.round(finance.liveSummary.netContinueNextDay)).toLocaleString('id-ID')}`}
+              </span>
             </div>
 
             {Array.isArray(finance.openSettlements) && finance.openSettlements.length > 0 && (

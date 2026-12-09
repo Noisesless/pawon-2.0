@@ -120,33 +120,28 @@ function LedgerCalculationBox({
         </div>
       ) : null}
 
-      {/* Langkah 2: Dua Pilihan Penyelesaian Eksplisit untuk Bendahara */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div className="p-3.5 rounded-xl bg-white border border-[var(--vibe-border)] flex flex-col justify-between gap-3">
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-wider text-[var(--vibe-text-sub)]">
-              Opsi 1: Modal {formatRp(openingFloatCash)} Tetap Dibawa Besok
-            </p>
-            <p
-              className={`text-sm font-black mt-1 ${
-                netContinueNextDay >= 0 ? 'text-green-700' : 'text-red-700'
-              }`}
-            >
-              {netContinueNextDay >= 0
-                ? `Kurir Setor Selisih: ${formatRp(netContinueNextDay)}`
-                : `Admin Refill ke Kurir: ${formatRp(netContinueNextDay)}`}
-            </p>
-            <p className="text-[11px] font-medium text-[var(--vibe-text-sub)] mt-0.5">
-              {netContinueNextDay >= 0
-                ? `Kurir potong upah ${formatRp(courierCommissionTotal)}, pegang modal ${formatRp(openingFloatCash)} untuk besok.`
-                : `Ganti modal + talangan + upah agar besok pegang tepat ${formatRp(openingFloatCash)}.`}
-            </p>
-          </div>
+      {/* Langkah 2: Aksi Utama Lanjut Kas + Tautan Tutup Penuh */}
+      <div className="p-3.5 rounded-xl bg-white border border-[var(--vibe-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <p className="text-[10px] font-black uppercase tracking-wider text-[var(--vibe-text-sub)]">
+            Modal {formatRp(openingFloatCash)} Tetap Dibawa Besok
+          </p>
+          <p
+            className={`text-sm font-black mt-0.5 ${
+              netContinueNextDay >= 0 ? 'text-green-700' : 'text-red-700'
+            }`}
+          >
+            {netContinueNextDay >= 0
+              ? `Kurir Setor Selisih: ${formatRp(netContinueNextDay)}`
+              : `Admin Refill ke Kurir: ${formatRp(netContinueNextDay)}`}
+          </p>
+        </div>
+        <div className="flex flex-col sm:items-end gap-1.5 shrink-0">
           <button
             type="button"
             disabled={busyKey !== null}
             onClick={() => onConfirm('continue_float', netContinueNextDay)}
-            className="w-full py-2.5 px-3 rounded-xl bg-[var(--vibe-accent-1)] text-white text-xs font-black inline-flex items-center justify-center gap-1.5 hover:opacity-95 disabled:opacity-50"
+            className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[var(--vibe-accent-1)] text-white text-xs font-black inline-flex items-center justify-center gap-1.5 hover:opacity-95 disabled:opacity-50"
           >
             <CheckCircle className="w-4 h-4" />
             <span>
@@ -155,33 +150,15 @@ function LedgerCalculationBox({
                 : `Bayar Refill ${formatRp(netContinueNextDay)} & Lanjut Kas`}
             </span>
           </button>
-        </div>
-
-        <div className="p-3.5 rounded-xl bg-white border border-[var(--vibe-border)] flex flex-col justify-between gap-3">
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-wider text-[var(--vibe-text-sub)]">
-              Opsi 2: Kembalikan Semua / Reset Kas Hari Ini
-            </p>
-            <p className="text-sm font-black mt-1 text-[var(--vibe-text-main)]">
-              {netFullClose >= 0
-                ? `Kurir Setor Penuh: ${formatRp(netFullClose)}`
-                : `Admin Ganti Talangan: ${formatRp(netFullClose)}`}
-            </p>
-            <p className="text-[11px] font-medium text-[var(--vibe-text-sub)] mt-0.5">
-              {netFullClose >= 0
-                ? `Modal ${formatRp(openingFloatCash)} kembali ke Admin + bagian desa ${formatRp(kalurahanFeeTotal)}.`
-                : `Admin mengganti sisa dana pribadi kurir + upah kurir.`}
-            </p>
-          </div>
           <button
             type="button"
             disabled={busyKey !== null}
             onClick={() => onConfirm('full_return', netFullClose)}
-            className="w-full py-2.5 px-3 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-[var(--vibe-text-main)] text-xs font-black hover:bg-slate-200/70 disabled:opacity-50"
+            className="text-[11px] font-bold text-[var(--vibe-text-sub)] hover:text-[var(--vibe-text-main)] underline underline-offset-2 sm:self-end self-start disabled:opacity-50"
           >
             {netFullClose >= 0
-              ? `Terima Penuh ${formatRp(netFullClose)} & Reset`
-              : `Ganti ${formatRp(netFullClose)} & Reset`}
+              ? `Kurir berhenti: Tarik modal penuh (${formatRp(netFullClose)})`
+              : `Kurir berhenti: Ganti talangan penuh (${formatRp(netFullClose)})`}
           </button>
         </div>
       </div>
@@ -352,8 +329,8 @@ export default function AdminFinanceTab({
           ? `Terima setoran ${formatRp(params.amount)} dari ${params.courierName} (Lanjut Kas Besok)`
           : `Bayarkan refill/talangan ${formatRp(params.amount)} ke ${params.courierName} (Lanjut Kas Besok)`
         : params.amount >= 0
-          ? `Terima setoran penuh ${formatRp(params.amount)} dari ${params.courierName} (Tutup Kas)`
-          : `Ganti talangan penuh ${formatRp(params.amount)} ke ${params.courierName} (Tutup Kas)`
+          ? `Terima setoran penuh ${formatRp(params.amount)} dari ${params.courierName} (Tutup Kas & tarik modal penuh - gunakan hanya jika kurir berhenti)`
+          : `Ganti talangan penuh ${formatRp(params.amount)} ke ${params.courierName} (Tutup Kas & tarik modal penuh - gunakan hanya jika kurir berhenti)`
 
     if (!confirm(`Konfirmasi: ${actionDesc}?`)) return
 
