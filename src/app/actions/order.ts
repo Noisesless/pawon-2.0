@@ -30,6 +30,7 @@ import {
 import { getStoreOperatingStatus } from '@/lib/operatingHours'
 import { calculateDistanceShipping, GeoPoint } from '@/lib/shippingCalculator'
 import { computeOrderEtaInfo } from '@/lib/orderEta'
+import { sanitizeItemNote, formatWaItemNoteSuffix } from '@/lib/orderItemNote'
 
 const writeClient = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
@@ -212,15 +213,19 @@ export async function createOrder(
 
     const orderNumber = `ORD-${Math.random().toString(36).substr(2, 9).toUpperCase()}`
     const resolvedItems = await Promise.all(
-      items.map(async (item) => ({
-        _key: Math.random().toString(36).substr(2, 9),
-        product: {
-          _type: 'reference',
-          _ref: await publishDraft(item._id),
-        },
-        quantity: item.quantity,
-        price: item.price,
-      }))
+      items.map(async (item) => {
+        const cleanNote = sanitizeItemNote(item.note)
+        return {
+          _key: Math.random().toString(36).substr(2, 9),
+          product: {
+            _type: 'reference',
+            _ref: await publishDraft(item._id),
+          },
+          quantity: item.quantity,
+          price: item.price,
+          ...(cleanNote ? { note: cleanNote } : {}),
+        }
+      })
     )
 
     const isQris = formData.paymentMethod === 'qris'
@@ -336,7 +341,7 @@ export async function createOrder(
         formData.name,
         formData.phone,
         formData.address,
-        items.map((i) => ({ name: i.name, quantity: i.quantity, price: i.price })),
+        items.map((i) => ({ name: i.name, quantity: i.quantity, price: i.price, note: sanitizeItemNote(i.note) })),
         computedProductSubtotal,
         effectiveShippingFee,
         effectiveTotalAmount,
@@ -350,6 +355,7 @@ export async function createOrder(
           name: i.name,
           quantity: i.quantity,
           price: i.price,
+          note: sanitizeItemNote(i.note),
           vendorId: meta?.vendor?._id,
           vendorName: meta?.vendor?.name || i.vendorName,
           vendorPhone: meta?.vendor?.phone,
@@ -375,7 +381,7 @@ export async function createOrder(
           customerName: formData.name,
           headline: 'MENUNGGU VERIFIKASI PEMBAYARAN QRIS',
           body: `Terima kasih telah berbelanja di PAWON Pondokrejo. Pesanan QRIS Anda sebesar Rp${effectiveTotalAmount.toLocaleString('id-ID')} sedang diperiksa oleh Admin. Setelah pembayaran terverifikasi, pesanan otomatis diteruskan ke penjual dan kurir.`,
-          items: items.map((i) => ({ name: i.name, quantity: i.quantity })),
+          items: items.map((i) => ({ name: i.name, quantity: i.quantity, note: sanitizeItemNote(i.note) })),
         })
         await sendWhatsAppNotification(formData.phone, buyerQrisMsg)
       } else {
@@ -408,7 +414,7 @@ export async function createOrder(
           customerName: formData.name,
           headline: 'PESANAN COD DITERIMA',
           body: `Terima kasih telah berbelanja di PAWON Pondokrejo. Pesanan COD Anda sebesar Rp${effectiveTotalAmount.toLocaleString('id-ID')} sudah diteruskan ke penjual dan ${courierStatusText}.${prepEta ? ` ${prepEta.summaryText}.` : ''}`,
-          items: items.map((i) => ({ name: i.name, quantity: i.quantity })),
+          items: items.map((i) => ({ name: i.name, quantity: i.quantity, note: sanitizeItemNote(i.note) })),
         })
         await sendWhatsAppNotification(formData.phone, buyerCodMsg)
 
@@ -477,6 +483,7 @@ export async function updateOrderStatus(
           items[]{
             quantity,
             price,
+            note,
             product->{
               _id,
               name,
@@ -558,6 +565,7 @@ export async function updateOrderStatus(
       name: i.product?.name || 'Produk',
       quantity: i.quantity || 1,
       price: i.price || 0,
+      note: sanitizeItemNote(i.note),
       vendorName: i.product?.vendor?.name,
       vendorAddress: i.product?.vendor?.address,
       vendorPhone: i.product?.vendor?.phone,
@@ -570,7 +578,9 @@ export async function updateOrderStatus(
         (sum, it) => sum + (Number(it.price) || 0) * (Number(it.quantity) || 0),
         0
       )
-    const itemsText = cleanItems.map((i) => `- ${i.name} (x${i.quantity})`).join('\n')
+    const itemsText = cleanItems
+      .map((i) => `- ${i.name} (x${i.quantity})${formatWaItemNoteSuffix(i.note)}`)
+      .join('\n')
 
     const courierVehicleLabel = [order.courier?.vehicleInfo, order.courier?.plateNumber]
       .filter(Boolean)
@@ -582,6 +592,7 @@ export async function updateOrderStatus(
       name: i.product?.name || 'Produk',
       quantity: i.quantity || 1,
       price: i.price || 0,
+      note: sanitizeItemNote(i.note),
       vendorId: i.product?.vendor?._id,
       vendorName: i.product?.vendor?.name,
       vendorPhone: i.product?.vendor?.phone,
@@ -1230,7 +1241,7 @@ export interface PickupLocationGroup {
   vendorPhone: string
   lat: number | null
   lng: number | null
-  items: Array<{ name: string; quantity: number }>
+  items: Array<{ name: string; quantity: number; note?: string }>
 }
 
 export async function getOrderPickupDetails(orderNumber: string) {
@@ -1248,6 +1259,7 @@ export async function getOrderPickupDetails(orderNumber: string) {
         items[]{
           quantity,
           price,
+          note,
           product->{
             name,
             vendor->{ name, address, phone, latitude, longitude }
@@ -1275,6 +1287,7 @@ export async function getOrderPickupDetails(orderNumber: string) {
       map.get(vName)!.items.push({
         name: it.product?.name || 'Produk',
         quantity: it.quantity || 1,
+        ...(sanitizeItemNote(it.note) ? { note: sanitizeItemNote(it.note) } : {}),
       })
     }
 

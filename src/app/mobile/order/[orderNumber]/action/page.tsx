@@ -64,7 +64,7 @@ export default function MobileOrderActionPage({ params }: Props) {
             <p className="font-black text-sm text-slate-900">{p.vendorName}</p>
             <p className="text-xs font-medium text-slate-600">{p.vendorAddress}</p>
             <p className="text-[11px] font-bold text-slate-500">
-              Barang: {p.items.map((it) => `${it.name} (x${it.quantity})`).join(', ')}
+              Barang: {p.items.map((it) => `${it.name} (x${it.quantity})${it.note ? ` [Catatan: ${it.note}]` : ''}`).join(', ')}
             </p>
             <div className="flex flex-wrap gap-2 pt-1">
               {p.vendorPhone && (

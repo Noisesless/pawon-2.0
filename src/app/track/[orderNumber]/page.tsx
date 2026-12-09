@@ -489,6 +489,11 @@ export default async function OrderResultPage({ params }: Props) {
                           <p className="text-xs text-gray-500">
                             @ Rp {item.price?.toLocaleString('id-ID')}
                           </p>
+                          {item.note && (
+                            <p className="text-xs font-semibold text-amber-700 mt-1">
+                              Catatan: {item.note}
+                            </p>
+                          )}
                         </div>
                       </div>
                       <p className="font-bold text-gray-900">

@@ -140,6 +140,7 @@ export async function getCourierOrders(courierId: string) {
       items[]{
         quantity,
         price,
+        note,
         "product": product->{
           name,
           "vendorName": vendor->name,

@@ -249,7 +249,14 @@ export default function TrackLandingPage() {
                       <li>{order.serviceItem.name} <span className="text-slate-400">(Jasa)</span></li>
                     ) : (
                       order.items?.map((item: any, i: number) => (
-                        <li key={i}>{item.product?.name} <span className="text-slate-400">(x{item.quantity})</span></li>
+                        <li key={i}>
+                          {item.product?.name} <span className="text-slate-400">(x{item.quantity})</span>
+                          {item.note && (
+                            <span className="block text-xs font-semibold text-amber-700">
+                              Catatan: {item.note}
+                            </span>
+                          )}
+                        </li>
                       ))
                     )}
                   </ul>

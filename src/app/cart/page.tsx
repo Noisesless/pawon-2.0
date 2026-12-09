@@ -7,9 +7,10 @@ import Link from 'next/link'
 import { urlFor } from '@/sanity/lib/image'
 import { Trash2, Plus, Minus, ShoppingBag, AlertTriangle } from 'lucide-react'
 import { getPublicPaymentSettings } from '@/app/actions/order'
+import ItemNoteInput from '@/components/Cart/ItemNoteInput'
 
 export default function CartPage() {
-  const { items, totalPrice, shippingFee, grandTotal, updateQuantity, removeItem } = useCart()
+  const { items, totalPrice, shippingFee, grandTotal, updateQuantity, updateItemNote, removeItem } = useCart()
   const [closedReason, setClosedReason] = useState<string | null>(null)
 
   useEffect(() => {
@@ -67,6 +68,11 @@ export default function CartPage() {
                   <div className="text-[10px] text-green-600 font-black uppercase tracking-widest mb-1">{item.vendorName}</div>
                   <h3 className="text-xl font-black text-slate-800 mb-2 leading-tight">{item.name}</h3>
                   <div className="text-2xl font-black text-slate-900">Rp{item.price.toLocaleString('id-ID')}</div>
+                  <ItemNoteInput
+                    itemName={item.name}
+                    value={item.note}
+                    onChange={(val) => updateItemNote(item._id, val)}
+                  />
                 </div>
 
                 <div className="flex flex-row sm:flex-col items-center gap-4 border-t sm:border-t-0 sm:border-l border-slate-100 pt-4 sm:pt-0 sm:pl-6 w-full sm:w-auto justify-between sm:justify-center">

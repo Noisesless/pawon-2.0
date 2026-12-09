@@ -71,6 +71,7 @@ export const orderType = defineType({
             defineField({ name: 'product', type: 'reference', to: [{ type: 'product' }] }),
             defineField({ name: 'quantity', type: 'number' }),
             defineField({ name: 'price', type: 'number', title: 'Harga saat dibeli' }),
+            defineField({ name: 'note', type: 'string', title: 'Catatan Pembeli per Item' }),
           ],
           preview: {
             select: {

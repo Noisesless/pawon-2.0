@@ -296,7 +296,9 @@ export default function CourierDashboard({ initialData, onLogout }: Props) {
                                 items: [],
                               }
                             }
-                            acc[vName].items.push(`${it.product?.name || 'Produk'} (x${it.quantity || 1})`)
+                            acc[vName].items.push(
+                              `${it.product?.name || 'Produk'} (x${it.quantity || 1})${it.note ? ` [Catatan: ${it.note}]` : ''}`
+                            )
                             return acc
                           }, {})
                         ).map((v: any, idx: number) => (

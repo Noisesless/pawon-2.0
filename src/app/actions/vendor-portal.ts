@@ -158,6 +158,7 @@ export async function getVendorOrders(vendorId: string) {
           items[]{
             quantity,
             price,
+            note,
             productNameSnapshot,
             vendorNameSnapshot,
             "product": coalesce(

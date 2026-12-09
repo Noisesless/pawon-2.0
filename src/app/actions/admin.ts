@@ -147,6 +147,7 @@ export async function fetchAllOrders() {
         _key,
         quantity,
         price,
+        note,
         "product": coalesce(
           product->{
             _id,
@@ -1087,6 +1088,7 @@ export async function adminRecoverCancelledQrisOrder(params: {
           items[]{
             quantity,
             price,
+            note,
             product->{
               _id,
               name,
@@ -1204,6 +1206,7 @@ export async function adminRecoverCancelledQrisOrder(params: {
       name: i.product?.name || 'Produk',
       quantity: i.quantity || 1,
       price: i.price || 0,
+      note: i.note,
       vendorName: i.product?.vendor?.name,
       vendorAddress: i.product?.vendor?.address,
       vendorPhone: i.product?.vendor?.phone,
@@ -1214,6 +1217,7 @@ export async function adminRecoverCancelledQrisOrder(params: {
       name: i.product?.name || 'Produk',
       quantity: i.quantity || 1,
       price: i.price || 0,
+      note: i.note,
       vendorId: i.product?.vendor?._id,
       vendorName: i.product?.vendor?.name,
       vendorPhone: i.product?.vendor?.phone,

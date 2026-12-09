@@ -7,9 +7,10 @@ import Link from 'next/link'
 import { urlFor } from '@/sanity/lib/image'
 import { Trash2, Plus, Minus, ShoppingBag, ChevronLeft, AlertTriangle } from 'lucide-react'
 import { getPublicPaymentSettings } from '@/app/actions/order'
+import ItemNoteInput from '@/components/Cart/ItemNoteInput'
 
 export default function MobileCartPage() {
-  const { items, totalPrice, shippingFee, grandTotal, updateQuantity, removeItem } = useCart()
+  const { items, totalPrice, shippingFee, grandTotal, updateQuantity, updateItemNote, removeItem } = useCart()
   const [closedReason, setClosedReason] = useState<string | null>(null)
 
   useEffect(() => {
@@ -91,6 +92,12 @@ export default function MobileCartPage() {
                   <Trash2 className="w-5 h-5" />
                 </button>
               </div>
+              <ItemNoteInput
+                itemName={item.name}
+                value={item.note}
+                onChange={(val) => updateItemNote(item._id, val)}
+                compact
+              />
             </div>
           </div>
         ))}

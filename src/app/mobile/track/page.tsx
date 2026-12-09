@@ -247,7 +247,14 @@ export default function MobileTrackLandingPage() {
                     
                     <ul className="text-xs font-bold text-slate-700 mb-3 space-y-1 pl-3 list-disc">
                       {order.items?.slice(0, 2).map((item: any, i: number) => (
-                        <li key={i}>{item.product?.name} <span className="text-slate-400">x{item.quantity}</span></li>
+                        <li key={i}>
+                          {item.product?.name} <span className="text-slate-400">x{item.quantity}</span>
+                          {item.note && (
+                            <span className="block text-[10px] font-semibold text-amber-700">
+                              Catatan: {item.note}
+                            </span>
+                          )}
+                        </li>
                       ))}
                       {order.items?.length > 2 && (
                         <li className="text-slate-400 list-none text-[10px]">+{order.items.length - 2} item lainnya</li>

@@ -960,20 +960,27 @@ export default function AdminOrdersTab({
               (order.items || []).map((item: any, idx: number) => (
                 <div
                   key={idx}
-                  className="flex justify-between items-center text-sm"
+                  className="flex justify-between items-start text-sm gap-2"
                 >
-                  <span className="font-bold text-[var(--vibe-text-main)]">
-                    {item.product?.name || 'Produk'}{' '}
-                    <span className="text-[var(--vibe-text-sub)]">
-                      x{item.quantity}
-                    </span>
-                    {item.product?.vendorName && (
-                      <span className="text-xs text-[var(--vibe-text-sub)] ml-1">
-                        ({item.product.vendorName})
+                  <div>
+                    <span className="font-bold text-[var(--vibe-text-main)]">
+                      {item.product?.name || 'Produk'}{' '}
+                      <span className="text-[var(--vibe-text-sub)]">
+                        x{item.quantity}
                       </span>
+                      {item.product?.vendorName && (
+                        <span className="text-xs text-[var(--vibe-text-sub)] ml-1">
+                          ({item.product.vendorName})
+                        </span>
+                      )}
+                    </span>
+                    {item.note && (
+                      <p className="text-xs font-semibold text-amber-700 mt-0.5">
+                        Catatan: {item.note}
+                      </p>
                     )}
-                  </span>
-                  <span className="font-bold text-[var(--vibe-text-main)]">
+                  </div>
+                  <span className="font-bold text-[var(--vibe-text-main)] shrink-0">
                     Rp{' '}
                     {((item.price || 0) * (item.quantity || 1)).toLocaleString(
                       'id-ID'
@@ -1739,7 +1746,7 @@ export default function AdminOrdersTab({
                                   : (order.items || [])
                                       .map(
                                         (i: any) =>
-                                          `${i.product?.name || 'Produk'} x${i.quantity}`
+                                          `${i.product?.name || 'Produk'} x${i.quantity}${i.note ? ` (${i.note})` : ''}`
                                       )
                                       .join(', ')
 

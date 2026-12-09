@@ -4,6 +4,8 @@ import React, { createContext, useContext, useState, useEffect, useRef } from 'r
 import { Product } from '@/types'
 import type { Image } from 'sanity'
 
+import { MAX_ITEM_NOTE_LENGTH } from '@/lib/orderItemNote'
+
 export interface CartItem {
   _id: string
   name: string
@@ -11,6 +13,7 @@ export interface CartItem {
   image: Image
   quantity: number
   vendorName: string
+  note?: string
 }
 
 interface CartContextType {
@@ -18,6 +21,7 @@ interface CartContextType {
   addItem: (product: Product) => void
   removeItem: (id: string) => void
   updateQuantity: (id: string, delta: number) => void
+  updateItemNote: (id: string, note: string) => void
   clearCart: () => void
   totalItems: number
   totalPrice: number
@@ -105,6 +109,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     )
   }
 
+  const updateItemNote = (id: string, note: string) => {
+    const cleanInput = note.replace(/[\r\n]+/g, ' ').slice(0, MAX_ITEM_NOTE_LENGTH)
+    setItems((prev) =>
+      prev.map((i) => (i._id === id ? { ...i, note: cleanInput } : i))
+    )
+  }
+
   const clearCart = () => setItems([])
 
   const totalItems = items.reduce((sum, i) => sum + i.quantity, 0)
@@ -118,6 +129,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         addItem,
         removeItem,
         updateQuantity,
+        updateItemNote,
         clearCart,
         totalItems,
         totalPrice,

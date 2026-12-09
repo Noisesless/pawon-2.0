@@ -10,9 +10,10 @@ import { OrderFormData } from '@/types'
 import DynamicQrisCard from '@/components/DynamicQrisCard'
 import { DEFAULT_PAWON_STATIC_QRIS } from '@/lib/qrisEngine'
 import { GeoPoint, PONDOKREJO_DUSUNS } from '@/lib/shippingCalculator'
+import ItemNoteInput from '@/components/Cart/ItemNoteInput'
 
 export default function CheckoutPage() {
-  const { items, totalPrice, shippingFee, grandTotal, clearCart } = useCart()
+  const { items, totalPrice, shippingFee, grandTotal, updateItemNote, clearCart } = useCart()
   const router = useRouter()
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState(false)
@@ -470,12 +471,20 @@ export default function CheckoutPage() {
           <h2 className="text-xl font-bold mb-6">Tinjau Pesanan</h2>
           <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-100 space-y-4">
             {items.map((item) => (
-              <div key={item._id} className="flex justify-between items-center text-sm">
-                <div>
-                  <span className="font-bold text-gray-800">{item.name}</span>
-                  <span className="text-gray-500 ml-2">x{item.quantity}</span>
+              <div key={item._id} className="space-y-1.5">
+                <div className="flex justify-between items-center text-sm">
+                  <div>
+                    <span className="font-bold text-gray-800">{item.name}</span>
+                    <span className="text-gray-500 ml-2">x{item.quantity}</span>
+                  </div>
+                  <span className="font-bold text-gray-900">Rp {(item.price * item.quantity).toLocaleString('id-ID')}</span>
                 </div>
-                <span className="font-bold text-gray-900">Rp {(item.price * item.quantity).toLocaleString('id-ID')}</span>
+                <ItemNoteInput
+                  itemName={item.name}
+                  value={item.note}
+                  onChange={(val) => updateItemNote(item._id, val)}
+                  compact
+                />
               </div>
             ))}
             <div className="border-t pt-4 space-y-2">

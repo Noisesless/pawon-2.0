@@ -234,7 +234,7 @@ export async function runCourierTimeoutCheck(options: {
         courierOfferedAt,
         rejectedCourierIds,
         courier->{_id, name, phone},
-        items[]{ quantity, price, product->{name, vendor->{name, address, phone, latitude, longitude}} }
+        items[]{ quantity, price, note, product->{name, vendor->{name, address, phone, latitude, longitude}} }
       }`,
       {},
       { cache: 'no-store' }
@@ -320,6 +320,7 @@ export async function runCourierTimeoutCheck(options: {
           name: i.product?.name || 'Produk',
           quantity: i.quantity || 1,
           price: i.price,
+          note: i.note,
           vendorName: i.product?.vendor?.name,
           vendorAddress: i.product?.vendor?.address,
           vendorPhone: i.product?.vendor?.phone,

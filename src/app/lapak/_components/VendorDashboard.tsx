@@ -237,16 +237,20 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
                     ) : (
                       <div className="bg-slate-50 p-3.5 rounded-2xl space-y-2">
                         {(ord.items || []).map((it: any, idx: number) => (
-                          <div
-                            key={idx}
-                            className="flex justify-between text-sm font-bold text-slate-700"
-                          >
-                            <span>
-                              {it.product?.name || 'Produk'} (x{it.quantity})
-                            </span>
-                            <span>
-                              Rp{((it.price || 0) * (it.quantity || 1)).toLocaleString('id-ID')}
-                            </span>
+                          <div key={idx} className="space-y-0.5">
+                            <div className="flex justify-between text-sm font-bold text-slate-700">
+                              <span>
+                                {it.product?.name || 'Produk'} (x{it.quantity})
+                              </span>
+                              <span>
+                                Rp{((it.price || 0) * (it.quantity || 1)).toLocaleString('id-ID')}
+                              </span>
+                            </div>
+                            {it.note && (
+                              <p className="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1 inline-block">
+                                Catatan: {it.note}
+                              </p>
+                            )}
                           </div>
                         ))}
                         <div className="border-t border-slate-200 pt-2 flex flex-wrap items-center justify-between gap-2 text-xs">

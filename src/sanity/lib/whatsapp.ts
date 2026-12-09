@@ -1,4 +1,5 @@
 import { normalizePhoneTo62, buildOrderActionUrl } from '@/lib/actionToken'
+import { formatWaItemNoteSuffix } from '@/lib/orderItemNote'
 
 const LINE = '--------------------------------'
 
@@ -6,6 +7,7 @@ export interface WaItemSummary {
   name: string
   quantity: number
   price?: number
+  note?: string
   vendorName?: string
   vendorAddress?: string
   vendorPhone?: string
@@ -67,7 +69,7 @@ export function formatOrderMessage(
   customerName: string,
   customerPhone: string,
   customerAddress: string,
-  items: { name: string; quantity: number; price: number }[],
+  items: { name: string; quantity: number; price: number; note?: string }[],
   totalPrice: number,
   shippingFee: number,
   grandTotal: number,
@@ -76,7 +78,7 @@ export function formatOrderMessage(
   const itemLines = items
     .map(
       (item, index) =>
-        `${index + 1}. *${item.name}* (x${item.quantity}) - Rp${(item.price * item.quantity).toLocaleString('id-ID')}`
+        `${index + 1}. *${item.name}* (x${item.quantity}) - Rp${(item.price * item.quantity).toLocaleString('id-ID')}${formatWaItemNoteSuffix(item.note, '   ')}`
     )
     .join('\n')
 
@@ -253,9 +255,11 @@ export function buildSellerOrderMessage(params: {
   const itemLines = params.items
     .map((i) => {
       const subtotal = (Number(i.price) || 0) * (Number(i.quantity) || 0)
-      return subtotal > 0
-        ? `- ${i.name} (x${i.quantity}) - Rp${Math.round(subtotal).toLocaleString('id-ID')}`
-        : `- ${i.name} (x${i.quantity})`
+      const base =
+        subtotal > 0
+          ? `- ${i.name} (x${i.quantity}) - Rp${Math.round(subtotal).toLocaleString('id-ID')}`
+          : `- ${i.name} (x${i.quantity})`
+      return `${base}${formatWaItemNoteSuffix(i.note)}`
     })
     .join('\n')
   const paymentSummaryLine =
@@ -324,7 +328,10 @@ export function buildCourierOfferMessage(params: {
       : ''
 
   const itemLines = params.items
-    .map((i) => `- ${i.name} (x${i.quantity}) dari ${i.vendorName || 'Penjual'}`)
+    .map(
+      (i) =>
+        `- ${i.name} (x${i.quantity}) dari ${i.vendorName || 'Penjual'}${formatWaItemNoteSuffix(i.note)}`
+    )
     .join('\n')
   const pickupBlock = formatPickupLocationsBlock(params.items)
 
@@ -463,7 +470,7 @@ export function buildBuyerStatusMessage(params: {
   const trackUrl = `${cleanBase}/track/${params.orderNumber}`
   const itemsBlock =
     params.items && params.items.length > 0
-      ? `\nDaftar Barang:\n${params.items.map((i) => `- ${i.name} (x${i.quantity})`).join('\n')}\n`
+      ? `\nDaftar Barang:\n${params.items.map((i) => `- ${i.name} (x${i.quantity})${formatWaItemNoteSuffix(i.note)}`).join('\n')}\n`
       : ''
 
   let actionBlock = ''

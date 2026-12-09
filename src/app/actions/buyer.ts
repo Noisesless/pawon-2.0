@@ -101,6 +101,7 @@ export async function getBuyerOrders(phone: string) {
       }),
       items[]{
         quantity,
+        note,
         "product": coalesce(
           product->{name},
           select(defined(productNameSnapshot) => { "name": productNameSnapshot })

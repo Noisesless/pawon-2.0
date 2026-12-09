@@ -20,6 +20,7 @@ export async function notifyVendorsGrouped(
     vendorId?: string
     vendorName?: string
     vendorPhone?: string
+    note?: string
   }>,
   adminFallbackPhone: string,
   courierConfirmed = false
@@ -44,6 +45,7 @@ export async function notifyVendorsGrouped(
       quantity: it.quantity,
       price: it.price,
       vendorName: it.vendorName,
+      note: it.note,
     })
   }
 

@@ -254,12 +254,19 @@ export default async function MobileOrderDetailPage({ params }: Props) {
                     className="flex justify-between items-center bg-white p-4 rounded-2xl border border-slate-100 shadow-sm"
                   >
                     <div className="flex items-center gap-3">
-                      <span className="bg-slate-100 text-slate-900 w-8 h-8 rounded-lg flex items-center justify-center font-black text-xs">
+                      <span className="bg-slate-100 text-slate-900 w-8 h-8 rounded-lg flex items-center justify-center font-black text-xs shrink-0">
                         {item.quantity}x
                       </span>
-                      <span className="font-bold text-slate-700 text-sm">
-                        {item.product?.name || item.productNameSnapshot || 'Produk'}
-                      </span>
+                      <div>
+                        <span className="font-bold text-slate-700 text-sm block">
+                          {item.product?.name || item.productNameSnapshot || 'Produk'}
+                        </span>
+                        {item.note && (
+                          <span className="text-[11px] font-semibold text-amber-700 block mt-0.5">
+                            Catatan: {item.note}
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <span className="font-black text-slate-900 text-sm">
                       Rp{((item.price || 0) * (item.quantity || 1)).toLocaleString('id-ID')}

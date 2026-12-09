@@ -408,6 +408,7 @@ export const ORDER_BY_NUMBER_QUERY = defineQuery(`
       _key,
       quantity,
       price,
+      note,
       productNameSnapshot,
       vendorNameSnapshot,
       "product": product->{

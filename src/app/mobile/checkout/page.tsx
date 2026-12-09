@@ -11,9 +11,10 @@ import Link from 'next/link'
 import DynamicQrisCard from '@/components/DynamicQrisCard'
 import { DEFAULT_PAWON_STATIC_QRIS } from '@/lib/qrisEngine'
 import { GeoPoint, PONDOKREJO_DUSUNS } from '@/lib/shippingCalculator'
+import ItemNoteInput from '@/components/Cart/ItemNoteInput'
 
 export default function MobileCheckoutPage() {
-  const { items, totalPrice, shippingFee, grandTotal, clearCart } = useCart()
+  const { items, totalPrice, shippingFee, grandTotal, updateItemNote, clearCart } = useCart()
   const router = useRouter()
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState(false)
@@ -446,9 +447,17 @@ export default function MobileCheckoutPage() {
             </h2>
             <div className="bg-slate-50 rounded-[2.5rem] p-6 space-y-4">
               {items.map((item) => (
-                <div key={item._id} className="flex justify-between items-center text-sm font-bold">
-                  <span className="text-slate-600">{item.name} <span className="text-slate-400 ml-1">x{item.quantity}</span></span>
-                  <span className="text-slate-900">Rp{(item.price * item.quantity).toLocaleString('id-ID')}</span>
+                <div key={item._id} className="space-y-1">
+                  <div className="flex justify-between items-center text-sm font-bold">
+                    <span className="text-slate-600">{item.name} <span className="text-slate-400 ml-1">x{item.quantity}</span></span>
+                    <span className="text-slate-900">Rp{(item.price * item.quantity).toLocaleString('id-ID')}</span>
+                  </div>
+                  <ItemNoteInput
+                    itemName={item.name}
+                    value={item.note}
+                    onChange={(val) => updateItemNote(item._id, val)}
+                    compact
+                  />
                 </div>
               ))}
               <div className="border-t border-slate-200 pt-4 space-y-2">
