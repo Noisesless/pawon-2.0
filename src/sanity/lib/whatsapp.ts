@@ -139,14 +139,17 @@ export function buildAdminCodLogMessage(params: {
     params.sellerNames.length > 0 ? params.sellerNames.join(', ') : 'UMKM Pondokrejo'
   const courierText = params.courierName
     ? `${params.courierName} (Giliran Otomatis - Menunggu Konfirmasi)`
-    : 'Belum ada kurir aktif bertugas'
+    : 'Belum ada kurir kosong tersedia'
+  const footerNote = params.courierName
+    ? 'Pesanan COD ini sudah otomatis diteruskan ke penjual dan kurir. Admin hanya memantau log transaksi.'
+    : 'Pesanan COD sudah diteruskan ke penjual, namun belum ada kurir kosong yang bisa menerima giliran otomatis. Mohon pantau atau tugaskan kurir via Dasbor Admin.'
 
   return `${params.baseMessage}
 *LOG PROGRES OTOMATIS*
 Penjual     : ${sellerText}
 Kurir       : ${courierText}
 
-Pesanan COD ini sudah otomatis diteruskan ke penjual dan kurir. Admin hanya memantau log transaksi.`
+${footerNote}`
 }
 
 export function buildAdminRefundAlertMessage(params: {

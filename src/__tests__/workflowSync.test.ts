@@ -129,6 +129,27 @@ vi.mock('next-sanity', () => ({
           })
       }
 
+      if (query.includes('defined(courier._ref)') && query.includes('"courierId": courier._ref')) {
+        return docs
+          .filter(
+            (d) =>
+              d._type === 'order' &&
+              !d._id.startsWith('drafts.') &&
+              d.orderCategory !== 'service' &&
+              d.courier?._ref &&
+              (['accepted', 'shipped', 'delivering'].includes(d.status) ||
+                (d.status === 'processing' && !d.courierOfferedAt))
+          )
+          .map((d) => ({
+            _id: d._id,
+            orderNumber: d.orderNumber,
+            status: d.status,
+            orderCategory: d.orderCategory,
+            courierOfferedAt: d.courierOfferedAt,
+            courierId: d.courier._ref,
+          }))
+      }
+
       if (
         query.includes('_type == "order" && defined(courierOfferedAt)') ||
         query.includes('defined(courierOfferedAt)')
@@ -800,5 +821,114 @@ describe('Factual E2E Simulation: Admin Center, Dynamic QRIS, Courier Sync & Wha
     expect(
       waOutbox.some((m) => m.target === '6281299991111' && m.message.includes('DIPULIHKAN'))
     ).toBe(true)
+
+    // d) Strict busy-courier lock: courier with an active accepted order cannot accept a second order until marking delivered
+    for (const [k, v] of mockDb.entries()) {
+      if (v._type === 'order') mockDb.delete(k)
+    }
+    mockDb.set('ord-first', {
+      _id: 'ord-first',
+      _rev: 'r1',
+      _type: 'order',
+      orderNumber: 'ORD-FIRST',
+      orderCategory: 'product',
+      customerName: 'Warga Satu',
+      customerPhone: '081200001111',
+      deliveryAddress: 'Dusun Satu',
+      paymentMethod: 'cod',
+      paymentStatus: 'unpaid',
+      status: 'processing',
+      totalAmount: 26000,
+      productSubtotal: 20000,
+      courier: { _type: 'reference', _ref: 'courier-active' },
+      courierOfferedAt: '2026-12-09T03:00:00.000Z',
+      items: [
+        { quantity: 1, price: 20000, product: { _type: 'reference', _ref: 'product-1' } },
+      ],
+    })
+    mockDb.set('ord-second', {
+      _id: 'ord-second',
+      _rev: 'r1',
+      _type: 'order',
+      orderNumber: 'ORD-SECOND',
+      orderCategory: 'product',
+      customerName: 'Warga Dua',
+      customerPhone: '081200002222',
+      deliveryAddress: 'Dusun Dua',
+      paymentMethod: 'cod',
+      paymentStatus: 'unpaid',
+      status: 'processing',
+      totalAmount: 26000,
+      productSubtotal: 20000,
+      courier: { _type: 'reference', _ref: 'courier-active' },
+      courierOfferedAt: '2026-12-09T03:05:00.000Z',
+      items: [
+        { quantity: 1, price: 20000, product: { _type: 'reference', _ref: 'product-1' } },
+      ],
+    })
+
+    const acceptFirst = await updateOrderStatus(
+      'ORD-FIRST',
+      'accepted',
+      undefined,
+      'courier-active',
+      undefined,
+      {
+        role: 'courier',
+        token: createOrderActionToken('ORD-FIRST', 'courier', 'accepted', 'courier-active'),
+      }
+    )
+    expect(acceptFirst.success).toBe(true)
+
+    const acceptSecondBlocked = await updateOrderStatus(
+      'ORD-SECOND',
+      'accepted',
+      undefined,
+      'courier-active',
+      undefined,
+      {
+        role: 'courier',
+        token: createOrderActionToken('ORD-SECOND', 'courier', 'accepted', 'courier-active'),
+      }
+    )
+    expect(acceptSecondBlocked.success).toBe(false)
+    expect(acceptSecondBlocked.error).toContain('ORD-FIRST')
+
+    // Marking first order delivered immediately frees courier for second order (without waiting for buyer completed)
+    await updateOrderStatus(
+      'ORD-FIRST',
+      'delivering',
+      undefined,
+      'courier-active',
+      undefined,
+      {
+        role: 'courier',
+        token: createOrderActionToken('ORD-FIRST', 'courier', 'delivering', 'courier-active'),
+      }
+    )
+    await updateOrderStatus(
+      'ORD-FIRST',
+      'delivered',
+      undefined,
+      'courier-active',
+      undefined,
+      {
+        role: 'courier',
+        token: createOrderActionToken('ORD-FIRST', 'courier', 'delivered', 'courier-active'),
+      }
+    )
+
+    const acceptSecondAfterDelivered = await updateOrderStatus(
+      'ORD-SECOND',
+      'accepted',
+      undefined,
+      'courier-active',
+      undefined,
+      {
+        role: 'courier',
+        token: createOrderActionToken('ORD-SECOND', 'courier', 'accepted', 'courier-active'),
+      }
+    )
+    expect(acceptSecondAfterDelivered.success).toBe(true)
   })
 })

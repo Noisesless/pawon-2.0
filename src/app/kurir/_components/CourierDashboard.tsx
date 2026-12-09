@@ -9,6 +9,7 @@ import {
   getCourierFinanceSummary,
 } from '@/app/actions/courier-portal'
 import { updateOrderStatus } from '@/app/actions/order'
+import { isOrderLockingCourier } from '@/lib/courierAssigner'
 import {
   LogOut,
   Power,
@@ -391,36 +392,53 @@ export default function CourierDashboard({ initialData, onLogout }: Props) {
                   </div>
 
                   <div className="grid grid-cols-2 gap-3 pt-4 border-t border-slate-50">
-                    {order.status === 'processing' && (
-                      <>
-                        <button
-                          onClick={() =>
-                            quickUpdateOrder(
-                              order.orderNumber,
-                              'accepted',
-                              'Kurir menerima tugas dan menuju penjual'
-                            )
-                          }
-                          className="py-4 bg-green-600 text-white font-black rounded-2xl text-xs uppercase tracking-widest active:scale-95 transition-all flex items-center justify-center gap-2"
-                        >
-                          <CheckCircle2 className="w-4 h-4" />
-                          <span>Terima Order</span>
-                        </button>
-                        <button
-                          onClick={() =>
-                            quickUpdateOrder(
-                              order.orderNumber,
-                              'reject',
-                              'Kurir menolak tugas pengantaran'
-                            )
-                          }
-                          className="py-4 bg-red-50 text-red-600 font-black rounded-2xl text-xs uppercase tracking-widest active:scale-95 transition-all flex items-center justify-center gap-2"
-                        >
-                          <XCircle className="w-4 h-4" />
-                          <span>Tolak Order</span>
-                        </button>
-                      </>
-                    )}
+                    {order.status === 'processing' && (() => {
+                      const blockingOrder = orders.find(
+                        (o) =>
+                          o._id !== order._id &&
+                          isOrderLockingCourier({ ...o, courierId: initialData._id })
+                      )
+                      return (
+                        <>
+                          {blockingOrder && (
+                            <div className="col-span-2 p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold flex items-start gap-2">
+                              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                              <span>
+                                Anda sedang bertugas pada {blockingOrder.orderNumber}. Klik{' '}
+                                <span className="font-black">Barang Diserahkan</span> dulu sebelum menerima order baru.
+                              </span>
+                            </div>
+                          )}
+                          <button
+                            disabled={Boolean(blockingOrder)}
+                            onClick={() =>
+                              quickUpdateOrder(
+                                order.orderNumber,
+                                'accepted',
+                                'Kurir menerima tugas dan menuju penjual'
+                              )
+                            }
+                            className="py-4 bg-green-600 text-white font-black rounded-2xl text-xs uppercase tracking-widest active:scale-95 transition-all flex items-center justify-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed"
+                          >
+                            <CheckCircle2 className="w-4 h-4" />
+                            <span>Terima Order</span>
+                          </button>
+                          <button
+                            onClick={() =>
+                              quickUpdateOrder(
+                                order.orderNumber,
+                                'reject',
+                                'Kurir menolak tugas pengantaran'
+                              )
+                            }
+                            className="py-4 bg-red-50 text-red-600 font-black rounded-2xl text-xs uppercase tracking-widest active:scale-95 transition-all flex items-center justify-center gap-2"
+                          >
+                            <XCircle className="w-4 h-4" />
+                            <span>Tolak Order</span>
+                          </button>
+                        </>
+                      )
+                    })()}
                     {(order.status === 'accepted' || order.status === 'shipped') && (
                       <button
                         onClick={() =>

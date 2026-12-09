@@ -124,6 +124,7 @@ export async function getCourierOrders(courierId: string) {
     const query = `*[_type == "order" && !(_id in path("drafts.**")) && courier._ref == $courierId && status != "completed" && status != "cancelled"] | order(_createdAt desc) {
       _id,
       orderNumber,
+      orderCategory,
       customerName,
       customerPhone,
       deliveryAddress,

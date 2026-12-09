@@ -35,10 +35,106 @@ export function isCourierConfirmedForOrder(order: {
   )
 }
 
+export const LOCKING_COURIER_ORDERS_QUERY = `*[_type == "order" && !(_id in path("drafts.**")) && orderCategory != "service" && defined(courier._ref) && (status in ["accepted", "shipped", "delivering"] || (status == "processing" && !defined(courierOfferedAt)))]{ _id, orderNumber, status, orderCategory, courierOfferedAt, "courierId": courier._ref }`
+
+function cleanDocId(id?: string | null): string {
+  return String(id || '').replace(/^drafts\./, '')
+}
+
+function resolveOrderCourierId(order: {
+  courier?: any
+  courierId?: string | null
+}): string {
+  if (order.courierId) return cleanDocId(order.courierId)
+  if (typeof order.courier === 'string') return cleanDocId(order.courier)
+  return cleanDocId(order.courier?._id || order.courier?._ref)
+}
+
+/**
+ * Menentukan apakah pesanan ini sedang mengunci kurir (kurir sudah menyanggupi atau
+ * ditunjuk definitif dan barang belum diserahkan ke pembeli).
+ * Begitu status menjadi `delivered`, `completed`, `cancelled`, atau `problem`, kurir langsung bebas.
+ */
+export function isOrderLockingCourier(order: {
+  _id?: string
+  orderCategory?: string | null
+  status?: string | null
+  courier?: any
+  courierId?: string | null
+  courierOfferedAt?: string | null
+}): boolean {
+  if (!order) return false
+  if (order._id && String(order._id).startsWith('drafts.')) return false
+  if (order.orderCategory === 'service') return false
+  if (!resolveOrderCourierId(order)) return false
+  const status = order.status || ''
+  if (status === 'accepted' || status === 'shipped' || status === 'delivering') {
+    return true
+  }
+  if (status === 'processing' && !order.courierOfferedAt) {
+    return true
+  }
+  return false
+}
+
+/**
+ * Mengembalikan pesanan aktif yang masih mengunci kurir tertentu (jika ada).
+ */
+export function findCourierBlockingOrder<
+  T extends {
+    _id?: string
+    orderNumber?: string
+    status?: string | null
+    orderCategory?: string | null
+    courier?: any
+    courierId?: string | null
+    courierOfferedAt?: string | null
+  },
+>(orders: T[], courierId: string, excludeOrderId?: string): T | null {
+  const targetCourier = cleanDocId(courierId)
+  if (!targetCourier) return null
+  const excludeClean = excludeOrderId ? cleanDocId(excludeOrderId) : ''
+  for (const ord of orders || []) {
+    const cleanOrdId = cleanDocId(ord._id)
+    if (excludeClean && cleanOrdId === excludeClean) continue
+    if (!isOrderLockingCourier(ord)) continue
+    if (resolveOrderCourierId(ord) === targetCourier) return ord
+  }
+  return null
+}
+
+/**
+ * Memetakan ID kurir -> pesanan aktif pertama yang sedang menguncinya (untuk indikator Admin).
+ */
+export function getCourierBusyOrderMap<
+  T extends {
+    _id?: string
+    orderNumber?: string
+    status?: string | null
+    orderCategory?: string | null
+    courier?: any
+    courierId?: string | null
+    courierOfferedAt?: string | null
+  },
+>(orders: T[]): Map<string, T> {
+  const map = new Map<string, T>()
+  for (const ord of orders || []) {
+    if (!isOrderLockingCourier(ord)) continue
+    const cid = resolveOrderCourierId(ord)
+    if (cid && !map.has(cid)) {
+      map.set(cid, ord)
+    }
+  }
+  return map
+}
+
 /**
  * Memilih kurir aktif secara adil berbasis antrean bergiliran (Round-Robin):
- * - Hanya kurir dengan `isActive === true` DAN `status === 'active'` DAN punya nomor WA.
- * - Mengecualikan kurir yang sudah menolak atau melewati batas waktu pada pesanan ini (`excludedIds`).
+ * - Hanya kurir dengan `isActive === true`, `status === 'active'`, tidak terblokir kas, dan punya WA.
+ * - Mengecualikan kurir yang sudah menolak/timeout (`excludedIds`) DAN kurir yang masih
+ *   memegang order aktif (`accepted`/`shipped`/`delivering` atau penugasan definitif `processing`)
+ *   saat pemilihan otomatis tanpa `preferredCourierId`.
+ * - Jika `preferredCourierId` diberikan (pilihan sadar Admin), kurir tersebut tetap dapat dipilih.
  * - Mengurutkan dari `lastAssignedAt` terlama/kosong ke terbaru, lalu memperbarui `lastAssignedAt`.
  */
 export async function pickNextRoundRobinCourier(
@@ -49,15 +145,25 @@ export async function pickNextRoundRobinCourier(
   courier: AssignedCourier | null
   totalActiveCount: number
   remainingCount: number
+  busyCount: number
 }> {
-  const cleanExcluded = new Set(excludedIds.map((id) => id.replace(/^drafts\./, '')))
+  const cleanExcluded = new Set(excludedIds.map((id) => cleanDocId(id)))
 
-  const rawCouriers: any[] =
-    (await client.fetch(
-      `*[_type == "courier" && !(_id in path("drafts.**"))]{ _id, name, phone, isActive, status, isSettlementBlocked, lastAssignedAt, _createdAt }`,
-      {},
-      { cache: 'no-store' }
-    )) || []
+  const [rawCouriers, rawActiveOrders]: [any[], any[]] = await Promise.all([
+    client
+      .fetch(
+        `*[_type == "courier" && !(_id in path("drafts.**"))]{ _id, name, phone, isActive, status, isSettlementBlocked, lastAssignedAt, _createdAt }`,
+        {},
+        { cache: 'no-store' }
+      )
+      .then((res: any) => (Array.isArray(res) ? res : [])),
+    client
+      .fetch(LOCKING_COURIER_ORDERS_QUERY, {}, { cache: 'no-store' })
+      .catch(() => [])
+      .then((res: any) => (Array.isArray(res) ? res : [])),
+  ])
+
+  const busyMap = getCourierBusyOrderMap(rawActiveOrders)
 
   const activePool = rawCouriers
     .filter(
@@ -78,20 +184,20 @@ export async function pickNextRoundRobinCourier(
     })
 
   const availablePool = activePool.filter(
-    (c) => !cleanExcluded.has(String(c._id).replace(/^drafts\./, ''))
+    (c) => !cleanExcluded.has(cleanDocId(c._id))
   )
+  const idlePool = availablePool.filter((c) => !busyMap.has(cleanDocId(c._id)))
+  const busyCount = activePool.filter((c) => busyMap.has(cleanDocId(c._id))).length
 
   let chosen: any = null
   if (preferredCourierId) {
-    const cleanPref = preferredCourierId.replace(/^drafts\./, '')
+    const cleanPref = cleanDocId(preferredCourierId)
     chosen =
-      availablePool.find(
-        (c) => String(c._id).replace(/^drafts\./, '') === cleanPref
-      ) || null
+      availablePool.find((c) => cleanDocId(c._id) === cleanPref) || null
   }
 
-  if (!chosen && availablePool.length > 0) {
-    chosen = availablePool[0]
+  if (!chosen && idlePool.length > 0) {
+    chosen = idlePool[0]
   }
 
   if (!chosen) {
@@ -99,13 +205,14 @@ export async function pickNextRoundRobinCourier(
       courier: null,
       totalActiveCount: activePool.length,
       remainingCount: 0,
+      busyCount,
     }
   }
 
   const nowIso = new Date().toISOString()
   if (typeof client.patch === 'function') {
     await client
-      .patch(chosen._id.replace(/^drafts\./, ''))
+      .patch(cleanDocId(chosen._id))
       .set({ lastAssignedAt: nowIso })
       .commit()
       .catch(() => {})
@@ -113,12 +220,13 @@ export async function pickNextRoundRobinCourier(
 
   return {
     courier: {
-      _id: chosen._id.replace(/^drafts\./, ''),
+      _id: cleanDocId(chosen._id),
       name: chosen.name || 'Kurir PAWON',
       phone: chosen.phone,
       lastAssignedAt: nowIso,
     },
     totalActiveCount: activePool.length,
-    remainingCount: availablePool.length,
+    remainingCount: idlePool.length,
+    busyCount,
   }
 }

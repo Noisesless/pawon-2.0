@@ -21,7 +21,11 @@ import { notifyVendorsGrouped } from '@/lib/orderNotifications'
 import { APP_SETTINGS_QUERY } from '@/sanity/lib/queries'
 import { DEFAULT_PAWON_STATIC_QRIS, parseQRIS, validateCRC16 } from '@/lib/qrisEngine'
 import { verifyOrderActionToken, normalizePhoneTo62, createPortalSessionToken } from '@/lib/actionToken'
-import { pickNextRoundRobinCourier } from '@/lib/courierAssigner'
+import {
+  pickNextRoundRobinCourier,
+  LOCKING_COURIER_ORDERS_QUERY,
+  findCourierBlockingOrder,
+} from '@/lib/courierAssigner'
 import { evaluateProductOrderTransition } from '@/lib/orderStatus'
 import {
   resolveFinanceConfig,
@@ -818,6 +822,25 @@ export async function updateOrderStatus(
 
     // 3. Kurir Menerima Order (Menuju Penjual)
     if (newStatus === 'accepted') {
+      const activeCourierId = order.courier?._id || courierId || ''
+      if (activeCourierId) {
+        const lockingOrders: any[] =
+          (await writeClient
+            .fetch(LOCKING_COURIER_ORDERS_QUERY, {}, { cache: 'no-store' })
+            .catch(() => [])) || []
+        const blockingOrder = findCourierBlockingOrder(
+          Array.isArray(lockingOrders) ? lockingOrders : [],
+          activeCourierId,
+          order._id
+        )
+        if (blockingOrder) {
+          return {
+            success: false,
+            error: `Anda masih memegang pesanan aktif ${blockingOrder.orderNumber}. Klik "Barang Diserahkan" di Portal Kurir (${baseUrl}/kurir) terlebih dahulu sebelum menerima order baru.`,
+          }
+        }
+      }
+
       const acceptedAt = new Date().toISOString()
       const acceptedNextStatus =
         transition.effectiveStatus === 'shipped' ? 'shipped' : 'accepted'
@@ -827,7 +850,6 @@ export async function updateOrderStatus(
 
       const activeCourierName = order.courier?.name || 'Kurir PAWON'
       const activeCourierLabel = formatCourierLabel(activeCourierName)
-      const activeCourierId = order.courier?._id || courierId || ''
 
       // Kabari Kurir dengan langkah lanjutan (Ambil / Antar + Lokasi Penjemputan Toko + Tagihan)
       if (order.courier?.phone) {

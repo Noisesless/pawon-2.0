@@ -28,6 +28,9 @@ import {
   Calendar,
 } from 'lucide-react'
 import {
+  getCourierBusyOrderMap,
+} from '@/lib/courierAssigner'
+import {
   adminConfirmAndAssignOrder,
   adminUpdateOrderDirect,
   adminRecoverCancelledQrisOrder,
@@ -170,10 +173,37 @@ export default function AdminOrdersTab({
   const [sopLoading, setSopLoading] = useState(false)
   const [sopSendWa, setSopSendWa] = useState(true)
 
-  const activeCouriers = useMemo(
-    () => couriers.filter((c) => c.isActive && c.status !== 'inactive'),
-    [couriers]
+  const courierBusyOrderMap = useMemo(
+    () => getCourierBusyOrderMap(orders),
+    [orders]
   )
+
+  const formatCourierOptionLabel = (c: any, excludeOrderId?: string, includePhone = false) => {
+    const busyOrd = courierBusyOrderMap.get(String(c._id || '').replace(/^drafts\./, ''))
+    const busyTag =
+      busyOrd && busyOrd._id !== excludeOrderId
+        ? ` — Sedang tugas ${busyOrd.orderNumber}`
+        : ''
+    const suffix = includePhone
+      ? `(${c.phone})`
+      : c.isActive
+        ? '(Aktif)'
+        : '(Nonaktif)'
+    return `${c.name} ${suffix}${busyTag}`
+  }
+
+  const confirmBusyOverrideIfNeeded = (courierId?: string, excludeOrderId?: string) => {
+    if (!courierId) return true
+    const cleanId = String(courierId).replace(/^drafts\./, '')
+    const busyOrd = courierBusyOrderMap.get(cleanId)
+    if (busyOrd && busyOrd._id !== excludeOrderId) {
+      const cName = couriers.find((c) => c._id === courierId)?.name || 'Kurir ini'
+      return confirm(
+        `Perhatian: ${cName} sedang memegang pesanan aktif ${busyOrd.orderNumber}.\n\nTetap tugaskan ke pesanan ini sebagai penugasan darurat?`
+      )
+    }
+    return true
+  }
 
   const availableMonths = useMemo(() => {
     const map = new Map<string, string>()
@@ -533,8 +563,8 @@ export default function AdminOrdersTab({
     const chosenCourierId =
       selectedCourierByOrder[order._id] ||
       order.courier?._id ||
-      activeCouriers[0]?._id ||
       ''
+    if (!confirmBusyOverrideIfNeeded(chosenCourierId, order._id)) return
     const notes = notesByOrder[order._id] ?? order.courierNotes ?? ''
 
     setBusyOrderId(order._id)
@@ -560,6 +590,7 @@ export default function AdminOrdersTab({
       alert('Pilih kurir terlebih dahulu.')
       return
     }
+    if (!confirmBusyOverrideIfNeeded(chosenCourierId, order._id)) return
     setBusyOrderId(order._id)
     const res = await adminUpdateOrderDirect({
       orderId: order._id,
@@ -607,6 +638,7 @@ export default function AdminOrdersTab({
   const handleSaveManualEdit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!editingOrder) return
+    if (!confirmBusyOverrideIfNeeded(editingOrder.courierId, editingOrder._id)) return
     setBusyOrderId(editingOrder._id)
     const res = await adminUpdateOrderDirect({
       orderId: editingOrder._id,
@@ -808,10 +840,21 @@ export default function AdminOrdersTab({
       }
     }
 
+    const renderBusyWarning = (courierId?: string | null, excludeOrderId?: string) => {
+      const busyOrd = courierId
+        ? courierBusyOrderMap.get(String(courierId).replace(/^drafts\./, ''))
+        : null
+      if (!busyOrd || busyOrd._id === excludeOrderId) return null
+      return (
+        <p className="mt-1.5 text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+          Perhatian: Kurir ini sedang bertugas pada {busyOrd.orderNumber}. Gunakan hanya untuk kondisi darurat.
+        </p>
+      )
+    }
+
     const defaultCourierId =
       selectedCourierByOrder[order._id] ??
       order.courier?._id ??
-      activeCouriers[0]?._id ??
       ''
 
     return (
@@ -1109,13 +1152,14 @@ export default function AdminOrdersTab({
                 }
                 className="w-full p-2.5 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-xs font-bold text-[var(--vibe-text-main)]"
               >
-                <option value="">-- Pilih Kurir Penjemput --</option>
+                <option value="">-- Otomatis (Giliran Round-Robin) --</option>
                 {couriers.map((c) => (
                   <option key={c._id} value={c._id}>
-                    {c.name} {c.isActive ? '(Aktif)' : '(Nonaktif)'}
+                    {formatCourierOptionLabel(c, order._id)}
                   </option>
                 ))}
               </select>
+              {renderBusyWarning(defaultCourierId, order._id)}
 
               <input
                 type="text"
@@ -1193,7 +1237,7 @@ export default function AdminOrdersTab({
                       <option value="">Pilih kurir</option>
                       {couriers.map((c) => (
                         <option key={c._id} value={c._id}>
-                          {c.name}
+                          {formatCourierOptionLabel(c, order._id)}
                         </option>
                       ))}
                     </select>
@@ -2047,10 +2091,21 @@ export default function AdminOrdersTab({
                 <option value="">-- Belum Ditentukan --</option>
                 {couriers.map((c) => (
                   <option key={c._id} value={c._id}>
-                    {c.name} ({c.phone})
+                    {formatCourierOptionLabel(c, editingOrder._id, true)}
                   </option>
                 ))}
               </select>
+              {(() => {
+                const busyOrd = editingOrder.courierId
+                  ? courierBusyOrderMap.get(String(editingOrder.courierId).replace(/^drafts\./, ''))
+                  : null
+                if (!busyOrd || busyOrd._id === editingOrder._id) return null
+                return (
+                  <p className="mt-1.5 text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                    Perhatian: Kurir ini sedang bertugas pada {busyOrd.orderNumber}. Gunakan hanya untuk kondisi darurat.
+                  </p>
+                )
+              })()}
             </div>
 
             <div>

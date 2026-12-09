@@ -1,6 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { evaluateProductOrderTransition } from '@/lib/orderStatus'
-import { hasAssignedCourier, isCourierConfirmedForOrder } from '@/lib/courierAssigner'
+import {
+  hasAssignedCourier,
+  isCourierConfirmedForOrder,
+  isOrderLockingCourier,
+  findCourierBlockingOrder,
+  getCourierBusyOrderMap,
+  pickNextRoundRobinCourier,
+} from '@/lib/courierAssigner'
 import { sanitizeSlug, normalizeSlugSegments } from '@/lib/slug'
 import {
   sendWhatsAppNotification,
@@ -130,5 +137,103 @@ describe('Production Bug-Fix Regression Helpers', () => {
     expect(res2.success).toBe(true)
     expect(calls).toHaveLength(2)
     expect(calls[1].at - calls[0].at).toBeGreaterThanOrEqual(550)
+  })
+
+  it('locks busy couriers from Round-Robin & second orders until delivered', async () => {
+    expect(
+      isOrderLockingCourier({
+        _id: 'ord-1',
+        status: 'accepted',
+        courier: { _ref: 'c-1' },
+      })
+    ).toBe(true)
+    expect(
+      isOrderLockingCourier({
+        _id: 'ord-1b',
+        status: 'processing',
+        courierOfferedAt: null,
+        courier: { _ref: 'c-1' },
+      })
+    ).toBe(true)
+    // Offered (unaccepted) orders or already delivered orders do NOT lock the courier
+    expect(
+      isOrderLockingCourier({
+        _id: 'ord-2',
+        status: 'processing',
+        courierOfferedAt: '2026-12-09T03:00:00.000Z',
+        courier: { _ref: 'c-1' },
+      })
+    ).toBe(false)
+    expect(
+      isOrderLockingCourier({
+        _id: 'ord-3',
+        status: 'delivered',
+        courier: { _ref: 'c-1' },
+      })
+    ).toBe(false)
+
+    const mockOrders = [
+      {
+        _id: 'ord-active',
+        orderNumber: 'ORD-ACT1',
+        status: 'delivering',
+        orderCategory: 'product',
+        courierId: 'c-busy',
+      },
+      {
+        _id: 'ord-delivered',
+        orderNumber: 'ORD-DEL1',
+        status: 'delivered',
+        orderCategory: 'product',
+        courierId: 'c-free',
+      },
+    ]
+
+    expect(findCourierBlockingOrder(mockOrders, 'c-busy')?.orderNumber).toBe('ORD-ACT1')
+    expect(findCourierBlockingOrder(mockOrders, 'c-free')).toBeNull()
+    expect(getCourierBusyOrderMap(mockOrders).has('c-busy')).toBe(true)
+    expect(getCourierBusyOrderMap(mockOrders).has('c-free')).toBe(false)
+
+    const mockClient: any = {
+      fetch: vi.fn(async (query: string) => {
+        if (query.includes('_type == "courier"')) {
+          return [
+            {
+              _id: 'c-busy',
+              name: 'Kurir Sibuk',
+              phone: '62811111111',
+              isActive: true,
+              status: 'active',
+              lastAssignedAt: '2026-12-01T00:00:00.000Z',
+            },
+            {
+              _id: 'c-free',
+              name: 'Kurir Kosong',
+              phone: '62822222222',
+              isActive: true,
+              status: 'active',
+              lastAssignedAt: '2026-12-08T00:00:00.000Z',
+            },
+          ]
+        }
+        return mockOrders
+      }),
+      patch: vi.fn(() => ({
+        set: () => ({ commit: async () => ({}) }),
+      })),
+    }
+
+    // Even with oldest lastAssignedAt, busy courier is skipped by Round-Robin
+    const rr1 = await pickNextRoundRobinCourier(mockClient, [])
+    expect(rr1.courier?._id).toBe('c-free')
+    expect(rr1.busyCount).toBe(1)
+
+    // When only busy courier remains (idle courier excluded), Round-Robin returns null
+    const rr2 = await pickNextRoundRobinCourier(mockClient, ['c-free'])
+    expect(rr2.courier).toBeNull()
+
+    // Explicit Admin override still allows selecting busy courier when conscious
+    const rrAdmin = await pickNextRoundRobinCourier(mockClient, [], 'c-busy')
+    expect(rrAdmin.courier?._id).toBe('c-busy')
   })
 })
