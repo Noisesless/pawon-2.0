@@ -82,8 +82,14 @@ export default function CourierLoginPage() {
   }
 
   return (
-    <div className="min-h-[100dvh] bg-slate-50 flex items-center justify-center p-6">
-      <div className="bg-white w-full max-w-md p-6 sm:p-10 rounded-[2rem] sm:rounded-[3rem] shadow-xl border border-slate-100">
+    <div className="relative min-h-[100dvh] bg-slate-900 flex items-center justify-center p-6 overflow-hidden">
+      <div
+        className="absolute inset-0 z-0 bg-cover bg-center bg-no-repeat"
+        style={{ backgroundImage: "url('/hero.jpg')" }}
+      >
+        <div className="absolute inset-0 bg-slate-900/70 backdrop-blur-[2px]" />
+      </div>
+      <div className="relative z-10 bg-white w-full max-w-md p-6 sm:p-10 rounded-[2rem] sm:rounded-[3rem] shadow-2xl border border-white/20">
         <Link
           href="/"
           className="inline-flex items-center gap-1.5 text-xs font-black text-green-700 hover:underline mb-6"

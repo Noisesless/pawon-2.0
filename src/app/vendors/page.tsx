@@ -6,6 +6,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { BadgeCheck, MapPin, Store } from "lucide-react";
 import RatingBadge from "@/components/RatingBadge";
+import {
+  formatDisplayAddress,
+  formatDisplayTitle,
+  formatDescriptionText,
+} from "@/lib/formatDisplay";
 
 export default async function VendorsPage() {
   const { data: vendors } = await sanityFetch({ query: VENDORS_QUERY }) as { data: Vendor[] };
@@ -22,46 +27,57 @@ export default async function VendorsPage() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-        {vendors.map((vendor) => (
+        {vendors.map((vendor) => {
+          const displayVendorName = formatDisplayTitle(vendor.name);
+          const displayAddress = formatDisplayAddress(vendor.address) || 'Pondokrejo';
+          const cleanDescription = formatDescriptionText(vendor.description);
+          return (
           <div 
             key={vendor._id}
             className="bg-white rounded-[3rem] p-8 border border-slate-100 shadow-xl shadow-slate-200/50 hover:shadow-2xl transition-all duration-500 group flex flex-col"
           >
             <div className="flex items-start justify-between mb-6">
-              <div className="relative w-20 h-20 rounded-3xl overflow-hidden border-4 border-slate-50 shadow-inner bg-slate-50 flex-shrink-0">
+              <div className="relative w-20 h-20 rounded-2xl overflow-hidden bg-white flex-shrink-0">
                 {vendor.logo ? (
                   <Image
                     src={urlFor(vendor.logo).width(200).height(200).url()}
-                    alt={vendor.name}
+                    alt={displayVendorName}
                     fill
-                    className="object-cover group-hover:scale-110 transition-transform duration-500"
+                    className="object-contain group-hover:scale-105 transition-transform duration-500"
                   />
                 ) : (
-                  <div className="w-full h-full flex items-center justify-center bg-green-50">
+                  <div className="w-full h-full flex items-center justify-center bg-green-50 rounded-2xl">
                     <Store className="w-8 h-8 text-green-600" />
                   </div>
                 )}
               </div>
-              {vendor.isVerified && (
-                <div className="bg-blue-50 text-blue-600 p-2 rounded-xl">
-                  <BadgeCheck className="w-6 h-6" />
-                </div>
-              )}
+              <div className="flex items-center gap-1.5">
+                {vendor.isOpen === false && (
+                  <span className="bg-red-50 text-red-600 border border-red-200 text-[10px] font-black px-2.5 py-1 rounded-full">
+                    Toko Tutup
+                  </span>
+                )}
+                {vendor.isVerified && (
+                  <div className="bg-blue-50 text-blue-600 p-2 rounded-xl" title="Terverifikasi">
+                    <BadgeCheck className="w-5 h-5" />
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="flex-grow">
               <div className="flex flex-wrap items-center gap-2 mb-2">
                 <h2 className="text-2xl font-black text-slate-900 group-hover:text-green-600 transition-colors">
-                  {vendor.name}
+                  {displayVendorName}
                 </h2>
                 <RatingBadge compact avg={vendor.ratingAvg} count={vendor.ratingCount} />
               </div>
-              <div className="flex items-center gap-2 text-slate-400 text-sm font-bold mb-4">
-                <MapPin className="w-4 h-4 text-green-600" />
-                <span className="line-clamp-1">{vendor.address || 'Pondokrejo'}</span>
+              <div className="flex items-center gap-1.5 text-slate-500 text-sm font-semibold mb-4">
+                <MapPin className="w-4 h-4 text-green-600 shrink-0" />
+                <span className="line-clamp-1">{displayAddress}</span>
               </div>
               <p className="text-slate-500 text-sm leading-relaxed mb-8 line-clamp-3 font-medium">
-                {vendor.description || 'Pelaku UMKM kebanggaan kalurahan Pondokrejo yang menyediakan produk berkualitas.'}
+                {cleanDescription || 'Pelaku UMKM kebanggaan kalurahan Pondokrejo yang menyediakan produk berkualitas.'}
               </p>
             </div>
 
@@ -72,7 +88,8 @@ export default async function VendorsPage() {
               Lihat Lapak &rarr;
             </Link>
           </div>
-        ))}
+          );
+        })}
       </div>
 
       {vendors.length === 0 && (

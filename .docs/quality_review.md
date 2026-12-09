@@ -1,7 +1,7 @@
 # Tinjauan Kualitas Kode & Analisis Deprecation
 
 **Pasar Warga Pondokrejo — Evaluasi Arsitektur Next.js 16, Testing, & Sanity**
-*Terakhir disinkronkan: 2026-12-08*
+*Terakhir disinkronkan: 2026-12-09*
 
 ---
 
@@ -13,7 +13,7 @@
 | **Server-First Architecture** | Baik | Pemisahan tegas antara Server Components, Client Components, dan Server Actions (`src/app/actions/*`). |
 | **Admin & Vendor Zero-Draft** | Baik | CRUD Admin (`/admin`) dan hapus katalog Penjual (`/lapak`) menjaga integritas transaksi lewat `*NameSnapshot`. |
 | **Dynamic QRIS, Shipping & SOP** | Teruji | Logika TLV EMVCo (`qrisEngine.ts`), klasifikasi SLA & QRIS timeout (`orderSopEngine.ts`), serta `shippingCalculator.ts` dipisahkan sebagai pure functions. |
-| **Automated Testing (Vitest)** | Baik | **10 file test** (**33 test case**: `bestSellers`, `cart`, `orderEta`, `operatingAndShipping`, `order`, `workflowSync`, `courierFinance`, `AddToCartButton`, `qrisEngine`, `orderSopEngine`) lulus 100%. |
+| **Automated Testing (Vitest)** | Baik | **13 file test** (**49 test case**: `bestSellers`, `cart`, `courierFinance`, `formatDisplay`, `operatingAndShipping`, `orderEta`, `orderItemNote`, `orderSopEngine`, `productionBugFixes`, `qrisEngine`, `workflowSync`, `order.test`, `AddToCartButton.test`) lulus 100%. |
 | **UI Anti-Slop & Zero-Emoji UI** | Bersih | Pemindaian `src/` mengonfirmasi `0` raw Unicode UI emoji; seluruh ikon memakai `lucide-react`. |
 | **Next.js 16 Conventions** | Pantau | Peringatan deprecation non-blocking (`middleware.ts` ➜ `proxy.ts`, `@sanity/image-url` default export, `defineLive` log dev). |
 
@@ -33,5 +33,5 @@
 - **Sanitasi Nomor WhatsApp, Anti-Ban & Varian Lookup**: Normalisasi `08...` ↔ `628...` ↔ `+628...` diterapkan seragam di `actionToken.ts`, `vendor-portal.ts`, `courier-portal.ts`, `buyer.ts`, dan `whatsapp.ts`, disertai parameter jeda acak Fonnte (`delay: '2-5'` detik).
 - **Anti-Spam Ulasan**: Penilaian bintang & ulasan (`reviews.ts`) hanya diperbolehkan 1 kali per order berstatus `completed` (`hasSubmittedReview`), dilengkapi moderasi Admin (`adminDeleteReview`).
 - **HMAC Magic Link & Sesi 14 Hari**: Seluruh link aksi WA (`?k=`) dan token sesi 14 hari (`/admin`, `/lapak`, `/kurir`, `/track`) diverifikasi di server tanpa menyimpan PIN mentah di `localStorage`.
-- **Anti-XSS & Validasi Input**: Marker popup Leaflet disanitasi via `escapeHtml()`; mutasi order/admin memakai `SANITY_API_WRITE_TOKEN` server-only; QRIS Statis tervalidasi checksum CRC-16.
+- **Pengamanan Endpoint Diagnostik & Sanitasi Input**: `GET /api/debug-couriers` diblokir (`404`) pada `NODE_ENV=production` dan dijaga `CRON_SECRET`; marker popup Leaflet disanitasi via `escapeHtml()`; mutasi order/admin memakai `SANITY_API_WRITE_TOKEN` server-only; QRIS Statis tervalidasi checksum CRC-16; normalisasi link `wa.me` lewat `formatWhatsAppNumber()` diterapkan konsisten termasuk di `CourierDashboard` & halaman publik.
 - **Kunci Atomik Worker (`_rev`)**: `runCourierTimeoutCheck()` dan `runQrisTimeoutCheck()` memakai `ifRevisionId(ord._rev)` untuk mencegah eksekusi ganda / dobel notifikasi WA.

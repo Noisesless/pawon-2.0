@@ -1,7 +1,7 @@
 # Skema Database & Model Konten Sanity
 
 **Pasar Warga Pondokrejo — Desain Skema Dokumen & GROQ Queries**
-*Terakhir disinkronkan: 2026-12-08*
+*Terakhir disinkronkan: 2026-12-09*
 
 Aplikasi PAWON menggunakan **Sanity.io** sebagai *headless document store* (`projectId: i5mr5ihx`, `dataset: production`). Seluruh entitas ditulis dalam mode **Published (Zero-Draft)** untuk memastikan sinkronisasi langsung antara `/admin`, `/lapak`, `/kurir`, `/track`, dan etalase warga.
 
@@ -144,6 +144,7 @@ erDiagram
 
 ### 4. `courier` (`courierType.ts`)
 - `name` (String, Required), `phone` (String, Required), `pin` (String, 4–6 digit, untuk login `/kurir`)
+- `dusun` (String), `address` (Text), `latitude` (Number), `longitude` (Number): Domisili kurir & koordinat awal untuk kalkulasi antrean zona terdekat (`1.5 km`).
 - `photo` (Image), `vehicleInfo` (String, misal *Honda Beat Hitam*), `plateNumber` (String, misal *AB 1234 XY*)
 - `isActive` (Boolean), `statusMessage` (String), `status` (`active` | `inactive`)
 - `lastAssignedAt` (Datetime, ReadOnly): Stempel giliran Round-Robin.
@@ -160,7 +161,7 @@ erDiagram
 - `orderNumber` (String, ReadOnly — format `ORD-XXXXXX`)
 - `customerName`, `customerPhone`, `deliveryAddress` *(Alamat + ciri/patokan rumah)*, `customer` (Reference → `customer`)
 - `orderCategory` (`product` | `service`), `serviceItem` (Reference → `service`), `serviceDate` (Datetime)
-- `items` (Array of Object: `product` Ref, `quantity`, `price`, `productNameSnapshot`, `vendorNameSnapshot`)
+- `items` (Array of Object: `product` Ref, `quantity`, `price`, `note`, `productNameSnapshot`, `vendorNameSnapshot`)
 - `serviceNameSnapshot`, `vendorNameSnapshot`, `courierNameSnapshot` *(diisi otomatis saat penghapusan paksa agar histori transaksi tetap terbaca utuh)*
 - `totalAmount` (Number), `shippingFee` (Number)
 - **Snapshot Finansial**: `productSubtotal`, `courierCommissionAmount`, `kalurahanFeeAmount`, `completedAt`, `exceededFloatCash`, `settlementId`

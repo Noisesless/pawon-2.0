@@ -27,6 +27,7 @@ import {
   adminDeleteReview,
   uploadAdminImage,
 } from '@/app/actions/admin'
+import { PONDOKREJO_DUSUNS } from '@/lib/shippingCalculator'
 
 interface AdminPartnersTabProps {
   vendors: any[]
@@ -262,6 +263,10 @@ export default function AdminPartnersTab({
                 statusMessage: '',
                 vehicleInfo: '',
                 plateNumber: '',
+                dusun: '',
+                address: '',
+                latitude: null,
+                longitude: null,
                 photoAssetId: '',
                 photoUrl: '',
               })
@@ -451,6 +456,17 @@ export default function AdminPartnersTab({
                   <KeyRound className="w-3.5 h-3.5" />
                   <span>PIN Portal: {c.pin || '123456'}</span>
                 </p>
+                {(c.dusun || c.address) && (
+                  <p className="text-xs font-bold text-[var(--vibe-text-sub)] flex items-center gap-1 mt-1">
+                    <MapPin className="w-3.5 h-3.5 text-green-600 shrink-0" />
+                    <span>{[c.dusun, c.address].filter(Boolean).join(' - ')}</span>
+                  </p>
+                )}
+                {(typeof c.latitude !== 'number' || typeof c.longitude !== 'number') && (
+                  <p className="text-[11px] font-bold text-amber-700 mt-1">
+                    Titik lokasi belum disetel
+                  </p>
+                )}
                 {Number(c.ratingCount) > 0 && (
                   <p className="text-xs font-black text-amber-600 inline-flex items-center gap-1 mt-1 ml-3">
                     <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
@@ -1095,19 +1111,109 @@ export default function AdminPartnersTab({
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-[var(--vibe-text-sub)] mb-1">
-                PIN Login Portal (/kurir)
-              </label>
-              <input
-                type="text"
-                value={courierModal.pin || ''}
-                onChange={(e) =>
-                  setCourierModal({ ...courierModal, pin: e.target.value })
-                }
-                className="w-full p-2.5 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
-              />
-            </div>
+              <div>
+                <label className="block text-xs font-bold text-[var(--vibe-text-sub)] mb-1">
+                  PIN Login Portal (/kurir)
+                </label>
+                <input
+                  type="text"
+                  value={courierModal.pin || ''}
+                  onChange={(e) =>
+                    setCourierModal({ ...courierModal, pin: e.target.value })
+                  }
+                  className="w-full p-2.5 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
+                />
+              </div>
+
+              <div className="p-3 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-black text-[var(--vibe-text-main)] inline-flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-[var(--vibe-accent-1)]" />
+                    <span>Domisili &amp; Titik Peta Kurir</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!navigator.geolocation) {
+                        alert('Browser tidak mendukung deteksi GPS otomatis.')
+                        return
+                      }
+                      navigator.geolocation.getCurrentPosition(
+                        (pos) =>
+                          setCourierModal({
+                            ...courierModal,
+                            latitude: Number(pos.coords.latitude.toFixed(6)),
+                            longitude: Number(pos.coords.longitude.toFixed(6)),
+                          }),
+                        () => alert('Gagal membaca GPS perangkat.'),
+                        { enableHighAccuracy: true, timeout: 8000 }
+                      )
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-white border border-[var(--vibe-border)] text-[11px] font-black text-[var(--vibe-accent-1)]"
+                  >
+                    Ambil GPS Perangkat
+                  </button>
+                </div>
+                <select
+                  value={courierModal.dusun || ''}
+                  onChange={(e) => {
+                    const selected = e.target.value
+                    const matched = PONDOKREJO_DUSUNS.find((d) => d.name === selected)
+                    setCourierModal({
+                      ...courierModal,
+                      dusun: selected,
+                      ...(matched && (!courierModal.latitude || !courierModal.longitude)
+                        ? { latitude: matched.lat, longitude: matched.lng }
+                        : {}),
+                    })
+                  }}
+                  className="w-full p-2 rounded-lg bg-white border border-[var(--vibe-border)] text-xs font-bold"
+                >
+                  <option value="">-- Pilih Pedukuhan / Dusun --</option>
+                  {PONDOKREJO_DUSUNS.map((d) => (
+                    <option key={d.name} value={d.name}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  placeholder="Alamat rumah / pangkalan (RT/RW & patokan)"
+                  value={courierModal.address || ''}
+                  onChange={(e) =>
+                    setCourierModal({ ...courierModal, address: e.target.value })
+                  }
+                  className="w-full p-2 rounded-lg bg-white border border-[var(--vibe-border)] text-xs font-bold"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="number"
+                    step="any"
+                    placeholder="Latitude (-7.66...)"
+                    value={courierModal.latitude ?? ''}
+                    onChange={(e) =>
+                      setCourierModal({
+                        ...courierModal,
+                        latitude: e.target.value,
+                      })
+                    }
+                    className="w-full p-2 rounded-lg bg-white border border-[var(--vibe-border)] text-xs font-bold"
+                  />
+                  <input
+                    type="number"
+                    step="any"
+                    placeholder="Longitude (110.30...)"
+                    value={courierModal.longitude ?? ''}
+                    onChange={(e) =>
+                      setCourierModal({
+                        ...courierModal,
+                        longitude: e.target.value,
+                      })
+                    }
+                    className="w-full p-2 rounded-lg bg-white border border-[var(--vibe-border)] text-xs font-bold"
+                  />
+                </div>
+              </div>
 
             <label className="inline-flex items-center gap-2 text-xs font-black">
               <input

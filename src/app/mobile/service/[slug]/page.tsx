@@ -6,6 +6,12 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { MessageCircle, MapPin, BadgeCheck, ChevronLeft, Share2, ShieldCheck, Clock } from "lucide-react";
+import {
+  formatDescriptionText,
+  formatDisplayAddress,
+  formatDisplayTitle,
+  formatWhatsAppNumber,
+} from "@/lib/formatDisplay";
 
 interface Props {
   params: Promise<{ slug: string }>;
@@ -32,6 +38,11 @@ export default async function MobileServiceDetailPage({ params }: Props) {
   const originalPrice = service.isPromo && service.promoDiscount 
     ? Math.round(service.price / (1 - service.promoDiscount / 100))
     : null;
+  const displayServiceName = formatDisplayTitle(service.name);
+  const displayVendorName = formatDisplayTitle(service.vendor?.name);
+  const displayAddress = formatDisplayAddress(service.vendor?.address) || 'Pondokrejo';
+  const cleanDescription = formatDescriptionText(service.description);
+  const waPhone = formatWhatsAppNumber(service.vendor?.phone);
 
   return (
     <div className="flex flex-col min-h-screen bg-white pb-32">
@@ -65,10 +76,10 @@ export default async function MobileServiceDetailPage({ params }: Props) {
         <div className="flex items-center gap-2 mb-4">
           <Link 
             href={`/vendor/${service.vendor.slug}`}
-            className="bg-green-100 text-green-700 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider flex items-center gap-1"
+            className="bg-green-100 text-green-700 px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1"
           >
-            {service.vendor.isVerified && <BadgeCheck className="w-3 h-3 text-blue-500" />}
-            {service.vendor.name}
+            {service.vendor.isVerified && <BadgeCheck className="w-3.5 h-3.5 text-blue-500" />}
+            {displayVendorName}
           </Link>
           {service.isPromo && (
             <span className="bg-red-500 text-white px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest animate-pulse">
@@ -77,8 +88,8 @@ export default async function MobileServiceDetailPage({ params }: Props) {
           )}
         </div>
 
-        <h1 className="text-3xl font-black text-slate-900 mb-2 leading-tight">
-          {service.name}
+        <h1 className="text-2xl font-black text-slate-900 mb-2 leading-tight">
+          {displayServiceName}
         </h1>
         
         <div className="flex items-baseline gap-3 mb-6">
@@ -110,8 +121,8 @@ export default async function MobileServiceDetailPage({ params }: Props) {
 
         <div className="mb-8">
           <h4 className="text-xs font-black uppercase tracking-widest text-slate-400 mb-3">Deskripsi Layanan</h4>
-          <p className="text-slate-600 leading-relaxed font-medium text-sm">
-            {service.description || "Layanan profesional berkualitas tinggi dari tenaga ahli berpengalaman di Pondokrejo."}
+          <p className="text-slate-600 leading-relaxed font-medium text-sm whitespace-pre-line">
+            {cleanDescription || "Layanan profesional berkualitas tinggi dari tenaga ahli berpengalaman di Pondokrejo."}
           </p>
         </div>
 
@@ -123,8 +134,8 @@ export default async function MobileServiceDetailPage({ params }: Props) {
                 <MapPin className="w-5 h-5 text-green-400" />
               </div>
               <div>
-                <h4 className="font-black">{service.vendor.name}</h4>
-                <p className="text-slate-400 text-[10px] font-medium">{service.vendor.address || 'Pondokrejo'}</p>
+                <h4 className="font-black">{displayVendorName}</h4>
+                <p className="text-slate-300 text-xs font-medium">{displayAddress}</p>
               </div>
             </div>
           </div>
@@ -133,17 +144,19 @@ export default async function MobileServiceDetailPage({ params }: Props) {
       </div>
 
       {/* Fixed Bottom Actions */}
-      <div className="fixed bottom-0 left-0 right-0 bg-white/80 backdrop-blur-xl border-t border-slate-100 p-6 z-50 pb-10 shadow-[0_-20px_40px_rgba(0,0,0,0.05)]">
-        <a
-          href={`https://wa.me/${service.vendor.phone}?text=Halo, saya ingin bertanya tentang layanan ${service.name}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="w-full bg-green-600 text-white text-center font-black py-5 rounded-[2rem] shadow-xl shadow-green-600/30 active:scale-95 transition-all flex items-center justify-center gap-3"
-        >
-          <MessageCircle className="w-6 h-6" />
-          <span>Hubungi via WhatsApp</span>
-        </a>
-      </div>
+      {waPhone && (
+        <div className="fixed bottom-0 left-0 right-0 bg-white/80 backdrop-blur-xl border-t border-slate-100 p-6 z-50 pb-10 shadow-[0_-20px_40px_rgba(0,0,0,0.05)]">
+          <a
+            href={`https://wa.me/${waPhone}?text=${encodeURIComponent(`Halo, saya ingin bertanya tentang layanan ${displayServiceName}`)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full bg-green-600 text-white text-center font-black py-5 rounded-[2rem] shadow-xl shadow-green-600/30 active:scale-95 transition-all flex items-center justify-center gap-3"
+          >
+            <MessageCircle className="w-6 h-6" />
+            <span>Hubungi via WhatsApp</span>
+          </a>
+        </div>
+      )}
     </div>
   );
 }

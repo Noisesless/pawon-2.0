@@ -1,7 +1,7 @@
 # Sistem Desain Visual PAWON (Design System)
 
 **Pasar Warga Pondokrejo — Single Source of Truth Visual & Token Komponen**
-*Terakhir disinkronkan: 2026-12-08*
+*Terakhir disinkronkan: 2026-12-09*
 
 ---
 
@@ -53,8 +53,8 @@ PAWON mengusung nuansa **Agri-Commerce & Village Warmth** dengan hijau persawaha
 ## 2. Tipografi, Ikonografi, & Aturan Anti-Slop
 
 - **Tipografi**: `Geist Sans` (`--vibe-font-main` / `--vibe-font-head`) dan `Geist Mono` (`--vibe-font-mono`) untuk kode order (`ORD-...`), NMID QRIS, countdown timer, dan nominal Rupiah.
-- **Ikonografi Tunggal (`lucide-react`)**: Seluruh komponen UI wajib menggunakan `lucide-react`. **Dilarang keras** menggunakan emoji unicode mentah pada kode antarmuka pengguna (terverifikasi 0 emoji mentah di `src/` UI).
-- **Elevasi & Geometri**: Menggunakan `--vibe-surface` (`#ffffff`) + `--vibe-border` (`#e2e8f0`) tanpa bayangan berat diam (*anti resting shadows*). Grid form responsif seperti *Aturan Batas Waktu Pesanan* di `/admin` memakai `grid-cols-2 sm:grid-cols-3` dengan `flex-col justify-between` agar input selalu sejajar rata.
+- **Ikonografi Tunggal (`lucide-react`) & Bebas Emoji Mentah**: Seluruh komponen UI wajib menggunakan `lucide-react` dan view-layer formatter `formatDisplay.ts` membersihkan emoji Unicode mentah dari CMS (terverifikasi `0` emoji mentah di `src/` UI).
+- **Logo UMKM & Elevasi**: Logo UMKM tampil *as-is* (`object-contain` tanpa border/shadow bingkai); portal login `/kurir` & `/lapak` memakai latar `/hero.jpg` + overlay gelap `bg-slate-900/70 backdrop-blur-[2px]`. Grid form responsif seperti *Aturan Batas Waktu Pesanan* di `/admin` memakai `grid-cols-2 sm:grid-cols-3` dengan `flex-col justify-between` agar input selalu sejajar rata.
 
 ---
 

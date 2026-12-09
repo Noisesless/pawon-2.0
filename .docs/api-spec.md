@@ -1,7 +1,7 @@
 # Spesifikasi API & Server Actions PAWON
 
 **Pasar Warga Pondokrejo — Integrasi Endpoint, Engine, & Logika Server**
-*Terakhir disinkronkan: 2026-12-08*
+*Terakhir disinkronkan: 2026-12-09*
 
 Aplikasi PAWON mengombinasikan **REST Route Handlers** (diagnostik & cron worker), **Core Library Engines** (`src/lib/*`), dan **Next.js Server Actions** (`'use server'`).
 
@@ -12,7 +12,7 @@ Aplikasi PAWON mengombinasikan **REST Route Handlers** (diagnostik & cron worker
 | Endpoint | File | Akses | Deskripsi |
 |---|---|---|---|
 | `GET /api/version` | `src/app/api/version/route.ts` | Publik | Status aplikasi, versi runtime, dan timestamp anti-cache. |
-| `GET /api/debug-couriers` | `src/app/api/debug-couriers/route.ts` | Internal Admin | Daftar kurir aktif & contoh tautan uji. |
+| `GET /api/debug-couriers` | `src/app/api/debug-couriers/route.ts` | Dev-only + `CRON_SECRET` (`404` di production) | Diagnostik kurir aktif di lingkungan dev (diblokir di produksi). |
 | `GET /api/cron/order-sop` | `src/app/api/cron/order-sop/route.ts` | `CRON_SECRET` (`Bearer` / `?secret=`) | Eksekusi SOP SLA & timeout (`?dryRun=true`, `?force=true`). |
 
 ---
@@ -23,13 +23,14 @@ Aplikasi PAWON mengombinasikan **REST Route Handlers** (diagnostik & cron worker
 |---|---|---|
 | `src/lib/qrisEngine.ts` | `calculateCRC16`, `validateCRC16`, `parseTLVString`, `parseQRIS`, `DEFAULT_PAWON_STATIC_QRIS`, `generateDynamicQRIS` | Parser EMVCo QRIS, injeksi nominal Tag `54`, dan hitung ulang CRC-16 Tag `63`. |
 | `src/lib/actionToken.ts` | `createOrderActionToken`, `verifyOrderActionToken`, `buildOrderActionUrl`, `createPortalSessionToken`, `verifyPortalSessionToken`, `normalizePhoneTo62`, `getPhoneLookupVariants` | Token HMAC untuk tautan aksi WA (`?k=...`) & sesi portal 14 hari + normalisasi nomor telepon (`08`/`628`/`+628`). |
-| `src/lib/courierAssigner.ts` | `pickNextRoundRobinCourier`, `isCourierConfirmedForOrder` | Antrean kurir bergiliran adil (`lastAssignedAt`, skip `isSettlementBlocked` & `rejectedCourierIds`) serta guard penyembunyian kurir sebelum `Terima Order`. |
+| `src/lib/courierAssigner.ts` | `pickNextRoundRobinCourier`, `isCourierConfirmedForOrder`, `isOrderLockingCourier` | Antrean kurir zona dekat (`1.5 km`) berbasis pemerataan order harian + tie-break `lastAssignedAt`, kunci 1 order aktif hingga `delivered`, serta guard visibilitas kurir sebelum `Terima Order`. |
 | `src/lib/orderSopEngine.ts` | `classifyOrderForSop`, `runCourierTimeoutCheck`, `runQrisTimeoutCheck`, `runOrderSopEvaluation` | Pembatalan QRIS belum bayar dinamis (`sopQrisTimeoutMinutes`, default `20` menit), auto-skip kurir (`sopCourierTimeoutMinutes`), penutupan SLA order (`pending`/`delivered`/macet), & pemicu tutup buku kas. |
 | `src/lib/courierFinanceEngine.ts` | `resolveFinanceConfig`, `assignOrderSettlementPeriodKey`, `isOrderEligibleForCashLedger`, `computeOrderFinanceSnapshot`, `computeCourierLedgerSummary`, `syncDailyCourierSettlements` | Hitung kas awal kurir (`Rp100.000`), split ongkir (`4000:2000`), dana talangan, cutoff `16:00 WIB`, peringatan `24 jam`, dan blokir `48 jam`. |
 | `src/lib/shippingCalculator.ts` | `PONDOKREJO_DUSUNS`, `calculateDistanceShipping` | Kalkulasi ongkir berbasis jarak GPS/Dusun pembeli ke titik koordinat lapak penjual. |
 | `src/lib/operatingHours.ts` | `getStoreOperatingStatus` | Validasi jam operasional PAWON (mode pemeliharaan & jam buka-tutup WIB). |
 | `src/lib/orderEta.ts` | `computeOrderEtaInfo`, `formatWibTime` | Menghitung estimasi waktu selesai penyiapan & pengiriman dalam zona waktu WIB (`Asia/Jakarta`). |
 | `src/lib/bestSellers.ts` | `computeDynamicBestSellers` | Mengurutkan produk toko buka berdasarkan frekuensi & kuantitas pesanan non-batal terbanyak. |
+| `src/lib/formatDisplay.ts` | `formatDisplayTitle`, `formatDisplayAddress`, `stripRawEmojis`, `parseStructuredDescription`, `formatDescriptionText`, `formatWhatsAppNumber` | Normalisasi Title Case, alamat RT/RW, pembersihan emoji mentah view-layer, & normalisasi link WA `628...`. |
 
 ---
 
@@ -54,7 +55,7 @@ Semua mutasi menulis langsung ke dokumen *published* Sanity via `SANITY_API_WRIT
 - `verifyAdminPin(pin)`, `verifyAdminSession(token)`: Auth Admin + verifikasi token sesi 14 hari.
 - `fetchAdminDashboardData()`, `fetchAllOrders()`: Loader batch 8 tab admin (termasuk `appSettings`, `customers`, `vendors`, `couriers`, `courierSettlements`).
 - `updateVendorLocationAction(vendorId, lat, lng)`: Simpan titik GPS UMKM langsung dari peta Leaflet.
-- `adminConfirmAndAssignOrder`, `adminUpdateOrderDirect`, `adminQuickOrderTransition`: Konfirmasi pembayaran QRIS, penugasan kurir, dan transisi status order.
+- `adminConfirmAndAssignOrder`, `adminDirectAssignCourier`, `adminUpdateOrderDirect`, `adminQuickOrderTransition`: Konfirmasi pembayaran QRIS, penunjukan kurir langsung kapan saja (tanpa tunggu antrean, dengan `_rev` lock), dan transisi status order.
 - `previewOrderSopAction`, `executeOrderSopAction`: Pratinjau (dry-run) dan eksekusi SOP pembatalan/penyelesaian.
 - `syncCourierSettlementsAction`, `confirmCourierSettlementAction`, `resetCourierFinanceLedgerAction`: Rekonsiliasi kas harian, pencabutan blokir kurir, dan reset periode buku kas.
 - `uploadAdminImage`: Unggah gambar ke Sanity Asset CDN.
@@ -66,13 +67,13 @@ Semua mutasi menulis langsung ke dokumen *published* Sanity via `SANITY_API_WRIT
 
 ### D. Portal Penjual (`/lapak` — `vendor.ts`, `vendor-portal.ts`, `vendor-products.ts`, `vendor-services.ts`)
 - `registerVendor`, `getVendorByPhone` (varian `08`/`628`/`+628` + session token 14 hari), `resumeVendorSession`, `updateVendorProfile` (status buka/tutup & GPS lapak).
-- `getVendorOrders(vendorId)`: Mengembalikan order aktif milik toko dengan fallback `productNameSnapshot`/`serviceNameSnapshot` dan info kurir bila sudah diterima (`!courierOfferedAt`).
+- `getVendorOrders(vendorId)`, `getVendorDailyHistory(vendorId)`: Mengembalikan order aktif dan ringkasan histori transaksi hari ini (WIB) milik toko beserta catatan per item & info kurir terkonfirmasi.
 - `vendorOrderTransition(orderNumber, nextStatus, note)`.
 - `getVendorProducts`, `createVendorProduct`, `updateVendorProduct`, `deleteVendorProduct(id, vendorId, { force? })` *(delegasi ownership-checked ke `adminDeleteDocument`)*.
 - `getVendorServices`, `createVendorService`, `updateVendorService`, `deleteVendorService(id, vendorId, { force? })` *(delegasi ownership-checked ke `adminDeleteDocument`)*.
 
 ### E. Portal Kurir (`/kurir` — `courier.ts`, `courier-portal.ts`)
-- `registerCourier`, `getCourierByPhone` (+ token 14 hari), `resumeCourierSession`, `updateCourierStatus`, `getCourierOrders` (dilengkapi daftar lokasi penjemputan penjual + Google Maps), `getCourierFinanceSummary`.
+- `registerCourier`, `getCourierByPhone` (+ token 14 hari), `resumeCourierSession`, `updateCourierStatus`, `getCourierOrders` (dilengkapi daftar lokasi penjemputan penjual + Google Maps), `getCourierDailyHistory`, `getCourierFinanceSummary`.
 
 ### F. Warga, Pembeli & Ulasan (`/track` — `customer.ts`, `buyer.ts`, `buyer-order.ts`, `reviews.ts`)
 - `getOrCreateCustomer`, `getCustomerById`

@@ -23,6 +23,7 @@ import CompleteOrderButton from '@/components/CompleteOrderButton'
 import TrackQrisPaymentBox from '@/components/TrackQrisPaymentBox'
 import OrderEtaBanner from '@/components/OrderEtaBanner'
 import OrderReviewForm from '@/components/OrderReviewForm'
+import { formatDisplayTitle, formatWhatsAppNumber } from '@/lib/formatDisplay'
 import RatingBadge from '@/components/RatingBadge'
 import { ORDER_BY_NUMBER_QUERY } from '@/sanity/lib/queries'
 import { getPublicPaymentSettings } from '@/app/actions/order'
@@ -391,7 +392,7 @@ export default async function OrderResultPage({ params }: Props) {
                                 courierConfirmed ? 'text-green-900' : 'text-amber-950'
                               }`}
                             >
-                              {order.courier.name}
+                              {formatDisplayTitle(order.courier.name)}
                             </p>
                             <RatingBadge
                               compact
@@ -410,9 +411,11 @@ export default async function OrderResultPage({ params }: Props) {
                                 .join(' • ')}
                             </p>
                           )}
-                          {order.courier.phone && (
+                          {formatWhatsAppNumber(order.courier.phone) && (
                             <a
-                              href={`https://wa.me/${order.courier.phone}`}
+                              href={`https://wa.me/${formatWhatsAppNumber(order.courier.phone)}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
                               className={`text-xs font-black hover:underline inline-block mt-1 ${
                                 courierConfirmed ? 'text-green-600' : 'text-amber-800'
                               }`}

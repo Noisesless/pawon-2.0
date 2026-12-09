@@ -144,3 +144,91 @@ export function calculateDistanceShipping(params: {
     isDistanceBased: true,
   }
 }
+
+const DUSUNS_BY_LENGTH = [...PONDOKREJO_DUSUNS].sort(
+  (a, b) => b.name.length - a.name.length
+)
+
+const DUSUN_ALIASES: Array<[RegExp, string]> = [
+  [/banjar\s*harjo/g, 'banjararjo'],
+  [/banjar\s*arjo/g, 'banjararjo'],
+  [/glagah\s*ombo/g, 'glagahombo'],
+  [/tegal\s*jetis/g, 'tegaljetis'],
+  [/jetis\s*wonolelo/g, 'jetiswonolelo'],
+  [/tegal\s*krasak/g, 'tegalkrasak'],
+]
+
+export function resolveLocationPoint(entity?: {
+  latitude?: number | null
+  longitude?: number | null
+  dusun?: string | null
+  address?: string | null
+} | null): GeoPoint | null {
+  if (!entity) return null
+  const explicit = {
+    lat: Number(entity.latitude),
+    lng: Number(entity.longitude),
+  }
+  if (
+    typeof entity.latitude === 'number' &&
+    typeof entity.longitude === 'number' &&
+    isValidGeoPoint(explicit)
+  ) {
+    return explicit
+  }
+
+  let haystack = [entity.dusun, entity.address]
+    .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+    .join(' ')
+    .toLowerCase()
+  if (!haystack) return null
+
+  for (const [pattern, replacement] of DUSUN_ALIASES) {
+    haystack = haystack.replace(pattern, replacement)
+  }
+
+  for (const d of DUSUNS_BY_LENGTH) {
+    if (haystack.includes(d.name.toLowerCase())) {
+      return { lat: d.lat, lng: d.lng }
+    }
+  }
+  return null
+}
+
+export function computeVendorOriginPoint(
+  vendors: Array<
+    | GeoPoint
+    | {
+        latitude?: number | null
+        longitude?: number | null
+        dusun?: string | null
+        address?: string | null
+      }
+    | null
+    | undefined
+  >
+): GeoPoint | null {
+  const validPoints: GeoPoint[] = []
+  for (const v of vendors || []) {
+    if (!v) continue
+    if ('lat' in v && 'lng' in v && isValidGeoPoint(v)) {
+      validPoints.push({ lat: v.lat, lng: v.lng })
+      continue
+    }
+    const resolved = resolveLocationPoint(v as any)
+    if (resolved) validPoints.push(resolved)
+  }
+  if (validPoints.length === 0) return null
+  const sum = validPoints.reduce(
+    (acc, pt) => ({ lat: acc.lat + pt.lat, lng: acc.lng + pt.lng }),
+    { lat: 0, lng: 0 }
+  )
+  return {
+    lat: sum.lat / validPoints.length,
+    lng: sum.lng / validPoints.length,
+  }
+}
+
+export function estimateVillageRoadKm(a: GeoPoint, b: GeoPoint): number {
+  return haversineKm(a, b) * VILLAGE_ROAD_FACTOR
+}

@@ -7,9 +7,11 @@ import {
   updateCourierStatus,
   getCourierOrders,
   getCourierFinanceSummary,
+  getCourierDailyHistory,
 } from '@/app/actions/courier-portal'
 import { updateOrderStatus } from '@/app/actions/order'
 import { isOrderLockingCourier } from '@/lib/courierAssigner'
+import { formatWhatsAppNumber } from '@/lib/formatDisplay'
 import {
   LogOut,
   Power,
@@ -36,6 +38,7 @@ export default function CourierDashboard({ initialData, onLogout }: Props) {
   const [isActive, setIsActive] = useState(initialData.isActive)
   const [statusMessage, setStatusMessage] = useState(initialData.statusMessage || '')
   const [orders, setOrders] = useState<any[]>([])
+  const [todayHistory, setTodayHistory] = useState<any[]>([])
   const [finance, setFinance] = useState<any | null>(null)
   const [loading, setLoading] = useState(true)
   const [updating, setUpdating] = useState(false)
@@ -47,12 +50,14 @@ export default function CourierDashboard({ initialData, onLogout }: Props) {
 
   const fetchOrders = async () => {
     setLoading(true)
-    const [ordRes, finRes] = await Promise.all([
+    const [ordRes, finRes, histRes] = await Promise.all([
       getCourierOrders(initialData._id),
       getCourierFinanceSummary(initialData._id),
+      getCourierDailyHistory(initialData._id),
     ])
     if (ordRes.success) setOrders(ordRes.data)
     if (finRes.success) setFinance(finRes.data)
+    if (histRes.success && histRes.data) setTodayHistory(histRes.data)
     setLoading(false)
   }
 
@@ -344,7 +349,18 @@ export default function CourierDashboard({ initialData, onLogout }: Props) {
                     </div>
                     <div className="flex items-center gap-3 text-sm text-slate-500 font-bold">
                       <Phone className="w-4 h-4 text-slate-300 flex-shrink-0" />
-                      <a href={`https://wa.me/${order.customerPhone}`} className="text-blue-600 hover:underline">{order.customerPhone}</a>
+                      {formatWhatsAppNumber(order.customerPhone) ? (
+                        <a
+                          href={`https://wa.me/${formatWhatsAppNumber(order.customerPhone)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-blue-600 hover:underline"
+                        >
+                          {order.customerPhone}
+                        </a>
+                      ) : (
+                        <span>{order.customerPhone || '-'}</span>
+                      )}
                     </div>
                     <div className="flex items-start gap-3 text-sm text-slate-600 font-bold">
                       <Clock className="w-4 h-4 text-slate-400 flex-shrink-0 mt-0.5" />
@@ -501,6 +517,74 @@ export default function CourierDashboard({ initialData, onLogout }: Props) {
               ))}
             </div>
           )}
+
+          {/* Riwayat Pengantaran Hari Ini */}
+          <div className="pt-4 space-y-3">
+            <div className="flex items-center justify-between px-1">
+              <div className="flex items-center gap-2">
+                <Clock className="w-4 h-4 text-slate-500" />
+                <h3 className="font-black text-slate-800 text-sm">Riwayat Hari Ini</h3>
+                <span className="bg-slate-200 text-slate-600 text-[10px] font-black px-2 py-0.5 rounded-full">
+                  {todayHistory.length}
+                </span>
+              </div>
+            </div>
+
+            {todayHistory.length === 0 ? (
+              <div className="bg-white rounded-3xl border border-slate-100 p-5 text-center text-xs font-bold text-slate-400">
+                Belum ada pengantaran selesai hari ini.
+              </div>
+            ) : (
+              <div className="bg-white rounded-3xl border border-slate-100 divide-y divide-slate-100 overflow-hidden">
+                {todayHistory.map((h) => {
+                  const isCompleted = h.status === 'completed'
+                  return (
+                    <div key={h._id} className="p-4 flex items-start justify-between gap-3 text-xs">
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <span className="font-black text-slate-500">{h.orderNumber}</span>
+                          <span className="text-[10px] font-bold text-slate-400">
+                            {new Date(h.timestamp).toLocaleTimeString('id-ID', {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              timeZone: 'Asia/Jakarta',
+                            })}{' '}
+                            WIB
+                          </span>
+                        </div>
+                        <p className="font-black text-slate-900 text-sm truncate">
+                          {h.customerName}
+                        </p>
+                        <p className="font-bold text-slate-500">
+                          {h.paymentMethod === 'qris' ? 'QRIS' : 'COD'} Rp
+                          {Number(h.totalAmount || 0).toLocaleString('id-ID')} | Toko -Rp
+                          {Number(h.sellerCashPaid || 0).toLocaleString('id-ID')}
+                        </p>
+                      </div>
+                      <div className="text-right shrink-0 space-y-1">
+                        <span
+                          className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black ${
+                            isCompleted
+                              ? 'bg-emerald-100 text-emerald-700'
+                              : 'bg-rose-100 text-rose-700'
+                          }`}
+                        >
+                          {isCompleted ? 'Selesai' : 'Batal'}
+                        </span>
+                        <p
+                          className={`font-black ${
+                            isCompleted ? 'text-emerald-700' : 'text-slate-400'
+                          }`}
+                        >
+                          Upah +Rp{Number(h.courierCommission || 0).toLocaleString('id-ID')}
+                        </p>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

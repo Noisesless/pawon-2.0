@@ -1,7 +1,7 @@
 # Pelacak Isu & Catatan Teknis (Issues Tracker)
 
 **Pasar Warga Pondokrejo — Pelacakan Masalah, Bug, & Riwayat Penyelesaian**
-*Terakhir disinkronkan: 2026-12-08*
+*Terakhir disinkronkan: 2026-12-09*
 
 ---
 
@@ -30,6 +30,19 @@
 ---
 
 ## RESOLVED ISSUES (Terbaru — FIFO Ringkas)
+
+### [ISS-028] Perapian Tampilan Publik, Hero Backdrop Login, Format Title/Alamat, & Keamanan `/api/debug-couriers`
+- **Status**: RESOLVED (2026-12-09)
+- **Komponen**: `src/lib/formatDisplay.ts`, `src/__tests__/formatDisplay.test.ts`, `vendor/[slug]`, `vendors`, `product/[...slug]`, `service/[slug]`, `mobile/*`, `ProductCard.tsx`, `ServiceCard.tsx`, `PromoBanner.tsx`, `ServiceBookingForm.tsx`, `track/[orderNumber]`, `kurir/page.tsx`, `lapak/page.tsx`, `CourierDashboard.tsx`, `src/app/api/debug-couriers/route.ts`
+- **Solusi**:
+  1. Menambah `formatDisplay.ts` di view layer untuk Title Case nama, normalisasi alamat desa & RT/RW, pembersihan emoji mentah + parser chip checklist Lucide `Check`, dan `formatWhatsAppNumber` client-safe (plus perbaikan `wa.me` di halaman publik & `CourierDashboard.tsx`).
+  2. Menghapus bingkai border logo UMKM, mengganti ikon `⭐️`/SVG panah ke `lucide-react`, serta memberi latar gambar hero (`/hero.jpg` + overlay gelap blur) pada modal login `/kurir` dan `/lapak`.
+  3. Menutup kebocoran data `GET /api/debug-couriers` di produksi (`404` pada `NODE_ENV=production` + guard `CRON_SECRET`).
+
+### [ISS-027] Antrean Kurir Zona Terdekat 1.5km, Direct Assign Admin, Lock 1 Order, Catatan Per-Item, & Riwayat Harian
+- **Status**: RESOLVED (2026-12-09, `c6733fe`, `cbb61cb`, `570d613`)
+- **Komponen**: `courierAssigner.ts`, `admin.ts`, `courier.ts`, `courier-portal.ts`, `vendor-portal.ts`, `CourierDashboard.tsx`, `VendorDashboard.tsx`, `AdminOrdersTab.tsx`, `AdminPartnersTab.tsx`, `CartContext.tsx`, `checkout/*`
+- **Solusi**: Penunjukan kurir memakai zona terdekat `1.5 km` berbasis fairness jumlah selesai harian + `lastAssignedAt`; dukungan `adminDirectAssignCourier` kapan saja (`_rev` lock); penguncian kurir dengan 1 order aktif hingga `delivered`; catatan opsional per-item; aksi tunggal **Lanjut Kas**; dan kartu **Riwayat Hari Ini** pada `/lapak` dan `/kurir`.
 
 ### [ISS-026] Toko Tutup Muncul di Etalase & Ranking Dinamis "Paling Laris" dari Order Nyata
 - **Status**: RESOLVED (2026-12-08, Commit `b2b9160`)

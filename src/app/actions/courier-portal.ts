@@ -10,8 +10,11 @@ import { APP_SETTINGS_QUERY } from '@/sanity/lib/queries'
 import {
   resolveFinanceConfig,
   computeCourierLedgerSummary,
+  computeOrderFinanceSnapshot,
   assignOrderSettlementPeriodKey,
   isOrderEligibleForCashLedger,
+  getWibParts,
+  wibDateHourToIso,
 } from '@/lib/courierFinanceEngine'
 
 const writeClient = createClient({
@@ -230,5 +233,65 @@ export async function getCourierFinanceSummary(courierId: string) {
   } catch (error) {
     console.error('Fetch courier finance summary failed:', error)
     return { success: false, error: 'Gagal memuat ringkasan kas kurir.' }
+  }
+}
+
+/**
+ * Mengambil histori transaksi harian (selesai & batal hari ini WIB) khusus untuk kurir login.
+ */
+export async function getCourierDailyHistory(courierId: string, nowMs = Date.now()) {
+  try {
+    const cleanId = courierId.replace(/^drafts\./, '')
+    const wibDateKey = getWibParts(nowMs).dateKey
+    const startOfDayIso = wibDateHourToIso(wibDateKey, 0)
+
+    const [rawSettings, rawOrders] = await Promise.all([
+      writeClient.fetch(APP_SETTINGS_QUERY, {}, { cache: 'no-store' }),
+      writeClient.fetch(
+        `*[_type == "order" && !(_id in path("drafts.**")) && courier._ref == $courierId && status in ["completed", "cancelled"] && coalesce(completedAt, _updatedAt, _createdAt) >= $startOfDayIso] | order(coalesce(completedAt, _updatedAt, _createdAt) desc) {
+          _id,
+          orderNumber,
+          orderCategory,
+          customerName,
+          paymentMethod,
+          totalAmount,
+          shippingFee,
+          productSubtotal,
+          courierCommissionAmount,
+          status,
+          completedAt,
+          _updatedAt,
+          _createdAt,
+          items[]{
+            quantity,
+            price,
+            note,
+            product->{ name }
+          }
+        }`,
+        { courierId: cleanId, startOfDayIso },
+        { cache: 'no-store' }
+      ),
+    ])
+
+    const finConfig = resolveFinanceConfig(rawSettings)
+    const rows = ((rawOrders || []) as any[]).map((ord) => {
+      const snap = computeOrderFinanceSnapshot(ord, finConfig)
+      return {
+        ...ord,
+        sellerCashPaid: snap.productSubtotal,
+        courierCommission: ord.status === 'completed' ? snap.courierCommissionAmount : 0,
+        timestamp: ord.completedAt || ord._updatedAt || ord._createdAt,
+      }
+    })
+
+    return {
+      success: true,
+      dateKey: wibDateKey,
+      data: rows,
+    }
+  } catch (error) {
+    console.error('Fetch courier daily history failed:', error)
+    return { success: false, error: 'Gagal memuat riwayat pengantaran hari ini.' }
   }
 }

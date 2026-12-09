@@ -32,6 +32,7 @@ import {
 } from '@/lib/courierAssigner'
 import {
   adminConfirmAndAssignOrder,
+  adminDirectAssignCourier,
   adminUpdateOrderDirect,
   adminRecoverCancelledQrisOrder,
   adminMarkOrderRefunded,
@@ -574,6 +575,7 @@ export default function AdminOrdersTab({
       actionMode: mode,
       courierId: chosenCourierId || undefined,
       courierNotes: notes,
+      directAssign: Boolean(chosenCourierId),
     })
     setBusyOrderId(null)
 
@@ -592,11 +594,9 @@ export default function AdminOrdersTab({
     }
     if (!confirmBusyOverrideIfNeeded(chosenCourierId, order._id)) return
     setBusyOrderId(order._id)
-    const res = await adminUpdateOrderDirect({
+    const res = await adminDirectAssignCourier({
       orderId: order._id,
       orderNumber: order.orderNumber,
-      status: order.status,
-      paymentStatus: order.paymentStatus || 'unpaid',
       courierId: chosenCourierId,
       courierNotes: notesByOrder[order._id] ?? order.courierNotes ?? '',
     })
@@ -1152,7 +1152,7 @@ export default function AdminOrdersTab({
                 }
                 className="w-full p-2.5 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-xs font-bold text-[var(--vibe-text-main)]"
               >
-                <option value="">-- Otomatis (Giliran Round-Robin) --</option>
+                <option value="">-- Otomatis (Terdekat &amp; Adil) --</option>
                 {couriers.map((c) => (
                   <option key={c._id} value={c._id}>
                     {formatCourierOptionLabel(c, order._id)}
@@ -1213,45 +1213,70 @@ export default function AdminOrdersTab({
                 </span>
               </div>
 
-              {order.courier ? (
+              {order.courier && (
                 <div className="flex items-center gap-2 bg-blue-50 text-blue-800 p-2.5 rounded-xl font-bold">
-                  <Truck className="w-4 h-4 text-blue-600" />
-                  <span>Kurir: {order.courier.name}</span>
+                  <Truck className="w-4 h-4 text-blue-600 shrink-0" />
+                  <span>
+                    Kurir: {order.courier.name}
+                    {order.courierOfferedAt ? ' (Menunggu Konfirmasi)' : ''}
+                  </span>
                 </div>
-              ) : isActiveStage && order.orderCategory !== 'service' ? (
-                <div className="space-y-2 bg-red-50 p-2.5 rounded-xl border border-red-200">
-                  <p className="text-[11px] font-black text-red-700">
-                    Kurir belum ditugaskan
-                  </p>
-                  <div className="flex gap-1.5">
-                    <select
-                      value={selectedCourierByOrder[order._id] || ''}
-                      onChange={(e) =>
-                        setSelectedCourierByOrder((prev) => ({
-                          ...prev,
-                          [order._id]: e.target.value,
-                        }))
-                      }
-                      className="flex-1 p-1.5 rounded-lg bg-white border border-red-200 text-xs font-bold"
+              )}
+
+              {order.orderCategory !== 'service' &&
+                ['processing', 'accepted', 'shipped'].includes(order.status) && (
+                  <div
+                    className={`space-y-2 p-2.5 rounded-xl border ${
+                      order.courier
+                        ? 'bg-[var(--vibe-surface-sub)] border-[var(--vibe-border)]'
+                        : 'bg-red-50 border-red-200'
+                    }`}
+                  >
+                    <p
+                      className={`text-[11px] font-black ${
+                        order.courier ? 'text-[var(--vibe-text-main)]' : 'text-red-700'
+                      }`}
                     >
-                      <option value="">Pilih kurir</option>
-                      {couriers.map((c) => (
-                        <option key={c._id} value={c._id}>
-                          {formatCourierOptionLabel(c, order._id)}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      disabled={busyOrderId === order._id}
-                      onClick={() => handleAssignCourierOnly(order)}
-                      className="px-2.5 py-1.5 rounded-lg bg-red-600 text-white font-black text-[11px]"
-                    >
-                      Tugaskan
-                    </button>
+                      {order.courier
+                        ? order.courierOfferedAt
+                          ? 'Potong Antrean / Tugaskan Langsung'
+                          : 'Ganti Kurir Langsung'
+                        : 'Kurir belum ditugaskan'}
+                    </p>
+                    <div className="flex gap-1.5">
+                      <select
+                        value={selectedCourierByOrder[order._id] || ''}
+                        onChange={(e) =>
+                          setSelectedCourierByOrder((prev) => ({
+                            ...prev,
+                            [order._id]: e.target.value,
+                          }))
+                        }
+                        className={`flex-1 p-1.5 rounded-lg bg-white border text-xs font-bold ${
+                          order.courier ? 'border-[var(--vibe-border)]' : 'border-red-200'
+                        }`}
+                      >
+                        <option value="">Pilih kurir</option>
+                        {couriers.map((c) => (
+                          <option key={c._id} value={c._id}>
+                            {formatCourierOptionLabel(c, order._id)}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={busyOrderId === order._id}
+                        onClick={() => handleAssignCourierOnly(order)}
+                        className={`px-2.5 py-1.5 rounded-lg text-white font-black text-[11px] shrink-0 disabled:opacity-50 ${
+                          order.courier ? 'bg-[var(--vibe-accent-1)]' : 'bg-red-600'
+                        }`}
+                      >
+                        Tugaskan
+                      </button>
+                    </div>
+                    {renderBusyWarning(selectedCourierByOrder[order._id], order._id)}
                   </div>
-                </div>
-              ) : null}
+                )}
 
               {order.courierNotes && (
                 <p className="text-[11px] bg-[var(--vibe-surface-sub)] p-2.5 rounded-xl text-[var(--vibe-text-sub)] font-bold">

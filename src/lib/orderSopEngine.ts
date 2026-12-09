@@ -266,7 +266,12 @@ export async function runCourierTimeoutCheck(options: {
       ? Array.from(new Set([...prevRejected, currentCourierId]))
       : prevRejected
 
-    const rrNext = await pickNextRoundRobinCourier(client, nextRejected)
+    const vendorOrigins = (ord.items || [])
+      .map((i: any) => i.product?.vendor)
+      .filter(Boolean)
+    const rrNext = await pickNextRoundRobinCourier(client, nextRejected, undefined, {
+      vendorPoints: vendorOrigins,
+    })
 
     // Kunci atomik via _rev agar beberapa proses server tidak mengirim WA ganda
     try {

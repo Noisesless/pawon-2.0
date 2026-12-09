@@ -3,6 +3,7 @@ import Link from 'next/link'
 import {
   updateVendorProfile,
   getVendorOrders,
+  getVendorDailyHistory,
   vendorOrderTransition,
 } from '@/app/actions/vendor-portal'
 import { hasAssignedCourier, isCourierConfirmedForOrder } from '@/lib/courierAssigner'
@@ -59,14 +60,27 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
   const [success, setSuccess] = useState(false)
 
   const [orders, setOrders] = useState<any[]>([])
+  const [todayHistory, setTodayHistory] = useState<any[]>([])
+  const [historySummary, setHistorySummary] = useState<{
+    completedCount: number
+    cancelledCount: number
+    totalRevenue: number
+  }>({ completedCount: 0, cancelledCount: 0, totalRevenue: 0 })
   const [ordersLoading, setOrdersLoading] = useState(true)
   const [busyOrder, setBusyOrder] = useState<string | null>(null)
 
   const loadOrders = useCallback(async () => {
     setOrdersLoading(true)
-    const res = await getVendorOrders(initialData._id)
-    if (res.success && res.data) {
-      setOrders(res.data)
+    const [activeRes, historyRes] = await Promise.all([
+      getVendorOrders(initialData._id),
+      getVendorDailyHistory(initialData._id),
+    ])
+    if (activeRes.success && activeRes.data) {
+      setOrders(activeRes.data)
+    }
+    if (historyRes.success && historyRes.data) {
+      setTodayHistory(historyRes.data)
+      if (historyRes.summary) setHistorySummary(historyRes.summary)
     }
     setOrdersLoading(false)
   }, [initialData._id])
@@ -397,6 +411,77 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
                 )
               })
             )}
+
+            {/* Histori Transaksi Harian Ringkas */}
+            <div className="pt-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                <h3 className="font-black text-slate-800 text-sm uppercase tracking-wider">
+                  Riwayat Hari Ini ({todayHistory.length})
+                </h3>
+                <span className="text-xs font-black text-green-700 bg-green-50 border border-green-100 px-3 py-1 rounded-full">
+                  Omzet Selesai: Rp{historySummary.totalRevenue.toLocaleString('id-ID')}
+                </span>
+              </div>
+
+              {todayHistory.length === 0 ? (
+                <div className="bg-white rounded-3xl border border-slate-100 p-5 text-center text-xs font-bold text-slate-400">
+                  Belum ada transaksi selesai hari ini.
+                </div>
+              ) : (
+                <div className="bg-white rounded-3xl border border-slate-100 divide-y divide-slate-100 overflow-hidden">
+                  {todayHistory.map((h) => {
+                    const isCompleted = h.status === 'completed'
+                    const itemText =
+                      h.orderCategory === 'service'
+                        ? h.serviceItem?.name || 'Jasa Warga'
+                        : (h.items || [])
+                            .map((it: any) => `${it.product?.name || 'Produk'} x${it.quantity}`)
+                            .join(', ')
+                    return (
+                      <div key={h._id} className="p-4 flex items-start justify-between gap-3">
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex items-center gap-2">
+                            <span className="text-[11px] font-black text-slate-500">
+                              {h.orderNumber}
+                            </span>
+                            <span className="text-[10px] font-bold text-slate-400">
+                              {new Date(h.timestamp).toLocaleTimeString('id-ID', {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                                timeZone: 'Asia/Jakarta',
+                              })}{' '}
+                              WIB
+                            </span>
+                          </div>
+                          <p className="text-sm font-black text-slate-900 truncate">
+                            {h.customerName}
+                          </p>
+                          <p className="text-xs font-medium text-slate-500 truncate">{itemText}</p>
+                        </div>
+                        <div className="text-right shrink-0 space-y-1">
+                          <span
+                            className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black ${
+                              isCompleted
+                                ? 'bg-green-100 text-green-700'
+                                : 'bg-rose-100 text-rose-700'
+                            }`}
+                          >
+                            {isCompleted ? 'Selesai' : 'Batal'}
+                          </span>
+                          <p
+                            className={`text-xs font-black ${
+                              isCompleted ? 'text-slate-900' : 'text-slate-400 line-through'
+                            }`}
+                          >
+                            Rp{Number(h.vendorSubtotal || 0).toLocaleString('id-ID')}
+                          </p>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         ) : activeTab === 'profile' ? (
           <div className="space-y-6">

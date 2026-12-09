@@ -7,6 +7,7 @@ import {
   verifyPortalSessionToken,
 } from '@/lib/actionToken'
 import { updateOrderStatus } from './order'
+import { getWibParts, wibDateHourToIso } from '@/lib/courierFinanceEngine'
 
 const writeClient = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
@@ -120,6 +121,27 @@ export async function updateVendorProfile(
   }
 }
 
+function filterOrdersForVendor(rawOrders: any[], cleanVendorId: string) {
+  return (rawOrders || [])
+    .filter((ord) => !(ord.paymentMethod === 'qris' && ord.paymentStatus !== 'paid'))
+    .map((ord) => {
+      const safeOrd = ord.status === 'cancelled' ? { ...ord, courier: null } : ord
+      if (safeOrd.orderCategory === 'service') {
+        if (safeOrd.serviceItem?.vendorId?.replace(/^drafts\./, '') === cleanVendorId) {
+          return safeOrd
+        }
+        return null
+      }
+
+      const vendorItems = (safeOrd.items || []).filter(
+        (i: any) => i?.product?.vendorId?.replace(/^drafts\./, '') === cleanVendorId
+      )
+      if (vendorItems.length === 0) return null
+      return { ...safeOrd, items: vendorItems }
+    })
+    .filter(Boolean)
+}
+
 /**
  * Mengambil daftar pesanan aktif yang memiliki produk/jasa milik vendor ini.
  */
@@ -171,29 +193,94 @@ export async function getVendorOrders(vendorId: string) {
         { cache: 'no-store' }
       )) || []
 
-    const matchingOrders = rawOrders
-      .filter((ord) => !(ord.paymentMethod === 'qris' && ord.paymentStatus !== 'paid'))
-      .map((ord) => {
-        const safeOrd = ord.status === 'cancelled' ? { ...ord, courier: null } : ord
-        if (safeOrd.orderCategory === 'service') {
-          if (safeOrd.serviceItem?.vendorId?.replace(/^drafts\./, '') === cleanVendorId) {
-            return safeOrd
-          }
-          return null
-        }
-
-        const vendorItems = (safeOrd.items || []).filter(
-          (i: any) => i?.product?.vendorId?.replace(/^drafts\./, '') === cleanVendorId
-        )
-        if (vendorItems.length === 0) return null
-        return { ...safeOrd, items: vendorItems }
-      })
-      .filter(Boolean)
-
-    return { success: true, data: matchingOrders }
+    return { success: true, data: filterOrdersForVendor(rawOrders, cleanVendorId) }
   } catch (error) {
     console.error('Fetch vendor orders failed:', error)
     return { success: false, error: 'Gagal memuat pesanan masuk toko.' }
+  }
+}
+
+/**
+ * Mengambil ringkasan transaksi harian (selesai & batal hari ini WIB) milik lapak penjual.
+ */
+export async function getVendorDailyHistory(vendorId: string, nowMs = Date.now()) {
+  try {
+    const cleanVendorId = vendorId.replace(/^drafts\./, '')
+    const wibDateKey = getWibParts(nowMs).dateKey
+    const startOfDayIso = wibDateHourToIso(wibDateKey, 0)
+
+    const rawOrders: any[] =
+      (await writeClient.fetch(
+        `*[_type == "order" && !(_id in path("drafts.**")) && status in ["completed", "cancelled"] && coalesce(completedAt, _updatedAt, _createdAt) >= $startOfDayIso] | order(coalesce(completedAt, _updatedAt, _createdAt) desc) {
+          _id,
+          orderNumber,
+          orderCategory,
+          customerName,
+          paymentMethod,
+          paymentStatus,
+          status,
+          completedAt,
+          _updatedAt,
+          _createdAt,
+          serviceNameSnapshot,
+          vendorNameSnapshot,
+          totalPrice,
+          totalAmount,
+          "serviceItem": coalesce(
+            serviceItem->{ name, price, "vendorId": vendor._ref },
+            select(defined(serviceNameSnapshot) => { "name": serviceNameSnapshot, "price": totalPrice, "vendorName": vendorNameSnapshot })
+          ),
+          items[]{
+            quantity,
+            price,
+            note,
+            productNameSnapshot,
+            vendorNameSnapshot,
+            "product": coalesce(
+              product->{ _id, name, "vendorId": vendor._ref },
+              select(defined(productNameSnapshot) => { "_id": null, "name": productNameSnapshot, "vendorName": vendorNameSnapshot })
+            )
+          }
+        }`,
+        { startOfDayIso },
+        { cache: 'no-store' }
+      )) || []
+
+    const matched = filterOrdersForVendor(rawOrders, cleanVendorId).map((ord: any) => {
+      const vendorSubtotal =
+        ord.orderCategory === 'service'
+          ? Number(ord.serviceItem?.price ?? ord.totalPrice ?? ord.totalAmount ?? 0)
+          : (ord.items || []).reduce(
+              (sum: number, it: any) =>
+                sum + (Number(it.price) || 0) * (Number(it.quantity) || 1),
+              0
+            )
+      return {
+        ...ord,
+        vendorSubtotal,
+        timestamp: ord.completedAt || ord._updatedAt || ord._createdAt,
+      }
+    })
+
+    const completedOrders = matched.filter((o: any) => o.status === 'completed')
+    const totalRevenue = completedOrders.reduce(
+      (sum: number, o: any) => sum + (Number(o.vendorSubtotal) || 0),
+      0
+    )
+
+    return {
+      success: true,
+      dateKey: wibDateKey,
+      data: matched,
+      summary: {
+        completedCount: completedOrders.length,
+        cancelledCount: matched.length - completedOrders.length,
+        totalRevenue,
+      },
+    }
+  } catch (error) {
+    console.error('Fetch vendor daily history failed:', error)
+    return { success: false, error: 'Gagal memuat riwayat transaksi hari ini.' }
   }
 }
 

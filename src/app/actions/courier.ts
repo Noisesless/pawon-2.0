@@ -1,6 +1,7 @@
 'use server'
 
 import { createClient } from 'next-sanity'
+import { resolveLocationPoint } from '@/lib/shippingCalculator'
 
 const writeClient = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
@@ -10,15 +11,33 @@ const writeClient = createClient({
   token: process.env.SANITY_API_WRITE_TOKEN,
 })
 
-export async function registerCourier(formData: { name: string, phone: string }) {
+export async function registerCourier(formData: {
+  name: string
+  phone: string
+  dusun?: string
+  address?: string
+}) {
   try {
-    const doc = {
+    const cleanDusun = formData.dusun?.trim() || ''
+    const cleanAddress = formData.address?.trim() || ''
+    const defaultPoint = resolveLocationPoint({
+      dusun: cleanDusun,
+      address: cleanAddress,
+    })
+
+    const doc: { _type: string; [key: string]: any } = {
       _type: 'courier',
-      name: formData.name,
-      phone: formData.phone,
+      name: formData.name.trim(),
+      phone: formData.phone.trim(),
       pin: '123456',
       isActive: false,
       status: 'inactive', // Default to inactive until verified by admin
+    }
+    if (cleanDusun) doc.dusun = cleanDusun
+    if (cleanAddress) doc.address = cleanAddress
+    if (defaultPoint) {
+      doc.latitude = defaultPoint.lat
+      doc.longitude = defaultPoint.lng
     }
 
     const result = await writeClient.create(doc)
@@ -28,9 +47,10 @@ export async function registerCourier(formData: { name: string, phone: string })
       const { sendWhatsAppNotification } = await import('@/sanity/lib/whatsapp')
       const settings = await writeClient.fetch(APP_SETTINGS_QUERY, {}, { cache: 'no-store' })
       const adminPhone = settings?.adminPhone || '+62895325586281'
+      const areaLine = cleanDusun || cleanAddress ? `\nDomisili : ${[cleanDusun, cleanAddress].filter(Boolean).join(' - ')}` : ''
       await sendWhatsAppNotification(
         adminPhone,
-        `*PAWON PONDOKREJO - PENDAFTARAN KURIR BARU*\n--------------------------------\nNama     : ${formData.name}\nWhatsApp : ${formData.phone}\n\nSilakan buka menu Mitra & Warga pada Pusat Kendali Admin untuk mengaktifkan kurir ini.`
+        `*PAWON PONDOKREJO - PENDAFTARAN KURIR BARU*\n--------------------------------\nNama     : ${formData.name}\nWhatsApp : ${formData.phone}${areaLine}\n\nSilakan buka menu Mitra & Warga pada Pusat Kendali Admin untuk memverifikasi lokasi dan mengaktifkan kurir ini.`
       )
     } catch (waErr) {
       console.warn('WA notification for new courier skipped:', waErr)

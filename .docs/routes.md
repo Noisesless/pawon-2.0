@@ -1,7 +1,7 @@
 # Peta Rute & Middleware PAWON
 
 **Pasar Warga Pondokrejo — Navigasi Halaman, API, & Device Routing**
-*Terakhir disinkronkan: 2026-12-08*
+*Terakhir disinkronkan: 2026-12-09*
 
 ---
 
@@ -17,8 +17,8 @@
 | `/checkout` | `src/app/checkout/page.tsx` | Form Alamat & Patokan Rumah, COD / Dynamic QRIS terkunci sebelum `paid`, auto-simpan sesi pembeli | Publik / Warga | STABLE |
 | `/info`, `/info/[slug]` | `src/app/info/...` | Kabar & panduan Kalurahan Pondokrejo | Publik | STABLE |
 | `/inkubator`, `/inkubator/[slug]` | `src/app/inkubator/...` | Layanan pendampingan Inkubator Bisnis UMKM | Publik | STABLE |
-| `/kurir` | `src/app/kurir/page.tsx` | Portal Kurir: Tugas aktif (lokasi jemput penjual + Maps), status siaga, kas awal & upah, tombol **Beranda** | Kurir WA + PIN (Sesi 14 hari) | STABLE |
-| `/lapak` | `src/app/lapak/page.tsx` | Portal Penjual: Pesanan masuk, manajemen produk/jasa (incl. Force Delete snapshot), GPS lapak, tombol **Beranda** | Penjual WA + PIN (Sesi 14 hari) | STABLE |
+| `/kurir` | `src/app/kurir/page.tsx` | Portal Kurir: Latar login `/hero.jpg`, tugas aktif (lokasi jemput + WA pembeli terformat `628...`), riwayat transaksi hari ini, kas awal & upah, tombol **Beranda** | Kurir WA + PIN (Sesi 14 hari) | STABLE |
+| `/lapak` | `src/app/lapak/page.tsx` | Portal Penjual: Latar login `/hero.jpg`, pesanan masuk (dengan catatan per item), riwayat transaksi hari ini, manajemen produk/jasa (Force Delete snapshot), GPS lapak, tombol **Beranda** | Penjual WA + PIN (Sesi 14 hari) | STABLE |
 | `/manual/admin`, `/manual/kurir`, `/manual/pembeli`, `/manual/penjual` | `src/app/manual/*/page.tsx` | Buku panduan operasional responsif mobile (`360px`+) & desktop | Sesuai peran | STABLE |
 | `/order/[orderNumber]/action` | `src/app/order/[orderNumber]/action/page.tsx` | Eksekusi Magic Link aksi pesanan via WhatsApp (token `?k=`) | HMAC Token | STABLE |
 | `/products`, `/product/[slug]` | `src/app/product...` | Katalog & detail produk UMKM | Publik | STABLE |
@@ -51,7 +51,7 @@
 | `GET` | `/robots.txt` (`src/app/robots.ts`) | Publik | Blokir indeks mesin pencari pada `/admin`, `/studio`, `/api/`, `/kurir`, `/lapak`, `/cart`, `/checkout`, `/track`, `/order/`, `/mobile/` |
 | `GET` | `/sitemap.xml` (`src/app/sitemap.ts`) | Publik | Peta URL dinamis produk, jasa, UMKM, kabar, & inkubator |
 | `GET` | `/api/version` (`src/app/api/version/route.ts`) | Publik | Versi runtime & timestamp server |
-| `GET` | `/api/debug-couriers` (`src/app/api/debug-couriers/route.ts`) | Internal Admin | Diagnostik kurir aktif |
+| `GET` | `/api/debug-couriers` (`src/app/api/debug-couriers/route.ts`) | Dev-only + `CRON_SECRET` (`404` di prod) | Diagnostik kurir aktif di lingkungan dev (terkunci di production) |
 | `GET` | `/api/cron/order-sop` (`src/app/api/cron/order-sop/route.ts`) | `CRON_SECRET` | Trigger eksternal `runOrderSopEvaluation()` |
 | `register()` | `src/instrumentation.ts` | Startup Worker (`production`) | Worker otomatis: `1m` (`runCourierTimeoutCheck` + `runQrisTimeoutCheck` 20m), `5m` (`syncDailyCourierSettlements`), `10m` (`runOrderSopEvaluation`) |
 

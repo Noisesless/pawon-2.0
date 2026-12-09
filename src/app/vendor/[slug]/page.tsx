@@ -10,7 +10,14 @@ import RatingBadge from "@/components/RatingBadge";
 import VendorReviewsSection from "@/components/VendorReviewsSection";
 import { getVendorPublicReviews } from "@/app/actions/reviews";
 import { notFound } from "next/navigation";
-import { BadgeCheck, MapPin, MessageCircle, Store, Briefcase, Package } from "lucide-react";
+import { BadgeCheck, MapPin, MessageCircle, Store, Briefcase, Package, Check } from "lucide-react";
+import {
+  formatDisplayAddress,
+  formatDisplayTitle,
+  formatDescriptionText,
+  formatWhatsAppNumber,
+  parseStructuredDescription,
+} from "@/lib/formatDisplay";
 
 interface Props {
   params: Promise<{ slug: string }>;
@@ -27,27 +34,30 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     return { title: "Lapak Tidak Ditemukan" };
   }
 
+  const displayVendorName = formatDisplayTitle(vendor.name);
+  const displayAddress = formatDisplayAddress(vendor.address) || "Pondokrejo";
   const ogImage = vendor.logo
     ? urlFor(vendor.logo).width(1200).height(630).url()
     : "/logo.webp";
+  const cleanDescription = formatDescriptionText(vendor.description);
   const description =
-    vendor.description?.slice(0, 155) ||
-    `Profil lapak UMKM ${vendor.name} di Kalurahan Pondokrejo${vendor.address ? ` (${vendor.address})` : ""}.`;
+    cleanDescription.slice(0, 155) ||
+    `Profil lapak UMKM ${displayVendorName} di Kalurahan Pondokrejo${displayAddress ? ` (${displayAddress})` : ""}.`;
 
   return {
-    title: vendor.name,
+    title: displayVendorName,
     description,
     alternates: { canonical: `/vendor/${slug}` },
     openGraph: {
       type: "website",
-      title: `${vendor.name} — UMKM Pondokrejo`,
+      title: `${displayVendorName} — UMKM Pondokrejo`,
       description,
       url: `/vendor/${slug}`,
-      images: [{ url: ogImage, width: 1200, height: 630, alt: vendor.name }],
+      images: [{ url: ogImage, width: 1200, height: 630, alt: displayVendorName }],
     },
     twitter: {
       card: "summary_large_image",
-      title: `${vendor.name} — UMKM Pondokrejo`,
+      title: `${displayVendorName} — UMKM Pondokrejo`,
       description,
       images: [ogImage],
     },
@@ -70,19 +80,25 @@ export default async function VendorShopPage({ params }: Props) {
   const reviewsRes = await getVendorPublicReviews(vendor._id);
   const vendorReviews = reviewsRes.data || [];
 
+  const displayVendorName = formatDisplayTitle(vendor.name);
+  const displayAddress = formatDisplayAddress(vendor.address) || "Pondokrejo";
+  const parsedDesc = parseStructuredDescription(vendor.description);
+  const cleanDescription = formatDescriptionText(vendor.description);
+  const waPhone = formatWhatsAppNumber(vendor.phone);
+
   const siteUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://pawon.pondokrejo.id";
   const vendorJsonLd = {
     "@context": "https://schema.org",
     "@type": "LocalBusiness",
-    name: vendor.name,
+    name: displayVendorName,
     description:
-      vendor.description ||
+      cleanDescription ||
       `UMKM Lokal di Kalurahan Pondokrejo, Tempel, Sleman.`,
     image: vendor.logo ? urlFor(vendor.logo).width(800).url() : `${siteUrl}/logo.webp`,
-    address: vendor.address
+    address: displayAddress
       ? {
           "@type": "PostalAddress",
-          streetAddress: vendor.address,
+          streetAddress: displayAddress,
           addressLocality: "Pondokrejo, Tempel",
           addressRegion: "DI Yogyakarta",
           addressCountry: "ID",
@@ -96,58 +112,79 @@ export default async function VendorShopPage({ params }: Props) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(vendorJsonLd) }}
       />
-      {/* Vendor Header Header */}
-      <header className="bg-white rounded-[4rem] p-8 md:p-16 border border-slate-100 shadow-2xl shadow-slate-200/50 mb-16 relative overflow-hidden">
-        <div className="relative z-10 flex flex-col md:flex-row gap-12 items-center md:items-start">
-          <div className="relative w-40 h-40 rounded-[2.5rem] overflow-hidden border-8 border-slate-50 shadow-inner bg-slate-50 flex-shrink-0">
+      {/* Vendor Header */}
+      <header className="bg-white rounded-[3rem] p-8 md:p-14 border border-slate-100 shadow-2xl shadow-slate-200/50 mb-16 relative overflow-hidden">
+        <div className="relative z-10 flex flex-col md:flex-row gap-8 md:gap-12 items-center md:items-start">
+          <div className="relative w-36 h-36 rounded-3xl overflow-hidden bg-white flex-shrink-0">
             {vendor.logo ? (
               <Image
                 src={urlFor(vendor.logo).width(400).height(400).url()}
-                alt={vendor.name}
+                alt={displayVendorName}
                 fill
-                className="object-cover"
+                className="object-contain"
               />
             ) : (
-              <div className="w-full h-full flex items-center justify-center bg-green-50">
+              <div className="w-full h-full flex items-center justify-center bg-green-50 rounded-3xl">
                 <Store className="w-16 h-16 text-green-600" />
               </div>
             )}
           </div>
 
           <div className="flex-grow text-center md:text-left">
-            <div className="flex flex-wrap items-center justify-center md:justify-start gap-4 mb-4">
-              <h1 className="text-4xl md:text-5xl font-black text-slate-900 tracking-tighter">
-                {vendor.name}
+            <div className="flex flex-wrap items-center justify-center md:justify-start gap-2.5 mb-3">
+              <h1 className="text-3xl md:text-5xl font-black text-slate-900 tracking-tight">
+                {displayVendorName}
               </h1>
               {vendor.isVerified && (
-                <div className="flex items-center gap-2 bg-blue-50 text-blue-600 px-4 py-2 rounded-2xl font-black text-sm">
-                  <BadgeCheck className="w-5 h-5" />
-                  DIVERIFIKASI
-                </div>
+                <span className="inline-flex items-center gap-1.5 bg-blue-50 text-blue-600 px-3 py-1 rounded-full font-black text-xs">
+                  <BadgeCheck className="w-3.5 h-3.5" />
+                  Terverifikasi
+                </span>
               )}
               <RatingBadge avg={vendor.ratingAvg} count={vendor.ratingCount} />
+              {vendor.isOpen === false && (
+                <span className="inline-flex items-center bg-red-50 text-red-600 border border-red-200 px-3 py-1 rounded-full font-black text-xs">
+                  Toko Tutup
+                </span>
+              )}
             </div>
 
-            <div className="flex items-center justify-center md:justify-start gap-4 text-slate-400 font-bold mb-6">
-              <div className="flex items-center gap-1.5">
-                <MapPin className="w-5 h-5 text-green-600" />
-                {vendor.address || 'Pondokrejo'}
+            <div className="flex items-center justify-center md:justify-start gap-1.5 text-slate-500 text-sm font-bold mb-5">
+              <MapPin className="w-4 h-4 text-green-600 shrink-0" />
+              <span>{displayAddress}</span>
+            </div>
+
+            {parsedDesc.bullets.length > 0 && parsedDesc.paragraphs.length === 0 ? (
+              <div className="flex flex-wrap items-center justify-center md:justify-start gap-2 mb-7 max-w-3xl">
+                {parsedDesc.bullets.map((item, idx) => (
+                  <span
+                    key={idx}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-700 text-sm font-semibold"
+                  >
+                    <Check className="w-4 h-4 text-green-600 shrink-0" />
+                    <span>{item}</span>
+                  </span>
+                ))}
               </div>
-            </div>
+            ) : (
+              <div className="text-slate-600 text-base md:text-lg leading-relaxed mb-7 max-w-3xl font-medium space-y-2 whitespace-pre-line">
+                <p>
+                  {cleanDescription || 'Selamat datang di lapak resmi kami. Temukan berbagai produk pilihan berkualitas tinggi langsung dari kami.'}
+                </p>
+              </div>
+            )}
 
-            <p className="text-slate-500 text-lg leading-relaxed mb-8 max-w-3xl font-medium">
-              {vendor.description || 'Selamat datang di lapak resmi kami. Temukan berbagai produk pilihan berkualitas tinggi langsung dari kami.'}
-            </p>
-
-            <a 
-              href={`https://wa.me/${vendor.phone}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-3 bg-green-600 text-white font-black px-10 py-4 rounded-2xl shadow-xl shadow-green-600/30 hover:bg-green-700 hover:scale-105 transition-all active:scale-95"
-            >
-              <MessageCircle className="w-6 h-6" />
-              Tanya Penjual
-            </a>
+            {waPhone && (
+              <a
+                href={`https://wa.me/${waPhone}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2.5 bg-green-600 text-white font-black px-8 py-3.5 rounded-2xl shadow-lg shadow-green-600/20 hover:bg-green-700 hover:scale-[1.02] transition-all active:scale-95"
+              >
+                <MessageCircle className="w-5 h-5" />
+                Tanya Penjual
+              </a>
+            )}
           </div>
         </div>
 

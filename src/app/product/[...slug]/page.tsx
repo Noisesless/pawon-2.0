@@ -5,10 +5,16 @@ import { urlFor } from "@/sanity/lib/image";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { MessageCircle, MapPin } from "lucide-react";
+import { MessageCircle, MapPin, ChevronLeft } from "lucide-react";
 import AddToCartButton from "@/components/Cart/AddToCartButton";
 import { normalizeSlugSegments } from "@/lib/slug";
 import { Product } from "@/types";
+import {
+  formatDescriptionText,
+  formatDisplayAddress,
+  formatDisplayTitle,
+  formatWhatsAppNumber,
+} from "@/lib/formatDisplay";
 
 interface Props {
   params: Promise<{ slug: string[] }>;
@@ -67,14 +73,20 @@ export default async function ProductPage({ params }: Props) {
     notFound();
   }
 
+  const displayProductName = formatDisplayTitle(product.name);
+  const displayVendorName = formatDisplayTitle(product.vendor?.name || "UMKM Pondokrejo");
+  const cleanDescription = formatDescriptionText(product.description);
+  const displayAddress = formatDisplayAddress(product.vendor?.address) || "Pondokrejo";
+  const waPhone = formatWhatsAppNumber(product.vendor?.phone);
+
   const siteUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://pawon.pondokrejo.id";
   const productJsonLd = {
     "@context": "https://schema.org",
     "@type": "Product",
-    name: product.name,
+    name: displayProductName,
     description:
-      product.description ||
-      `${product.name} dari ${product.vendor?.name || "UMKM Pondokrejo"}`,
+      cleanDescription ||
+      `${displayProductName} dari ${displayVendorName}`,
     image: product.image ? urlFor(product.image).width(800).url() : `${siteUrl}/logo.webp`,
     offers: {
       "@type": "Offer",
@@ -85,7 +97,7 @@ export default async function ProductPage({ params }: Props) {
           ? "https://schema.org/InStock"
           : "https://schema.org/OutOfStock",
       seller: product.vendor?.name
-        ? { "@type": "Organization", name: product.vendor.name }
+        ? { "@type": "Organization", name: displayVendorName }
         : undefined,
     },
   };
@@ -98,7 +110,7 @@ export default async function ProductPage({ params }: Props) {
       />
       <Link href="/" className="inline-flex items-center gap-2 text-slate-400 font-bold mb-8 hover:text-green-700 transition-colors group">
         <div className="p-2 rounded-lg bg-white border border-slate-100 group-hover:border-green-100 group-hover:bg-green-50 transition-all">
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M15 19l-7-7 7-7"></path></svg>
+          <ChevronLeft className="w-4 h-4" />
         </div>
         Kembali ke Pasar
       </Link>
@@ -122,16 +134,16 @@ export default async function ProductPage({ params }: Props) {
         {/* Right: Info */}
         <div className="lg:col-span-5 flex flex-col pt-4">
           <div className="mb-10">
-            <div className="flex items-center gap-3 mb-6">
-              <span className="bg-green-100 text-green-700 px-4 py-1.5 rounded-full text-xs font-black uppercase tracking-[0.2em]">
-                {product.vendor.name}
+            <div className="flex flex-wrap items-center gap-2.5 mb-5">
+              <span className="bg-green-100 text-green-700 px-3.5 py-1 rounded-full text-xs font-bold">
+                {displayVendorName}
               </span>
-              <span className={`text-[10px] font-black uppercase tracking-widest px-3 py-1.5 rounded-full border ${product.stock > 0 ? "border-green-200 text-green-600 bg-green-50" : "border-red-200 text-red-600 bg-red-50"}`}>
+              <span className={`text-xs font-bold px-3 py-1 rounded-full border ${product.stock > 0 ? "border-green-200 text-green-600 bg-green-50" : "border-red-200 text-red-600 bg-red-50"}`}>
                 {product.stock > 0 ? "Stok Ready" : "Stok Habis"}
               </span>
             </div>
-            <h1 className="text-4xl md:text-6xl font-black text-slate-900 leading-tight tracking-tighter mb-4">
-              {product.name}
+            <h1 className="text-3xl md:text-5xl font-black text-slate-900 leading-tight tracking-tight mb-4">
+              {displayProductName}
             </h1>
             <p className="text-3xl md:text-4xl font-black text-green-700">
               Rp{product.price.toLocaleString("id-ID")}
@@ -139,9 +151,9 @@ export default async function ProductPage({ params }: Props) {
           </div>
 
           <div className="prose prose-slate max-w-none mb-12">
-            <h4 className="text-sm font-black uppercase tracking-widest text-slate-400 mb-4">Deskripsi Produk</h4>
-            <p className="text-lg text-slate-600 leading-relaxed font-medium">
-              {product.description || "Produk UMKM berkualitas tinggi dari warga Pondokrejo."}
+            <h4 className="text-xs font-black uppercase tracking-widest text-slate-400 mb-3">Deskripsi Produk</h4>
+            <p className="text-base md:text-lg text-slate-600 leading-relaxed font-medium whitespace-pre-line">
+              {cleanDescription || "Produk UMKM berkualitas tinggi dari warga Pondokrejo."}
             </p>
           </div>
 
@@ -150,15 +162,17 @@ export default async function ProductPage({ params }: Props) {
             <div className="flex-grow">
               <AddToCartButton product={product} />
             </div>
-            <a
-              href={`https://wa.me/${product.vendor.phone}?text=Halo, saya tertarik dengan produk ${product.name} di Pasar Pondokrejo.`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center justify-center gap-3 bg-white border-2 border-slate-200 text-slate-900 font-black py-4 px-8 rounded-3xl hover:bg-slate-50 transition-all active:scale-95 shadow-lg shadow-slate-100"
-            >
-              <MessageCircle className="w-6 h-6 text-green-600" />
-              <span>Tanya Penjual</span>
-            </a>
+            {waPhone && (
+              <a
+                href={`https://wa.me/${waPhone}?text=${encodeURIComponent(`Halo, saya tertarik dengan produk ${displayProductName} di Pasar Pondokrejo.`)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-center gap-3 bg-white border-2 border-slate-200 text-slate-900 font-black py-4 px-8 rounded-3xl hover:bg-slate-50 transition-all active:scale-95 shadow-lg shadow-slate-100"
+              >
+                <MessageCircle className="w-6 h-6 text-green-600" />
+                <span>Tanya Penjual</span>
+              </a>
+            )}
           </div>
 
           {/* Vendor Card */}
@@ -169,8 +183,8 @@ export default async function ProductPage({ params }: Props) {
                   <MapPin className="w-6 h-6 text-green-400" />
                 </div>
                 <div>
-                  <h4 className="text-xl font-black">{product.vendor.name}</h4>
-                  <p className="text-slate-400 text-sm font-medium">Alamat: {product.vendor.address}</p>
+                  <h4 className="text-xl font-black">{displayVendorName}</h4>
+                  <p className="text-slate-400 text-sm font-medium">{displayAddress}</p>
                 </div>
               </div>
               <Link href={`/vendor/${product.vendor.slug || ''}`} className="inline-flex text-sm font-bold text-green-400 hover:text-green-300 transition-colors">

@@ -8,6 +8,7 @@ import { ShoppingCart, BadgeCheck, CheckCircle2, Flame } from 'lucide-react'
 import RatingBadge from '@/components/RatingBadge'
 import { useCart } from '@/context/CartContext'
 import { Product } from '@/types'
+import { formatDisplayTitle } from '@/lib/formatDisplay'
 
 interface ProductCardProps {
   product: Product
@@ -31,6 +32,11 @@ export default function ProductCard({ product, forceBestSellerBadge = false }: P
   const originalPrice = product.isPromo && product.promoDiscount 
     ? Math.round(product.price / (1 - product.promoDiscount / 100))
     : null;
+  const displayVendorName = formatDisplayTitle(product.vendor?.name)
+  const displayProductName = formatDisplayTitle(product.name)
+  const displayCategoryName = product.categories?.[0]?.name
+    ? formatDisplayTitle(product.categories[0].name)
+    : ''
 
   return (
     <div className="bg-white rounded-3xl overflow-hidden shadow-sm hover:shadow-2xl hover:shadow-green-900/10 transition-all duration-500 group border border-slate-100 flex flex-col h-full relative">
@@ -68,21 +74,21 @@ export default function ProductCard({ product, forceBestSellerBadge = false }: P
       
       <div className="p-3 sm:p-6 flex flex-col flex-grow">
         <div className="flex flex-wrap gap-1 sm:gap-2 items-center mb-1.5 sm:mb-3">
-          <div className="flex items-center gap-1 text-[10px] text-green-700 font-black uppercase tracking-wider bg-green-50 px-1.5 py-0.5 rounded-md line-clamp-1">
+          <div className="flex items-center gap-1 text-[11px] text-green-700 font-bold bg-green-50 px-2 py-0.5 rounded-md line-clamp-1">
             {product.vendor.isVerified && <BadgeCheck className="w-3 h-3 text-blue-500 flex-shrink-0" />}
-            {product.vendor.name}
+            {displayVendorName}
           </div>
           <RatingBadge compact avg={product.vendor?.ratingAvg} count={product.vendor?.ratingCount} />
-          {product.categories && product.categories.length > 0 && (
-            <span className="text-[10px] px-1.5 py-0.5 rounded-md text-slate-400 font-bold border border-slate-100">
-              {product.categories[0].name}
+          {displayCategoryName && (
+            <span className="text-[10px] px-1.5 py-0.5 rounded-md text-slate-500 font-semibold border border-slate-100">
+              {displayCategoryName}
             </span>
           )}
         </div>
         
         <Link href={`/product/${product.slug}`} className="flex-grow block mt-0.5">
           <h3 className="text-xs sm:text-lg font-bold text-slate-800 mb-1 group-hover:text-green-700 transition-colors line-clamp-2 leading-snug">
-            {product.name}
+            {displayProductName}
           </h3>
         </Link>
         

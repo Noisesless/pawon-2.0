@@ -184,7 +184,7 @@ export async function createOrder(
           _id,
           name,
           stock,
-          "vendor": vendor->{_id, name, phone, isOpen, closingMessage, latitude, longitude}
+          "vendor": vendor->{_id, name, phone, address, isOpen, closingMessage, latitude, longitude}
         }`,
         { productIds },
         { cache: 'no-store' }
@@ -237,9 +237,15 @@ export async function createOrder(
     const estimatedPrepMinutes = Math.max(1, Number(settings?.estimatedPrepMinutes) || 15)
     const estimatedDeliveryMinutes = Math.max(1, Number(settings?.estimatedDeliveryMinutes) || 20)
 
-    // Untuk COD: langsung cari kurir giliran Round-Robin tanpa campur tangan Admin
+    const vendorOriginEntities = productsWithVendorStatus
+      .map((p: any) => p.vendor)
+      .filter(Boolean)
+
+    // Untuk COD: langsung cari kurir giliran terdekat & adil tanpa campur tangan Admin
     const roundRobinResult = !isQris
-      ? await pickNextRoundRobinCourier(writeClient, [])
+      ? await pickNextRoundRobinCourier(writeClient, [], undefined, {
+          vendorPoints: vendorOriginEntities,
+        })
       : { courier: null, totalActiveCount: 0, remainingCount: 0 }
 
     const vendorPoints = productsWithVendorStatus
@@ -602,6 +608,10 @@ export async function updateOrderStatus(
       vendorPhone: i.product?.vendor?.phone,
     }))
 
+    const vendorOriginEntities = (order.items || [])
+      .map((i: any) => i.product?.vendor)
+      .filter(Boolean)
+
     // 1. Konfirmasi Pembayaran QRIS Masuk (atau konfirmasi manual COD via Admin) -> memicu Round-Robin
     if (newStatus === 'paid' || newStatus === 'processing_cod') {
       if (newStatus === 'paid' && order.paymentStatus === 'paid') {
@@ -614,7 +624,9 @@ export async function updateOrderStatus(
       const excludedIds: string[] = Array.isArray(order.rejectedCourierIds)
         ? order.rejectedCourierIds
         : []
-      const rr = await pickNextRoundRobinCourier(writeClient, excludedIds, courierId)
+      const rr = await pickNextRoundRobinCourier(writeClient, excludedIds, courierId, {
+        vendorPoints: vendorOriginEntities,
+      })
       const nowIso = new Date().toISOString()
       const estimatedPrepMinutes = Math.max(1, Number(settings?.estimatedPrepMinutes) || 15)
       const estimatedDeliveryMinutes = Math.max(1, Number(settings?.estimatedDeliveryMinutes) || 20)
@@ -730,7 +742,9 @@ export async function updateOrderStatus(
         ? Array.from(new Set([...prevRejected, rejectingId]))
         : prevRejected
 
-      const rrNext = await pickNextRoundRobinCourier(writeClient, nextRejected)
+      const rrNext = await pickNextRoundRobinCourier(writeClient, nextRejected, undefined, {
+        vendorPoints: vendorOriginEntities,
+      })
       const prevCourierName = order.courier?.name || 'Kurir sebelumnya'
 
       if (rrNext.courier) {

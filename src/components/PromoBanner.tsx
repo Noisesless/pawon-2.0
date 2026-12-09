@@ -6,6 +6,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState, useEffect } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { stripRawEmojis } from "@/lib/formatDisplay";
 
 export default function PromoBanner({ banners }: { banners: Banner[] }) {
   const [current, setCurrent] = useState(0);
@@ -29,7 +30,9 @@ export default function PromoBanner({ banners }: { banners: Banner[] }) {
         className="flex transition-transform duration-700 ease-in-out"
         style={{ transform: `translateX(-${current * 100}%)` }}
       >
-        {banners.map((banner) => (
+        {banners.map((banner) => {
+          const cleanBannerTitle = stripRawEmojis(banner.title);
+          return (
           <Link 
             key={banner._id} 
             href={banner.link || '#'} 
@@ -39,7 +42,7 @@ export default function PromoBanner({ banners }: { banners: Banner[] }) {
             <div className="hidden sm:block absolute inset-0">
               <Image
                 src={urlFor(banner.imageDesktop).width(1920).height(820).url()}
-                alt={banner.title}
+                alt={cleanBannerTitle}
                 fill
                 className="object-cover"
                 priority
@@ -49,7 +52,7 @@ export default function PromoBanner({ banners }: { banners: Banner[] }) {
             <div className="block sm:hidden absolute inset-0">
               <Image
                 src={urlFor(banner.imageMobile).width(800).height(1000).url()}
-                alt={banner.title}
+                alt={cleanBannerTitle}
                 fill
                 className="object-cover"
                 priority
@@ -60,14 +63,15 @@ export default function PromoBanner({ banners }: { banners: Banner[] }) {
             
             <div className="absolute bottom-8 left-8 sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 sm:left-16 text-white max-w-sm sm:max-w-xl">
               <h2 className="text-3xl sm:text-6xl font-black mb-4 leading-tight drop-shadow-lg">
-                {banner.title}
+                {cleanBannerTitle}
               </h2>
               <div className="inline-block bg-green-600 text-white font-black px-8 py-3 rounded-xl shadow-xl hover:bg-green-700 transition-all active:scale-95">
                 Lihat Detail &rarr;
               </div>
             </div>
           </Link>
-        ))}
+          );
+        })}
       </div>
 
       {banners.length > 1 && (

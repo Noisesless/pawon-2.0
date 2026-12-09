@@ -8,6 +8,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { MessageCircle, MapPin, BadgeCheck, Clock, ShieldCheck, ChevronRight } from "lucide-react";
 import ServiceBookingForm from "@/components/ServiceBookingForm";
+import {
+  formatDescriptionText,
+  formatDisplayAddress,
+  formatDisplayTitle,
+} from "@/lib/formatDisplay";
 
 interface Props {
   params: Promise<{ slug: string }>;
@@ -119,16 +124,16 @@ export default async function ServiceDetailPage({ params }: Props) {
           <div className="flex items-center gap-3 mb-6">
             <Link 
               href={`/vendor/${service.vendor.slug}`}
-              className="flex items-center gap-2 bg-green-50 text-green-700 px-4 py-2 rounded-2xl font-black text-xs hover:bg-green-100 transition-colors"
+              className="flex items-center gap-2 bg-green-50 text-green-700 px-4 py-2 rounded-2xl font-bold text-xs hover:bg-green-100 transition-colors"
             >
               {service.vendor.isVerified && <BadgeCheck className="w-4 h-4 text-blue-500" />}
-              {service.vendor.name}
+              {formatDisplayTitle(service.vendor.name)}
               <ChevronRight className="w-3 h-3" />
             </Link>
           </div>
 
-          <h1 className="text-4xl md:text-6xl font-black text-slate-900 mb-6 leading-tight tracking-tighter">
-            {service.name}
+          <h1 className="text-3xl md:text-5xl font-black text-slate-900 mb-6 leading-tight tracking-tight">
+            {formatDisplayTitle(service.name)}
           </h1>
 
           <div className="flex items-center gap-4 mb-10">
@@ -151,21 +156,21 @@ export default async function ServiceDetailPage({ params }: Props) {
 
           <div className="prose prose-slate prose-lg mb-12">
             <h4 className="text-sm font-black uppercase tracking-widest text-slate-900 mb-4">Tentang Layanan Ini</h4>
-            <p className="text-slate-600 leading-relaxed font-medium">
-              {service.description || "Dapatkan layanan profesional terbaik langsung dari ahlinya di Pondokrejo. Kami menjamin kualitas pengerjaan dan kepuasan Anda sebagai tetangga."}
+            <p className="text-slate-600 leading-relaxed font-medium whitespace-pre-line">
+              {formatDescriptionText(service.description) || "Dapatkan layanan profesional terbaik langsung dari ahlinya di Pondokrejo. Kami menjamin kualitas pengerjaan dan kepuasan Anda sebagai tetangga."}
             </p>
           </div>
 
           {/* Booking Form */}
           <ServiceBookingForm 
             serviceId={service._id} 
-            serviceName={service.name} 
+            serviceName={formatDisplayTitle(service.name)} 
             vendorPhone={service.vendor.phone} 
           />
 
-          <div className="mt-12 flex items-center gap-4 text-slate-400 text-sm font-bold bg-slate-50 p-6 rounded-3xl">
-            <MapPin className="w-5 h-5 text-green-600" />
-            <span>Lokasi Vendor: {service.vendor.address || 'Pondokrejo'}</span>
+          <div className="mt-12 flex items-center gap-3 text-slate-500 text-sm font-semibold bg-slate-50 p-6 rounded-3xl">
+            <MapPin className="w-5 h-5 text-green-600 shrink-0" />
+            <span>Lokasi Vendor: {formatDisplayAddress(service.vendor.address) || 'Pondokrejo'}</span>
           </div>
         </div>
       </div>

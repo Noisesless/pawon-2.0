@@ -16,6 +16,7 @@ import {
   sendWhatsAppNotification,
   buildBuyerStatusMessage,
   buildCourierOfferMessage,
+  buildCourierNextStepMessage,
   buildAdminProgressLogMessage,
   WaItemSummary,
 } from '@/sanity/lib/whatsapp'
@@ -23,10 +24,12 @@ import { APP_SETTINGS_QUERY } from '@/sanity/lib/queries'
 import { pickNextRoundRobinCourier } from '@/lib/courierAssigner'
 import { notifyVendorsGrouped } from '@/lib/orderNotifications'
 import { computeOrderEtaInfo } from '@/lib/orderEta'
+import { resolveLocationPoint } from '@/lib/shippingCalculator'
 import { sanitizeSlug } from '@/lib/slug'
 import {
   createPortalSessionToken,
   verifyPortalSessionToken,
+  normalizePhoneTo62,
 } from '@/lib/actionToken'
 import { recalculateTargetRating } from './reviews'
 
@@ -252,6 +255,10 @@ export async function fetchAdminDashboardData() {
           _id,
           name,
           phone,
+          address,
+          dusun,
+          latitude,
+          longitude,
           pin,
           isActive,
           status,
@@ -990,6 +997,240 @@ export async function saveAppSettings(data: {
 }
 
 /**
+ * Penunjukan langsung / penggantian kurir oleh Admin kapan saja & siapa saja
+ * tanpa menunggu konfirmasi kurir giliran terdekat (melindungi _rev & mengirim WA resmi).
+ */
+export async function adminDirectAssignCourier(params: {
+  orderId: string
+  orderNumber: string
+  courierId: string
+  courierNotes?: string
+}) {
+  try {
+    const cleanId = canonicalId(params.orderId)
+    const cleanCourierId = canonicalId(params.courierId)
+    if (!cleanCourierId) {
+      return { success: false, error: 'Pilih kurir yang ingin ditugaskan.' }
+    }
+
+    const [order, courierDoc, settings] = await Promise.all([
+      writeClient.fetch<any>(
+        `*[_type == "order" && _id == $id][0]{
+          _id, _rev, orderNumber, orderCategory, customerName, customerPhone, deliveryAddress,
+          totalAmount, productSubtotal, paymentMethod, paymentStatus, status,
+          processingAt, acceptedAt, courierOfferedAt,
+          courier->{ _id, name, phone },
+          items[]{
+            quantity,
+            price,
+            note,
+            product->{
+              _id,
+              name,
+              vendor->{ _id, name, phone, address, latitude, longitude }
+            }
+          }
+        }`,
+        { id: cleanId },
+        { cache: 'no-store' }
+      ),
+      writeClient.fetch<any>(
+        `*[_type == "courier" && _id == $cid][0]{ _id, name, phone, vehicleInfo, plateNumber }`,
+        { cid: cleanCourierId },
+        { cache: 'no-store' }
+      ),
+      writeClient.fetch(APP_SETTINGS_QUERY, {}, { cache: 'no-store' }),
+    ])
+
+    if (!order) {
+      return { success: false, error: 'Pesanan tidak ditemukan.' }
+    }
+    if (order.orderCategory === 'service') {
+      return { success: false, error: 'Pesanan jasa tidak memakai penugasan kurir.' }
+    }
+    if (!['pending', 'processing', 'accepted', 'shipped'].includes(order.status)) {
+      return {
+        success: false,
+        error: 'Pesanan sudah dalam tahap pengantaran akhir / selesai dan tidak bisa dialihkan.',
+      }
+    }
+    if (!courierDoc || !normalizePhoneTo62(courierDoc.phone || '')) {
+      return { success: false, error: 'Data atau nomor WA kurir pilihan tidak valid.' }
+    }
+
+    const nowIso = new Date().toISOString()
+    const baseUrl =
+      (process.env.NEXT_PUBLIC_BASE_URL || '').trim() || 'https://pawon.pondokrejo.id'
+    const adminPhone = settings?.adminPhone || '+62895325586281'
+    const wasPending = order.status === 'pending'
+    const nextStatus = order.status === 'shipped' ? 'shipped' : 'accepted'
+
+    const estimatedPrepMinutes = Math.max(
+      1,
+      Number(settings?.estimatedPrepMinutes) || 15
+    )
+    const estimatedDeliveryMinutes = Math.max(
+      1,
+      Number(settings?.estimatedDeliveryMinutes) || 20
+    )
+
+    const patchFields: Record<string, any> = {
+      courier: { _type: 'reference', _ref: cleanCourierId },
+      courierOfferedAt: null,
+      status: nextStatus,
+      acceptedAt: order.acceptedAt || nowIso,
+      processingAt: order.processingAt || nowIso,
+      estimatedPrepMinutes,
+      estimatedDeliveryMinutes,
+    }
+    if (order.paymentMethod === 'qris' && order.paymentStatus !== 'paid') {
+      patchFields.paymentStatus = 'paid'
+    }
+    if (params.courierNotes !== undefined) {
+      patchFields.courierNotes = cleanStr(params.courierNotes)
+    }
+
+    let lockPatch: any = writeClient.patch(cleanId)
+    if (order._rev && typeof lockPatch.ifRevisionId === 'function') {
+      lockPatch = lockPatch.ifRevisionId(order._rev)
+    }
+    try {
+      await lockPatch.set(patchFields).commit()
+    } catch (patchErr: any) {
+      const msg = String(patchErr?.message || '')
+      if (msg.includes('revision') || msg.includes('conflict') || patchErr?.statusCode === 409) {
+        return {
+          success: false,
+          error: 'Pesanan baru saja diperbarui kurir atau sistem. Muat ulang data lalu coba lagi.',
+        }
+      }
+      throw patchErr
+    }
+    await purgeDraft(cleanId)
+
+    await writeClient
+      .patch(cleanCourierId)
+      .set({ lastAssignedAt: nowIso })
+      .commit()
+      .catch(() => {})
+
+    const cleanItems: WaItemSummary[] = (order.items || []).map((i: any) => ({
+      name: i.product?.name || 'Produk',
+      quantity: i.quantity || 1,
+      price: i.price || 0,
+      note: i.note,
+      vendorName: i.product?.vendor?.name,
+      vendorAddress: i.product?.vendor?.address,
+      vendorPhone: i.product?.vendor?.phone,
+      vendorLat: i.product?.vendor?.latitude ?? null,
+      vendorLng: i.product?.vendor?.longitude ?? null,
+    }))
+    const sellerSubtotal =
+      Number(order.productSubtotal) ||
+      cleanItems.reduce(
+        (sum, it) => sum + (Number(it.price) || 0) * (Number(it.quantity) || 0),
+        0
+      )
+
+    // 1. Kirim link Ambil & Antar langsung ke Kurir pilihan Admin
+    await sendWhatsAppNotification(
+      courierDoc.phone,
+      buildCourierNextStepMessage({
+        baseUrl,
+        orderNumber: order.orderNumber,
+        courierId: cleanCourierId,
+        courierName: courierDoc.name || 'Kurir PAWON',
+        stage: nextStatus === 'shipped' ? 'shipped' : 'accepted',
+        customerName: order.customerName || 'Warga',
+        deliveryAddress: order.deliveryAddress || '-',
+        paymentMethod: order.paymentMethod === 'qris' ? 'qris' : 'cod',
+        totalAmount: order.totalAmount || 0,
+        sellerSubtotal,
+        items: cleanItems,
+      })
+    )
+
+    // 2. Kabari kurir lama bila sebelumnya sedang memegang penawaran / giliran
+    const oldCourierId = order.courier?._id ? canonicalId(order.courier._id) : ''
+    if (oldCourierId && oldCourierId !== cleanCourierId && order.courier?.phone) {
+      await sendWhatsAppNotification(
+        order.courier.phone,
+        `*PAWON PONDOKREJO - PENGALIHAN PENUGASAN*\n--------------------------------\nTugas pesanan ${order.orderNumber} telah dialihkan langsung oleh Admin ke kurir lain (${courierDoc.name || 'Kurir PAWON'}). Anda tidak perlu menindaklanjuti tautan penawaran sebelumnya.`
+      )
+    }
+
+    const vehicleLabel = [courierDoc.vehicleInfo, courierDoc.plateNumber]
+      .filter(Boolean)
+      .join(' - ')
+    const courierDisplayLabel = vehicleLabel
+      ? `${courierDoc.name} (${vehicleLabel})`
+      : courierDoc.name || 'Kurir PAWON'
+
+    // 3. Kabari Penjual
+    const enrichedForSeller = (order.items || []).map((i: any) => ({
+      name: i.product?.name || 'Produk',
+      quantity: i.quantity || 1,
+      price: i.price || 0,
+      note: i.note,
+      vendorId: i.product?.vendor?._id,
+      vendorName: i.product?.vendor?.name,
+      vendorPhone: i.product?.vendor?.phone,
+    }))
+    if (wasPending) {
+      await notifyVendorsGrouped(
+        baseUrl,
+        order.orderNumber,
+        order.customerName || 'Warga',
+        courierDoc.name || 'Kurir PAWON',
+        enrichedForSeller,
+        adminPhone,
+        true
+      )
+    } else {
+      const sellerPhones = Array.from(
+        new Set(
+          enrichedForSeller
+            .map((i: any) => normalizePhoneTo62(i.vendorPhone || ''))
+            .filter(Boolean)
+        )
+      ) as string[]
+      for (const sPhone of sellerPhones) {
+        await sendWhatsAppNotification(
+          sPhone,
+          `*PAWON PONDOKREJO - INFO KURIR*\n--------------------------------\nNo. Pesanan : ${order.orderNumber}\nKurir       : ${courierDisplayLabel}\nNo. WA Kurir: ${courierDoc.phone || '-'}\n\nAdmin menetapkan kurir di atas untuk mengambil pesanan atas nama ${order.customerName || 'Warga'}.\nPantau detail: ${baseUrl}/lapak`
+        )
+      }
+    }
+
+    // 4. Kabari Pembeli identitas kurir resmi yang bertugas
+    if (order.customerPhone) {
+      const courierWaInfo = courierDoc.phone
+        ? ` (WA: ${normalizePhoneTo62(courierDoc.phone)})`
+        : ''
+      await sendWhatsAppNotification(
+        order.customerPhone,
+        buildBuyerStatusMessage({
+          baseUrl,
+          orderNumber: order.orderNumber,
+          customerName: order.customerName || 'Warga',
+          headline: wasPending ? 'PESANAN DIPROSES & KURIR DITUGASKAN' : 'KURIR MENJEMPUT PESANAN',
+          body: `Kurir ${courierDisplayLabel}${courierWaInfo} telah ditugaskan oleh Admin dan sedang menuju penjual untuk mengambil pesanan Anda.`,
+          items: cleanItems,
+        })
+      )
+    }
+
+    return { success: true }
+  } catch (error: any) {
+    console.error('adminDirectAssignCourier error:', error)
+    return {
+      success: false,
+      error: error?.message || 'Gagal menugaskan kurir secara langsung.',
+    }
+  }
+}
+
+/**
  * Konfirmasi Pesanan (Lunas QRIS / COD) & Tugaskan Kurir langsung dari Dasbor Admin
  */
 export async function adminConfirmAndAssignOrder(params: {
@@ -998,8 +1239,18 @@ export async function adminConfirmAndAssignOrder(params: {
   actionMode: 'paid' | 'processing_cod'
   courierId?: string
   courierNotes?: string
+  directAssign?: boolean
 }) {
   try {
+    if (params.courierId && params.directAssign) {
+      return await adminDirectAssignCourier({
+        orderId: params.orderId,
+        orderNumber: params.orderNumber,
+        courierId: params.courierId,
+        courierNotes: params.courierNotes,
+      })
+    }
+
     const cleanId = canonicalId(params.orderId)
     if (params.courierNotes !== undefined) {
       await writeClient
@@ -1051,6 +1302,14 @@ export async function adminUpdateOrderDirect(params: {
     }
     if (params.courierId) {
       updates.courier = { _type: 'reference', _ref: canonicalId(params.courierId) }
+      updates.courierOfferedAt = null
+    }
+    if (
+      ['accepted', 'shipped', 'delivering', 'delivered', 'completed', 'cancelled'].includes(
+        params.status
+      )
+    ) {
+      updates.courierOfferedAt = null
     }
 
     await writeClient.patch(cleanId).set(updates).commit()
@@ -1163,10 +1422,14 @@ export async function adminRecoverCancelledQrisOrder(params: {
     }
 
     // mode === 'proceed'
+    const vendorOrigins = (order.items || [])
+      .map((i: any) => i.product?.vendor)
+      .filter(Boolean)
     const rr = await pickNextRoundRobinCourier(
       writeClient,
       [],
-      params.courierId ? canonicalId(params.courierId) : undefined
+      params.courierId ? canonicalId(params.courierId) : undefined,
+      { vendorPoints: vendorOrigins }
     )
     const estimatedPrepMinutes = Math.max(
       1,
@@ -1800,6 +2063,10 @@ export async function saveCourier(data: {
   _id?: string
   name: string | null
   phone: string | null
+  address?: string | null
+  dusun?: string | null
+  latitude?: number | string | null
+  longitude?: number | string | null
   pin?: string | null
   isActive: boolean
   statusMessage?: string | null
@@ -1825,6 +2092,41 @@ export async function saveCourier(data: {
       statusMessage: cleanStr(data.statusMessage),
     }
 
+    if (data.address !== undefined) {
+      payload.address = cleanStr(data.address)
+    }
+    if (data.dusun !== undefined) {
+      payload.dusun = cleanStr(data.dusun)
+    }
+
+    const hasLatField = data.latitude !== undefined
+    const hasLngField = data.longitude !== undefined
+    const latNum =
+      hasLatField && data.latitude !== null && cleanStr(data.latitude) !== ''
+        ? Number(data.latitude)
+        : null
+    const lngNum =
+      hasLngField && data.longitude !== null && cleanStr(data.longitude) !== ''
+        ? Number(data.longitude)
+        : null
+
+    let shouldUnsetCoords = false
+    if (latNum !== null && Number.isFinite(latNum) && lngNum !== null && Number.isFinite(lngNum)) {
+      payload.latitude = latNum
+      payload.longitude = lngNum
+    } else if (hasLatField || hasLngField) {
+      const dusunFallback = resolveLocationPoint({
+        dusun: cleanStr(data.dusun),
+        address: cleanStr(data.address),
+      })
+      if (dusunFallback) {
+        payload.latitude = dusunFallback.lat
+        payload.longitude = dusunFallback.lng
+      } else {
+        shouldUnsetCoords = true
+      }
+    }
+
     if (data.vehicleInfo !== undefined) {
       payload.vehicleInfo = cleanStr(data.vehicleInfo)
     }
@@ -1840,7 +2142,12 @@ export async function saveCourier(data: {
 
     if (data._id) {
       const cleanId = canonicalId(data._id)
-      await writeClient.patch(cleanId).set(payload).commit()
+      const patch = writeClient.patch(cleanId).set(payload)
+      if (shouldUnsetCoords) {
+        await patch.unset(['latitude', 'longitude']).commit()
+      } else {
+        await patch.commit()
+      }
       await purgeDraft(cleanId)
       return { success: true, _id: cleanId }
     } else {

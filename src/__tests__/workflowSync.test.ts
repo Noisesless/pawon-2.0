@@ -194,6 +194,35 @@ vi.mock('next-sanity', () => ({
         return found ? { ...found } : null
       }
 
+      if (
+        !query.includes('!(status in ["completed", "cancelled"])') &&
+        query.includes('status in ["completed", "cancelled"]')
+      ) {
+        const startMs = new Date(params.startOfDayIso || 0).getTime()
+        return docs
+          .filter((d) => {
+            if (d._type !== 'order' || d._id.startsWith('drafts.')) return false
+            if (!['completed', 'cancelled'].includes(d.status)) return false
+            if (params.courierId && d.courier?._ref !== params.courierId) return false
+            const ts = new Date(d.completedAt || d._updatedAt || d._createdAt || 0).getTime()
+            return ts >= startMs
+          })
+          .map((ord) => ({
+            ...ord,
+            items: (ord.items || []).map((it: any) => {
+              const prod = mockDb.get(it.product?._ref)
+              return {
+                quantity: it.quantity,
+                price: it.price,
+                note: it.note,
+                product: prod
+                  ? { _id: prod._id, name: prod.name, vendorId: prod.vendor?._ref }
+                  : null,
+              }
+            }),
+          }))
+      }
+
       if (query.includes('!(status in ["completed", "cancelled"])')) {
         return docs
           .filter(
@@ -216,6 +245,11 @@ vi.mock('next-sanity', () => ({
               }
             }),
           }))
+      }
+
+      if (query.includes('_type == "courier" && _id == $cid')) {
+        const found = mockDb.get(params.cid)
+        return found && found._type === 'courier' ? { ...found } : null
       }
 
       if (query.includes('_type == "courier"')) {
@@ -315,12 +349,16 @@ vi.mock('next-sanity', () => ({
       const pendingSet: Record<string, any> = {}
       const pendingInc: Record<string, number> = {}
       const pendingUnset: string[] = []
+      let expectedRev: string | null = null
       const chain = {
         set: (fields: Record<string, any>) => {
           Object.assign(pendingSet, fields)
           return chain
         },
-        ifRevisionId: () => chain,
+        ifRevisionId: (rev: string) => {
+          expectedRev = rev
+          return chain
+        },
         unset: (fields: string[]) => {
           pendingUnset.push(...fields)
           return chain
@@ -338,6 +376,11 @@ vi.mock('next-sanity', () => ({
         },
         commit: async () => {
           const existing = mockDb.get(id) || { _id: id }
+          if (expectedRev && existing._rev && expectedRev !== existing._rev) {
+            const err: any = new Error('Document revision mismatch')
+            err.statusCode = 409
+            throw err
+          }
           const updated = { ...existing, ...pendingSet }
           for (const key of pendingUnset) {
             delete updated[key]
@@ -362,10 +405,12 @@ import {
   saveAppSettings,
   verifyAdminPin,
   adminConfirmAndAssignOrder,
+  adminDirectAssignCourier,
+  adminUpdateOrderDirect,
 } from '@/app/actions/admin'
 import { createOrder, getPublicPaymentSettings, updateOrderStatus } from '@/app/actions/order'
-import { updateCourierStatus, getCourierByPhone } from '@/app/actions/courier-portal'
-import { getVendorByPhone, getVendorOrders } from '@/app/actions/vendor-portal'
+import { updateCourierStatus, getCourierByPhone, getCourierDailyHistory } from '@/app/actions/courier-portal'
+import { getVendorByPhone, getVendorOrders, getVendorDailyHistory } from '@/app/actions/vendor-portal'
 import { registerVendor } from '@/app/actions/vendor'
 import { registerCourier } from '@/app/actions/courier'
 import { completeOrder } from '@/app/actions/buyer-order'
@@ -930,5 +975,143 @@ describe('Factual E2E Simulation: Admin Center, Dynamic QRIS, Courier Sync & Wha
       }
     )
     expect(acceptSecondAfterDelivered.success).toBe(true)
+
+    // e) Poin 2: Admin direct-assign cuts queue before courierOfferedAt timeout & clears courierOfferedAt
+    mockDb.set('courier-backup', {
+      _id: 'courier-backup',
+      _type: 'courier',
+      name: 'Kurir Pengganti',
+      phone: '081987654321',
+      vehicleInfo: 'Honda Supra',
+      plateNumber: 'AB 9999 XX',
+      isActive: true,
+      status: 'active',
+    })
+    mockDb.set('ord-cut-queue', {
+      _id: 'ord-cut-queue',
+      _rev: 'rev-q1',
+      _type: 'order',
+      orderNumber: 'ORD-CUTQ',
+      orderCategory: 'product',
+      customerName: 'Warga Tiga',
+      customerPhone: '081200003333',
+      deliveryAddress: 'Dusun Tiga',
+      paymentMethod: 'cod',
+      paymentStatus: 'unpaid',
+      status: 'processing',
+      totalAmount: 26000,
+      productSubtotal: 20000,
+      courier: { _type: 'reference', _ref: 'courier-active' },
+      courierOfferedAt: '2026-12-09T04:00:00.000Z',
+      items: [
+        { quantity: 1, price: 20000, product: { _type: 'reference', _ref: 'product-1' } },
+      ],
+    })
+
+    waOutbox.length = 0
+    const directRes = await adminDirectAssignCourier({
+      orderId: 'ord-cut-queue',
+      orderNumber: 'ORD-CUTQ',
+      courierId: 'courier-backup',
+      courierNotes: 'Order darurat langsung antar',
+    })
+    expect(directRes.success).toBe(true)
+    const cutOrd = mockDb.get('ord-cut-queue')
+    expect(cutOrd.status).toBe('accepted')
+    expect(cutOrd.courier?._ref).toBe('courier-backup')
+    expect(cutOrd.courierOfferedAt).toBeNull()
+    expect(cutOrd.courierNotes).toBe('Order darurat langsung antar')
+
+    // New courier receives Ambil & Antar directly, old courier gets reassignment notice, seller & buyer get info
+    expect(
+      waOutbox.some(
+        (m) =>
+          m.target === '6281987654321' &&
+          m.message.includes('Barang Diambil & Mulai Jalan Antar ke Pembeli')
+      )
+    ).toBe(true)
+    expect(
+      waOutbox.some(
+        (m) => m.target === '6287733334444' && m.message.includes('PENGALIHAN PENUGASAN')
+      )
+    ).toBe(true)
+    expect(
+      waOutbox.some(
+        (m) => m.target === '6281200003333' && m.message.includes('Kurir Pengganti')
+      )
+    ).toBe(true)
+
+    // Admin direct edit via Kelola clears stale courierOfferedAt too
+    mockDb.set('ord-kelola', {
+      _id: 'ord-kelola',
+      _rev: 'rev-k1',
+      _type: 'order',
+      orderNumber: 'ORD-KELOLA',
+      status: 'processing',
+      paymentStatus: 'unpaid',
+      courier: { _type: 'reference', _ref: 'courier-active' },
+      courierOfferedAt: '2026-12-09T04:01:00.000Z',
+    })
+    await adminUpdateOrderDirect({
+      orderId: 'ord-kelola',
+      orderNumber: 'ORD-KELOLA',
+      status: 'processing',
+      paymentStatus: 'unpaid',
+      courierId: 'courier-backup',
+      courierNotes: 'Ganti manual',
+    })
+    expect(mockDb.get('ord-kelola').courierOfferedAt).toBeNull()
+
+    // f) Daily transaction history for Lapak (/lapak) & Kurir (/kurir)
+    const nowRef = new Date('2026-12-09T08:00:00.000Z').getTime()
+    mockDb.set('ord-hist-done', {
+      _id: 'ord-hist-done',
+      _type: 'order',
+      orderNumber: 'ORD-HIST1',
+      orderCategory: 'product',
+      customerName: 'Pembeli Selesai',
+      paymentMethod: 'cod',
+      totalAmount: 42000,
+      shippingFee: 6000,
+      productSubtotal: 36000,
+      status: 'completed',
+      completedAt: '2026-12-09T06:00:00.000Z',
+      courier: { _type: 'reference', _ref: 'courier-backup' },
+      items: [
+        { quantity: 2, price: 18000, product: { _type: 'reference', _ref: 'product-1' } },
+      ],
+    })
+    mockDb.set('ord-hist-cancel', {
+      _id: 'ord-hist-cancel',
+      _type: 'order',
+      orderNumber: 'ORD-HIST2',
+      orderCategory: 'product',
+      customerName: 'Pembeli Batal',
+      paymentMethod: 'cod',
+      totalAmount: 24000,
+      shippingFee: 6000,
+      productSubtotal: 18000,
+      status: 'cancelled',
+      _updatedAt: '2026-12-09T07:00:00.000Z',
+      courier: { _type: 'reference', _ref: 'courier-backup' },
+      items: [
+        { quantity: 1, price: 18000, product: { _type: 'reference', _ref: 'product-1' } },
+      ],
+    })
+
+    const vHist = await getVendorDailyHistory('vendor-1', nowRef)
+    expect(vHist.success).toBe(true)
+    expect(vHist.data).toHaveLength(2)
+    expect(vHist.summary?.completedCount).toBe(1)
+    expect(vHist.summary?.cancelledCount).toBe(1)
+    expect(vHist.summary?.totalRevenue).toBe(36000)
+
+    const cHist = await getCourierDailyHistory('courier-backup', nowRef)
+    expect(cHist.success).toBe(true)
+    expect(cHist.data).toHaveLength(2)
+    const doneRow = cHist.data!.find((r: any) => r.orderNumber === 'ORD-HIST1')
+    const cancelRow = cHist.data!.find((r: any) => r.orderNumber === 'ORD-HIST2')
+    expect(doneRow.courierCommission).toBeGreaterThan(0)
+    expect(cancelRow.courierCommission).toBe(0)
   })
 })

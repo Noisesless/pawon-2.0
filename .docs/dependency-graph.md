@@ -1,7 +1,7 @@
 # Graf Dependensi & Analisis Dampak
 
 **Pasar Warga Pondokrejo — Peta Ketergantungan Modul & Komponen**
-*Terakhir disinkronkan: 2026-12-08*
+*Terakhir disinkronkan: 2026-12-09*
 
 ---
 
@@ -28,7 +28,7 @@
 | `src/app/actions/buyer.ts` | `actionToken.ts` | `/track`, `/mobile/track` | **Sedang** | Auto-restore `pawon_buyer_session`, lookup multi-varian nomor HP, riwayat order + snapshot nama. |
 | `src/lib/qrisEngine.ts` | Pure TS | `DynamicQrisCard.tsx`, `order.ts`, `admin.ts`, `appSettingsType.ts` | **Tinggi** | Parser TLV EMVCo, validasi CRC-16, injeksi Tag 54 nominal terkunci. |
 | `src/lib/actionToken.ts` | Node `crypto` | `whatsapp.ts`, `order.ts`, `service-order.ts`, `buyer.ts`, `vendor-portal.ts`, `courier-portal.ts`, `courierAssigner.ts`, `admin.ts` | **Tinggi** | HMAC `?k=...`, sesi portal 14 hari, & normalisasi telepon `08`/`628`/`+628`. |
-| `src/lib/courierAssigner.ts` | `actionToken.ts` | `order.ts`, `orderSopEngine.ts`, `/track`, `/mobile/track`, `VendorDashboard.tsx` | **Tinggi** | Round-Robin (`lastAssignedAt`), pengecualian blokir kas, guard `isCourierConfirmedForOrder`. |
+| `src/lib/courierAssigner.ts` | `actionToken.ts`, `shippingCalculator.ts` | `order.ts`, `orderSopEngine.ts`, `admin.ts`, `/track`, `/mobile/track`, `VendorDashboard.tsx`, `CourierDashboard.tsx` | **Tinggi** | Zona dekat `1.5 km` + fairness harian + `lastAssignedAt`, lock 1 order aktif hingga `delivered`, & guard `isCourierConfirmedForOrder`. |
 | `src/lib/orderSopEngine.ts` | `next-sanity`, `whatsapp.ts`, `courierAssigner.ts`, `courierFinanceEngine.ts` | `instrumentation.ts`, `/api/cron/order-sop`, `admin.ts` | **Tinggi** | Evaluasi SLA order, auto-skip kurir (`sopCourierTimeoutMinutes`), & pembatalan QRIS (`sopQrisTimeoutMinutes` default 20m) via `_rev` lock. |
 | `src/instrumentation.ts` | `orderSopEngine.ts`, `courierFinanceEngine.ts` | Next.js Runtime Startup | **Sedang** | Interval `1m` (skip kurir & QRIS 20m timeout), `5m` (setoran `16:00 WIB`), `10m` (SOP umum) pada `NODE_ENV=production`. |
 | `src/components/DynamicQrisCard.tsx` | `qrisEngine.ts`, `qrcode.react` | `/checkout`, `/mobile/checkout`, `TrackQrisPaymentBox.tsx` | **Sedang** | Render QRIS dinamis, countdown `expiresAt` server-accurate, & ekspor kartu PNG. |
@@ -37,7 +37,7 @@
 | `src/components/OutOfServiceBanner.tsx` | `order.ts` (`getPublicPaymentSettings`) | `src/app/layout.tsx` | **Sedang** | Banner & toast *Out of Service* saat `isMaintenance` aktif / di luar jam operasional. |
 | `src/app/actions/reviews.ts` & `OrderReviewForm.tsx` | `next-sanity`, `admin.ts` | `/track/[orderNumber]`, `/vendor/[slug]`, `/admin` | **Sedang** | Simpan & moderasi bintang 1–5 + ulasan toko/kurir serta agregasi cache `ratingAvg`. |
 | `src/lib/orderEta.ts` & `OrderEtaBanner.tsx` | Pure TS (`Asia/Jakarta`) | `order.ts`, `/track/[orderNumber]`, `/mobile/track/[orderNumber]` | **Rendah** | Hitung & tampilkan estimasi waktu selesai penyiapan/pengiriman (WIB). |
-| `src/lib/bestSellers.ts` | Pure TS (`types`) | `src/app/page.tsx`, `src/app/mobile/page.tsx` | **Rendah** | Urutkan produk toko buka berdasarkan frekuensi pesanan nyata (*Paling Laris*). |
+| `src/lib/bestSellers.ts` & `formatDisplay.ts` | Pure TS (`types`) | `page.tsx`, `mobile/page.tsx`, `vendors/*`, `vendor/*`, `product/*`, `service/*`, `track/*`, `CourierDashboard.tsx` | **Sedang** | Ranking Paling Laris dinamis & normalisasi Title Case, alamat RT/RW, bebas emoji UI, dan `wa.me` `628...`. |
 
 ---
 
@@ -46,4 +46,4 @@
 - `src/app/api/version/route.ts`, `src/app/api/debug-couriers/route.ts`
 - `src/app/manual/{admin,kurir,pembeli,penjual}/page.tsx`
 - `src/app/info/page.tsx` & `[slug]/page.tsx`
-- `src/__tests__/*.test.ts` & `src/app/actions/order.test.ts` (10 berkas, 33 unit/contract test Vitest)
+- `src/__tests__/*.test.ts` & `src/app/actions/order.test.ts` (13 berkas, 49 unit/contract test Vitest)

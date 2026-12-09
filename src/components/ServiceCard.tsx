@@ -3,9 +3,10 @@
 import Link from 'next/link'
 import Image from 'next/image'
 import { urlFor } from '@/sanity/lib/image'
-import { ShoppingCart, BadgeCheck, MessageCircle } from 'lucide-react'
+import { BadgeCheck, MessageCircle, Star } from 'lucide-react'
 import { useCart } from '@/context/CartContext'
 import { Service } from '@/types'
+import { formatDisplayTitle } from '@/lib/formatDisplay'
 
 interface ServiceCardProps {
   service: Service
@@ -20,6 +21,12 @@ const priceTypeLabels: Record<string, string> = {
 
 export default function ServiceCard({ service }: ServiceCardProps) {
   const { addItem } = useCart()
+
+  const displayVendorName = formatDisplayTitle(service.vendor?.name)
+  const displayServiceName = formatDisplayTitle(service.name)
+  const displayCategoryName = service.categories?.[0]?.name
+    ? formatDisplayTitle(service.categories[0].name)
+    : ''
 
   const originalPrice = service.isPromo && service.promoDiscount 
     ? Math.round(service.price / (1 - service.promoDiscount / 100))
@@ -37,7 +44,7 @@ export default function ServiceCard({ service }: ServiceCardProps) {
       {/* Popular Badge */}
       {service.isBestSeller && (
         <div className="absolute top-4 right-4 z-20 bg-amber-500 text-white text-[10px] font-black px-3 py-1.5 rounded-full shadow-lg flex items-center gap-1">
-          <span className="text-xs">⭐️</span> TERPOPULER
+          <Star className="w-3 h-3 fill-current" /> TERPOPULER
         </div>
       )}
 
@@ -55,20 +62,20 @@ export default function ServiceCard({ service }: ServiceCardProps) {
       
       <div className="p-3 sm:p-6 flex flex-col flex-grow">
         <div className="flex flex-wrap gap-1 sm:gap-2 items-center mb-1.5 sm:mb-3">
-          <div className="flex items-center gap-1 text-[10px] text-green-700 font-black uppercase tracking-wider bg-green-50 px-1.5 py-0.5 rounded-md line-clamp-1">
+          <div className="flex items-center gap-1 text-[11px] text-green-700 font-bold bg-green-50 px-2 py-0.5 rounded-md line-clamp-1">
             {service.vendor.isVerified && <BadgeCheck className="w-3 h-3 text-blue-500 flex-shrink-0" />}
-            {service.vendor.name}
+            {displayVendorName}
           </div>
-          {service.categories && service.categories.length > 0 && (
-            <span className="text-[10px] px-1.5 py-0.5 rounded-md text-slate-400 font-bold border border-slate-100">
-              {service.categories[0].name}
+          {displayCategoryName && (
+            <span className="text-[10px] px-1.5 py-0.5 rounded-md text-slate-500 font-semibold border border-slate-100">
+              {displayCategoryName}
             </span>
           )}
         </div>
         
         <Link href={`/service/${service.slug}`} className="flex-grow block mt-0.5">
           <h3 className="text-xs sm:text-lg font-bold text-slate-800 mb-1 group-hover:text-green-700 transition-colors line-clamp-2 leading-snug">
-            {service.name}
+            {displayServiceName}
           </h3>
         </Link>
         

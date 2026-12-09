@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import { registerCourier } from '@/app/actions/courier'
-import { CheckCircle, Loader2, Truck, ChevronLeft, Info } from 'lucide-react'
+import { PONDOKREJO_DUSUNS } from '@/lib/shippingCalculator'
+import { CheckCircle, Loader2, Truck, ChevronLeft } from 'lucide-react'
 import Link from 'next/link'
 
 export default function MobileRegisterCourierPage() {
@@ -11,6 +12,8 @@ export default function MobileRegisterCourierPage() {
   const [formData, setFormData] = useState({
     name: '',
     phone: '',
+    dusun: '',
+    address: '',
   })
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -80,6 +83,28 @@ export default function MobileRegisterCourierPage() {
               className="w-full p-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-green-600 outline-none transition-all font-bold text-slate-900"
               value={formData.phone}
               onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+            />
+            <select
+              required
+              aria-label="Pedukuhan Domisili"
+              className="w-full p-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-green-600 outline-none transition-all font-bold text-slate-900"
+              value={formData.dusun}
+              onChange={(e) => setFormData({ ...formData, dusun: e.target.value })}
+            >
+              <option value="">Pilih Pedukuhan / Dusun</option>
+              {PONDOKREJO_DUSUNS.map((d) => (
+                <option key={d.name} value={d.name}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+            <input
+              required
+              type="text"
+              placeholder="Alamat Rumah (RT/RW & patokan)"
+              className="w-full p-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-green-600 outline-none transition-all font-bold text-slate-900"
+              value={formData.address}
+              onChange={(e) => setFormData({ ...formData, address: e.target.value })}
             />
           </div>
 

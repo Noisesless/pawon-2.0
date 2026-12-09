@@ -12,15 +12,16 @@
   - Formulir **Alamat dan Ciri-Ciri / Patokan Rumah** + estimasi ongkir flat atau berbasis jarak (`Dusun` / `GPS`).
   - **Dynamic QRIS**: QRIS dibuat otomatis setelah menekan **Buat Pesanan** (nominal terkunci TLV Tag `54` + CRC-16 + unduh kartu PNG). Halaman checkout maupun tautan lacak WA (`/track/[orderNumber]` & `/mobile/track/[orderNumber]`) menampilkan QRIS + timer mundur real-time + tombol cek status hingga Admin memverifikasi pembayaran `paid`.
   - **Timeout QRIS Otomatis (Dinamis Admin)**: Default **20 menit** (dapat diatur langsung dari `/admin`), dicek tiap 1 menit oleh worker server untuk membatalkan pesanan belum lunas dan memberi tahu pembeli lewat WhatsApp.
-  - **Estimasi Waktu & Ulasan Bintang 1–5**: Pembeli melihat perkiraan jam selesai penyiapan & pengiriman (WIB), info kendaraan/plat/WA kurir saat order diterima, serta dapat memberi bintang & ulasan toko/kurir setelah pesanan selesai.
+  - **Catatan Pesanan Per Item & Estimasi Waktu/Ulasan**: Pembeli dapat mengisi catatan bebas per item (misalnya tingkat kepedasan atau potongan), melihat perkiraan jam selesai penyiapan & pengiriman (WIB), info kendaraan/plat/WA kurir saat order diterima, serta memberi bintang & ulasan toko/kurir setelah pesanan selesai.
+- **Tampilan Publik Terstandar (`formatDisplay.ts`)**: Nama toko/produk, alamat RT/RW desa, dan tautan `wa.me` otomatis dirapikan dan dibersihkan dari ikon emoji mentah tanpa merusak data CMS.
 
 ### Pusat Kendali Admin Zero-Draft (`/admin`)
 - **Kontrol Cepat & 8-Tab Manajemen Langsung**: Tombol 1-klik **Tutup Serentak PAWON** (*Out of Service* banner/toast & blokir checkout baru) di header Admin; kelola **Pesanan**, **Keuangan Kurir** (kas awal `Rp100.000`, split ongkir `Rp6.000` = `Rp4.000` kurir + `Rp2.000` Kalurahan, cutoff `16:00 WIB`, dana talangan, & blokir `> 48 jam`), **Mitra, Data Warga & Moderasi Ulasan** (tabel + ekspor CSV), **Peta UMKM** (Leaflet + GeoJSON batas Pondokrejo), **Katalog & Kategori**, **Konten & Banner**, **Inkubator UMKM**, dan **Pengaturan & QRIS** (`Timeout QRIS`, `Respons Kurir`, `Estimasi Penyiapan/Pengiriman`).
-- **Round-Robin Kurir & Auto-Skip**: Penugasan kurir bergiliran adil (`lastAssignedAt`) lengkap dengan alamat jemput lapak, nomor WA penjual, & tautan Google Maps, serta proteksi privasi identitas kurir sebelum kurir menerima tugas.
+- **Antrean Kurir Zona Terdekat (`1.5 km`), Kunci 1 Order, & Tunjuk Langsung**: Pemilihan kurir mempertimbangkan alamat/koordinat rumah kurir vs lapak penjual dengan pemerataan order harian serta penguncian 1 tugas aktif hingga `delivered`; Admin dapat menunjuk langsung kurir kapan saja (`adminDirectAssignCourier`).
 - **Force Delete History-Preserving**: Penghapusan katalog/mitra tetap menjaga histori pesanan melalui snapshot nama arsip (`*NameSnapshot`).
 
 ### Portal Mandiri, Sesi 14 Hari & Adaptive Mobile (PWA)
-- **Portal Penjual (`/lapak`) & Portal Kurir (`/kurir`)**: Login WA (`08`/`628`) + PIN dengan sesi persisten 14 hari, tombol **Kembali ke Beranda**, manajemen produk/jasa, serta info kendaraan/foto kurir.
+- **Portal Penjual (`/lapak`) & Portal Kurir (`/kurir`)**: Latar login gambar hero (`/hero.jpg`), login WA (`08`/`628`) + PIN sesi persisten 14 hari, tombol **Kembali ke Beranda**, ringkasan **Riwayat Hari Ini**, manajemen produk/jasa, serta info kendaraan/foto/alamat kurir.
 - **Auto-Login Riwayat Pembeli (`/track`)**: Sesi 14 hari otomatis tersimpan saat checkout sehingga riwayat pesanan langsung tampil pada perangkat yang sama.
 - **Adaptive Mobile & PWA (`public/sw.js`, `manifest.json`)**: Middleware rewrite ke `/mobile/*`, BottomNav 5 tab, akses cepat portal, serta toast instalasi PWA Android (`pwa-toast.png`, ikon `192px` & `512px`).
 
@@ -45,7 +46,7 @@
 3. [Spesifikasi API & Server Actions](.docs/api-spec.md) — Endpoint `/api/*`, library engines, & seluruh Server Actions.
 4. [Skema Database Sanity](.docs/database.md) — ERD dokumen, skema `order` snapshot, `appSettings`, & GROQ queries.
 5. [Peta Rute & Middleware](.docs/routes.md) — Rute desktop, subpath `/mobile/*`, cron endpoint, & `instrumentation.ts`.
-6. [Tinjauan Kualitas Kode](.docs/quality_review.md) — Hasil `tsc`, Vitest (10 berkas / 33 uji), & catatan modernisasi Next.js 16.
+6. [Tinjauan Kualitas Kode](.docs/quality_review.md) — Hasil `tsc`, Vitest (13 berkas / 49 uji), pengamanan endpoint, & catatan modernisasi Next.js 16.
 7. [Graf Dependensi](.docs/dependency-graph.md) — Modul inti dan peta keterikatan komponen.
 8. [Panduan Deployment](.docs/deployment.md) — Mapping env public-safe, worker SOP produksi, & prosedur rollback.
 9. [Pelacak Isu Teknis](.docs/issues.md) — Isu terbuka (`ISS-*`) & riwayat penyelesaian terkini.

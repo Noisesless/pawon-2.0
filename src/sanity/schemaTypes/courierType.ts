@@ -19,6 +19,30 @@ export const courierType = defineType({
       validation: (rule) => rule.required(),
     }),
     defineField({
+      name: 'address',
+      title: 'Alamat Rumah / Pangkalan',
+      type: 'string',
+      description: 'Alamat lengkap domisili/pangkalan kurir di Kalurahan Pondokrejo.',
+    }),
+    defineField({
+      name: 'dusun',
+      title: 'Pedukuhan / Dusun',
+      type: 'string',
+      description: 'Nama pedukuhan domisili kurir sebagai titik acuan penugasan terdekat.',
+    }),
+    defineField({
+      name: 'latitude',
+      title: 'Koordinat Latitude Peta',
+      type: 'number',
+      description: 'Garis lintang lokasi rumah/pangkalan kurir (contoh: -7.66577).',
+    }),
+    defineField({
+      name: 'longitude',
+      title: 'Koordinat Longitude Peta',
+      type: 'number',
+      description: 'Garis bujur lokasi rumah/pangkalan kurir (contoh: 110.3059).',
+    }),
+    defineField({
       name: 'photo',
       title: 'Foto Profil Kurir',
       type: 'image',

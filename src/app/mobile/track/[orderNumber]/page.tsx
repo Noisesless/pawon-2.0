@@ -23,6 +23,7 @@ import CompleteOrderButton from '@/components/CompleteOrderButton'
 import TrackQrisPaymentBox from '@/components/TrackQrisPaymentBox'
 import OrderEtaBanner from '@/components/OrderEtaBanner'
 import OrderReviewForm from '@/components/OrderReviewForm'
+import { formatDisplayTitle, formatWhatsAppNumber } from '@/lib/formatDisplay'
 import RatingBadge from '@/components/RatingBadge'
 import { getPublicPaymentSettings } from '@/app/actions/order'
 
@@ -339,7 +340,7 @@ export default async function MobileOrderDetailPage({ params }: Props) {
                       )}
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-black text-lg">{order.courier.name}</p>
+                          <p className="font-black text-lg">{formatDisplayTitle(order.courier.name)}</p>
                           <RatingBadge
                             compact
                             avg={order.courier.ratingAvg}
@@ -353,9 +354,11 @@ export default async function MobileOrderDetailPage({ params }: Props) {
                         </p>
                       </div>
                     </div>
-                    {order.courier.phone && (
+                    {formatWhatsAppNumber(order.courier.phone) && (
                       <a
-                        href={`https://wa.me/${order.courier.phone}`}
+                        href={`https://wa.me/${formatWhatsAppNumber(order.courier.phone)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
                         className="inline-flex items-center gap-2 bg-green-600 text-white font-black px-6 py-3 rounded-xl text-sm active:scale-95 transition-all"
                       >
                         <Phone className="w-4 h-4" />

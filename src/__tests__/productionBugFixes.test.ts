@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { evaluateProductOrderTransition } from '@/lib/orderStatus'
 import {
+  resolveLocationPoint,
+  computeVendorOriginPoint,
+} from '@/lib/shippingCalculator'
+import {
   hasAssignedCourier,
   isCourierConfirmedForOrder,
   isOrderLockingCourier,
@@ -235,5 +239,117 @@ describe('Production Bug-Fix Regression Helpers', () => {
     // Explicit Admin override still allows selecting busy courier when conscious
     const rrAdmin = await pickNextRoundRobinCourier(mockClient, [], 'c-busy')
     expect(rrAdmin.courier?._id).toBe('c-busy')
+  })
+
+  it('prioritizes fair near-zone couriers (<= 1.5km), expands outside radius when busy, and advances K5 next day', async () => {
+    // Banjararjo center: (-7.66388, 110.30827)
+    expect(resolveLocationPoint({ address: 'Banjarharjo RT 03/15' })).toEqual({
+      lat: -7.66388,
+      lng: 110.30827,
+    })
+    expect(resolveLocationPoint({ dusun: 'Plotengan Wetan' })?.lat).toBe(-7.659)
+
+    const centroid = computeVendorOriginPoint([
+      { latitude: -7.66, longitude: 110.3 },
+      { latitude: -7.67, longitude: 110.32 },
+    ])
+    expect(centroid?.lat).toBeCloseTo(-7.665, 5)
+    expect(centroid?.lng).toBeCloseTo(110.31, 5)
+
+    // Test Day 1 at 12:00 WIB (2026-12-09T05:00:00Z)
+    const day1Ms = new Date('2026-12-09T05:00:00.000Z').getTime()
+    // Test Day 2 at 08:00 WIB (2026-12-10T01:00:00Z)
+    const day2Ms = new Date('2026-12-10T01:00:00.000Z').getTime()
+
+    const couriers = [
+      {
+        _id: 'c-near-many',
+        name: 'Dekat Banyak Order',
+        phone: '62811111111',
+        dusun: 'Banjararjo', // ~0 km from vendor
+        latitude: -7.6639,
+        longitude: 110.3083,
+        isActive: true,
+        status: 'active',
+        lastAssignedAt: '2026-12-09T04:00:00.000Z',
+      },
+      {
+        _id: 'c-near-few',
+        name: 'Dekat Order Sedikit',
+        phone: '62822222222',
+        dusun: 'Glagahombo', // ~0.8 km road from Banjararjo (still <= 1.5km)
+        latitude: -7.66948,
+        longitude: 110.30856,
+        isActive: true,
+        status: 'active',
+        lastAssignedAt: '2026-12-09T04:10:00.000Z',
+      },
+      {
+        _id: 'c-far-nearest',
+        name: 'Luar Radius Lebih Dekat',
+        phone: '62833333333',
+        dusun: 'Wonokerto', // ~1.5+ km
+        latitude: -7.65632,
+        longitude: 110.31558,
+        isActive: true,
+        status: 'active',
+        lastAssignedAt: '2026-12-09T04:20:00.000Z',
+      },
+      {
+        _id: 'c-k5-idle-yesterday',
+        name: 'Kurir K5 Kemarin',
+        phone: '62844444444',
+        dusun: 'Banjararjo',
+        latitude: -7.664,
+        longitude: 110.3084,
+        isActive: true,
+        status: 'active',
+        lastAssignedAt: '2026-12-08T08:00:00.000Z', // Older timestamp (yesterday)
+      },
+    ]
+
+    const day1Completed = [
+      { courierId: 'c-near-many', status: 'completed', completedAt: '2026-12-09T02:00:00.000Z' },
+      { courierId: 'c-near-many', status: 'completed', completedAt: '2026-12-09T03:00:00.000Z' },
+      { courierId: 'c-near-few', status: 'completed', completedAt: '2026-12-09T02:30:00.000Z' },
+      { courierId: 'c-k5-idle-yesterday', status: 'completed', completedAt: '2026-12-09T01:00:00.000Z' },
+      { courierId: 'c-k5-idle-yesterday', status: 'completed', completedAt: '2026-12-09T01:30:00.000Z' },
+    ]
+
+    const mockClient: any = {
+      fetch: vi.fn(async (query: string) => {
+        if (query.includes('_type == "courier"')) return couriers
+        if (query.includes('status == "completed"')) return day1Completed
+        return []
+      }),
+      patch: vi.fn(() => ({
+        set: () => ({ commit: async () => ({}) }),
+      })),
+    }
+
+    const vendorOpts = {
+      vendorPoints: [{ address: 'Banjarharjo RT 03/15' }],
+      nowMs: day1Ms,
+    }
+
+    // In Lapis 1 (<= 1.5km), c-near-few (1 order) beats c-near-many & c-k5 (2 orders each)
+    const pick1 = await pickNextRoundRobinCourier(mockClient, [], undefined, vendorOpts)
+    expect(pick1.courier?._id).toBe('c-near-few')
+
+    // If all Lapis 1 couriers are excluded/busy, expands to Lapis 2 outside radius
+    const pickOuter = await pickNextRoundRobinCourier(
+      mockClient,
+      ['c-near-many', 'c-near-few', 'c-k5-idle-yesterday'],
+      undefined,
+      vendorOpts
+    )
+    expect(pickOuter.courier?._id).toBe('c-far-nearest')
+
+    // Next day (day2Ms): todayCompletedCount resets to 0 for everyone -> oldest lastAssignedAt (c-k5) goes first
+    const pickDay2 = await pickNextRoundRobinCourier(mockClient, [], undefined, {
+      vendorPoints: [{ address: 'Banjarharjo RT 03/15' }],
+      nowMs: day2Ms,
+    })
+    expect(pickDay2.courier?._id).toBe('c-k5-idle-yesterday')
   })
 })
