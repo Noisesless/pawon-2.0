@@ -63,8 +63,8 @@ export default function ServiceCard({ service }: ServiceCardProps) {
       <div className="p-3 sm:p-6 flex flex-col flex-grow">
         <div className="flex flex-wrap gap-1 sm:gap-2 items-center mb-1.5 sm:mb-3">
           <div className="flex items-center gap-1 text-[11px] text-green-700 font-bold bg-green-50 px-2 py-0.5 rounded-md line-clamp-1">
-            {service.vendor.isVerified && <BadgeCheck className="w-3 h-3 text-blue-500 flex-shrink-0" />}
-            {displayVendorName}
+            {service.vendor?.isVerified && <BadgeCheck className="w-3 h-3 text-blue-500 flex-shrink-0" />}
+            {displayVendorName || 'Penyedia Jasa'}
           </div>
           {displayCategoryName && (
             <span className="text-[10px] px-1.5 py-0.5 rounded-md text-slate-500 font-semibold border border-slate-100">
@@ -86,7 +86,7 @@ export default function ServiceCard({ service }: ServiceCardProps) {
             </span>
             <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-2">
               <span className="text-xs sm:text-xl font-black text-slate-900">
-                Rp{service.price.toLocaleString('id-ID')}
+                Rp{Number(service.price || 0).toLocaleString('id-ID')}
               </span>
               {originalPrice && (
                 <span className="text-[10px] sm:text-xs text-slate-400 line-through font-bold">

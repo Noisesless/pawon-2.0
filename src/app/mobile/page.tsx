@@ -1,6 +1,7 @@
 import { sanityFetch } from "@/sanity/lib/live";
 import { PRODUCTS_QUERY, BANNERS_QUERY, ORDER_PRODUCT_FREQUENCY_QUERY, PROMO_PRODUCTS_QUERY, CATEGORIES_QUERY, SERVICES_QUERY, LATEST_ARTICLES_QUERY } from "@/sanity/lib/queries";
 import { computeDynamicBestSellers, OrderFrequencyRow } from "@/lib/bestSellers";
+import { getActiveStorefrontCategories, getCategoryStorefrontHref } from "@/lib/categories";
 import { urlFor } from "@/sanity/lib/image";
 import ProductCard from "@/components/ProductCard";
 import ServiceCard from "@/components/ServiceCard";
@@ -34,6 +35,8 @@ export default async function MobileHome({ searchParams }: Props) {
   ]);
 
   const bestSellers = computeDynamicBestSellers(products, orderFreqRows, 8);
+  const activeCategories = getActiveStorefrontCategories(categories || []);
+  const displayCategories = activeCategories.length > 0 ? activeCategories : categories;
 
   const isSearching = !!search;
 
@@ -134,7 +137,7 @@ export default async function MobileHome({ searchParams }: Props) {
         ) : (
           <>
             {/* Categories - Horizontal Scroll */}
-            {categories.length > 0 && (
+            {displayCategories.length > 0 && (
               <section>
                 <div className="flex items-center justify-between mb-6">
                   <h2 className="text-xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2"><LayoutGrid className="w-5 h-5 text-green-600 shrink-0" /><span>Kategori</span></h2>
@@ -143,10 +146,10 @@ export default async function MobileHome({ searchParams }: Props) {
                   </Link>
                 </div>
                 <div className="flex gap-4 overflow-x-auto no-scrollbar snap-x snap-mandatory">
-                  {categories.map((category) => (
+                  {displayCategories.map((category) => (
                     <Link 
                       key={category._id}
-                      href={category.serviceCount! > 0 && category.productCount === 0 ? `/mobile/services?category=${category.slug}` : `/mobile/products?category=${category.slug}`}
+                      href={getCategoryStorefrontHref(category, true)}
                       className="min-w-[140px] w-[140px] group relative h-48 rounded-[2rem] overflow-hidden shadow-lg snap-start active:scale-95 transition-all"
                     >
                       {category.image ? (
@@ -157,7 +160,7 @@ export default async function MobileHome({ searchParams }: Props) {
                           className="object-cover"
                         />
                       ) : (
-                        <div className="w-full h-full bg-slate-100" />
+                        <div className="w-full h-full bg-gradient-to-br from-emerald-700 to-slate-900" />
                       )}
                       <div className="absolute inset-0 bg-gradient-to-t from-slate-900/60 via-transparent to-transparent" />
                       <div className="absolute bottom-4 left-3 right-4 text-white text-center">

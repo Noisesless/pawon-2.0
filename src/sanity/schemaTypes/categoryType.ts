@@ -23,6 +23,19 @@ export const categoryType = defineType({
       type: 'text',
     }),
     defineField({
+      name: 'targetType',
+      title: 'Peruntukan Kategori',
+      type: 'string',
+      options: {
+        list: [
+          { title: 'Produk Barang', value: 'product' },
+          { title: 'Layanan Jasa', value: 'service' },
+          { title: 'Produk & Jasa', value: 'all' },
+        ],
+      },
+      initialValue: 'product',
+    }),
+    defineField({
       name: 'image',
       type: 'image',
       options: { hotspot: true },

@@ -75,8 +75,8 @@ export default function ProductCard({ product, forceBestSellerBadge = false }: P
       <div className="p-3 sm:p-6 flex flex-col flex-grow">
         <div className="flex flex-wrap gap-1 sm:gap-2 items-center mb-1.5 sm:mb-3">
           <div className="flex items-center gap-1 text-[11px] text-green-700 font-bold bg-green-50 px-2 py-0.5 rounded-md line-clamp-1">
-            {product.vendor.isVerified && <BadgeCheck className="w-3 h-3 text-blue-500 flex-shrink-0" />}
-            {displayVendorName}
+            {product.vendor?.isVerified && <BadgeCheck className="w-3 h-3 text-blue-500 flex-shrink-0" />}
+            {displayVendorName || 'UMKM Pondokrejo'}
           </div>
           <RatingBadge compact avg={product.vendor?.ratingAvg} count={product.vendor?.ratingCount} />
           {displayCategoryName && (
@@ -97,7 +97,7 @@ export default function ProductCard({ product, forceBestSellerBadge = false }: P
             <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Harga</span>
             <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-2">
               <span className="text-xs sm:text-xl font-black text-slate-900">
-                Rp{product.price.toLocaleString('id-ID')}
+                Rp{Number(product.price || 0).toLocaleString('id-ID')}
               </span>
               {originalPrice && (
                 <span className="text-[10px] sm:text-xs text-slate-400 line-through font-bold">

@@ -1,6 +1,7 @@
 import { sanityFetch } from "@/sanity/lib/live";
 import { PRODUCTS_QUERY, BANNERS_QUERY, ORDER_PRODUCT_FREQUENCY_QUERY, PROMO_PRODUCTS_QUERY, CATEGORIES_QUERY, SERVICES_QUERY, LATEST_ARTICLES_QUERY } from "@/sanity/lib/queries";
 import { computeDynamicBestSellers, OrderFrequencyRow } from "@/lib/bestSellers";
+import { getActiveStorefrontCategories, getCategoryStorefrontHref } from "@/lib/categories";
 import { urlFor } from "@/sanity/lib/image";
 import ProductCard from "@/components/ProductCard";
 import ServiceCard from "@/components/ServiceCard";
@@ -34,6 +35,8 @@ export default async function Home({ searchParams }: Props) {
   ]);
 
   const bestSellers = computeDynamicBestSellers(products, orderFreqRows, 8);
+  const activeCategories = getActiveStorefrontCategories(categories || []);
+  const featuredCategories = activeCategories.length > 0 ? activeCategories.slice(0, 5) : categories.slice(0, 5);
 
   return (
     <div className="container mx-auto px-4 py-12">
@@ -82,7 +85,7 @@ export default async function Home({ searchParams }: Props) {
       </div>
 
       {/* Featured Categories */}
-      {categories.length > 0 && (
+      {featuredCategories.length > 0 && (
         <section className="mb-20">
           <div className="flex items-center justify-between mb-10">
             <div>
@@ -94,10 +97,10 @@ export default async function Home({ searchParams }: Props) {
             </Link>
           </div>
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6">
-            {categories.slice(0, 5).map((category) => (
+            {featuredCategories.map((category) => (
               <Link 
                 key={category._id}
-                href={category.serviceCount! > 0 && category.productCount === 0 ? `/services?category=${category.slug}` : `/products?category=${category.slug}`}
+                href={getCategoryStorefrontHref(category)}
                 className="group relative h-64 rounded-[2.5rem] overflow-hidden shadow-lg shadow-slate-100 transition-all duration-500 hover:scale-[1.03]"
               >
                 {category.image ? (
@@ -108,7 +111,7 @@ export default async function Home({ searchParams }: Props) {
                     className="object-cover group-hover:scale-110 transition-transform duration-700"
                   />
                 ) : (
-                  <div className="w-full h-full bg-slate-100" />
+                  <div className="w-full h-full bg-gradient-to-br from-emerald-700 to-slate-900" />
                 )}
                 <div className="absolute inset-0 bg-gradient-to-t from-slate-900/60 via-transparent to-transparent opacity-80" />
                 <div className="absolute bottom-6 left-6 right-6 text-white text-center">

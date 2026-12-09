@@ -1,5 +1,6 @@
 import { sanityFetch } from "@/sanity/lib/live";
 import { CATEGORIES_QUERY } from "@/sanity/lib/queries";
+import { getActiveStorefrontCategories, getCategoryStorefrontHref } from "@/lib/categories";
 import { Category } from "@/types";
 import { urlFor } from "@/sanity/lib/image";
 import Image from "next/image";
@@ -8,6 +9,8 @@ import { ChevronLeft } from "lucide-react";
 
 export default async function MobileCategoriesPage() {
   const { data: categories } = await sanityFetch({ query: CATEGORIES_QUERY }) as { data: Category[] };
+  const activeCategories = getActiveStorefrontCategories(categories || []);
+  const displayCategories = activeCategories.length > 0 ? activeCategories : (categories || []);
 
   return (
     <div className="flex flex-col min-h-screen bg-white">
@@ -19,11 +22,11 @@ export default async function MobileCategoriesPage() {
       </header>
 
       <main className="p-6 space-y-6">
-        {categories.map((category) => (
+        {displayCategories.map((category) => (
           <Link 
             key={category._id}
-            href={category.serviceCount! > 0 && category.productCount === 0 ? `/mobile/services?category=${category.slug}` : `/mobile/products?category=${category.slug}`}
-            className="group relative h-48 rounded-[2.5rem] overflow-hidden shadow-xl active:scale-[0.98] transition-all"
+            href={getCategoryStorefrontHref(category, true)}
+            className="group relative block h-48 rounded-[2.5rem] overflow-hidden shadow-xl active:scale-[0.98] transition-all"
           >
             {category.image ? (
               <Image
@@ -33,12 +36,17 @@ export default async function MobileCategoriesPage() {
                 className="object-cover"
               />
             ) : (
-              <div className="w-full h-full bg-slate-100" />
+              <div className="w-full h-full bg-gradient-to-br from-emerald-700 to-slate-900" />
             )}
             <div className="absolute inset-0 bg-gradient-to-t from-slate-900/70 via-transparent to-transparent" />
             <div className="absolute bottom-6 left-6 text-white">
               <h2 className="text-2xl font-black">{category.name}</h2>
-              <p className="text-[10px] font-bold text-slate-300 uppercase tracking-widest mt-1">Lihat Produk &rarr;</p>
+              <p className="text-[10px] font-bold text-slate-200 uppercase tracking-widest mt-1">
+                {category.serviceCount! > 0 && category.productCount === 0
+                  ? `${category.serviceCount} Layanan`
+                  : `${category.productCount || 0} Produk`}{' '}
+                &rarr;
+              </p>
             </div>
           </Link>
         ))}

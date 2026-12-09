@@ -1,7 +1,41 @@
 import { defineQuery } from 'next-sanity'
 
 export const PRODUCTS_QUERY = defineQuery(`
-  *[_type == "product" && vendor->isOpen != false && (!defined($search) || name match $search + "*")] | order(_createdAt desc) {
+  *[_type == "product" && !(_id in path("drafts.**")) && vendor->isOpen != false && (!defined($search) || name match $search + "*")] | order(_createdAt desc) {
+    _id,
+    name,
+    "slug": slug.current,
+    price,
+    stock,
+    image,
+    isBestSeller,
+    isPromo,
+    promoDiscount,
+    "vendor": vendor->{
+      name,
+      "slug": slug.current,
+      isVerified,
+      isOpen,
+      closingMessage,
+      ratingAvg,
+      ratingCount
+    },
+    "categories": categories[]->{
+      name,
+      "slug": slug.current
+    }
+  }
+`)
+
+export const STOREFRONT_PRODUCTS_QUERY = defineQuery(`
+  *[_type == "product"
+    && !(_id in path("drafts.**"))
+    && vendor->isOpen != false
+    && (!defined($search) || name match $search + "*")
+    && (!defined($category) || $category in categories[]->slug.current)
+    && (!defined($minPrice) || price >= $minPrice)
+    && (!defined($maxPrice) || price <= $maxPrice)
+  ] | order(_createdAt desc) {
     _id,
     name,
     "slug": slug.current,
@@ -28,7 +62,7 @@ export const PRODUCTS_QUERY = defineQuery(`
 `)
 
 export const BEST_SELLERS_QUERY = defineQuery(`
-  *[_type == "product" && vendor->isOpen != false && isBestSeller == true] | order(_createdAt desc) [0...8] {
+  *[_type == "product" && !(_id in path("drafts.**")) && vendor->isOpen != false && isBestSeller == true] | order(_createdAt desc) [0...8] {
     _id,
     name,
     "slug": slug.current,
@@ -51,7 +85,7 @@ export const BEST_SELLERS_QUERY = defineQuery(`
 `)
 
 export const PROMO_PRODUCTS_QUERY = defineQuery(`
-  *[_type == "product" && vendor->isOpen != false && isPromo == true] | order(_createdAt desc) [0...8] {
+  *[_type == "product" && !(_id in path("drafts.**")) && vendor->isOpen != false && isPromo == true] | order(_createdAt desc) [0...8] {
     _id,
     name,
     "slug": slug.current,
@@ -93,13 +127,14 @@ export const BANNERS_QUERY = defineQuery(`
 `)
 
 export const CATEGORIES_QUERY = defineQuery(`
-  *[_type == "category"] | order(name asc) {
+  *[_type == "category" && !(_id in path("drafts.**"))] | order(name asc) {
     _id,
     name,
     "slug": slug.current,
+    targetType,
     image,
-    "productCount": count(*[_type == "product" && vendor->isOpen != false && references(^._id)]),
-    "serviceCount": count(*[_type == "service" && vendor->isOpen != false && references(^._id)])
+    "productCount": count(*[_type == "product" && !(_id in path("drafts.**")) && vendor->isOpen != false && references(^._id)]),
+    "serviceCount": count(*[_type == "service" && !(_id in path("drafts.**")) && vendor->isOpen != false && references(^._id)])
   }
 `)
 
@@ -180,7 +215,7 @@ export const PRODUCTS_BY_VENDOR_QUERY = defineQuery(`
 `)
 
 export const SERVICES_QUERY = defineQuery(`
-  *[_type == "service" && vendor->isOpen != false && (!defined($search) || name match $search + "*")] | order(_createdAt desc) {
+  *[_type == "service" && !(_id in path("drafts.**")) && vendor->isOpen != false && (!defined($search) || name match $search + "*")] | order(_createdAt desc) {
     _id,
     name,
     "slug": slug.current,

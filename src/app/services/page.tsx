@@ -1,9 +1,9 @@
 import { sanityFetch } from "@/sanity/lib/live";
 import { SERVICES_QUERY, CATEGORIES_QUERY } from "@/sanity/lib/queries";
+import { getActiveServiceFilterCategories } from "@/lib/categories";
 import ServiceCard from "@/components/ServiceCard";
 import { Service, Category } from "@/types";
 import Link from "next/link";
-import { Suspense } from "react";
 import { Briefcase } from "lucide-react";
 
 interface Props {
@@ -16,30 +16,9 @@ interface Props {
 export default async function ServicesPage({ searchParams }: Props) {
   const { q: search, category } = await searchParams;
 
-  const ENHANCED_SERVICES_QUERY = `
-    *[_type == "service" 
-      && (!defined($search) || name match $search + "*")
-    ] | order(_createdAt desc) {
-      _id,
-      name,
-      "slug": slug.current,
-      price,
-      priceType,
-      image,
-      isBestSeller,
-      isPromo,
-      promoDiscount,
-      "vendor": vendor->{
-        name,
-        "slug": slug.current,
-        isVerified
-      }
-    }
-  `;
-
   const [{ data: allServices }, { data: categories }] = await Promise.all([
     sanityFetch({ 
-      query: ENHANCED_SERVICES_QUERY,
+      query: SERVICES_QUERY,
       params: { 
         search: search || null
       } 
@@ -47,17 +26,9 @@ export default async function ServicesPage({ searchParams }: Props) {
     sanityFetch({ query: CATEGORIES_QUERY }) as Promise<{ data: Category[] }>
   ]);
 
-  const SERVICE_CATEGORY_SLUGS = [
-    'jasa-teknisi', 'kesehatan-kebugaran', 'instalasi-internet', 'servis-mobil', 
-    'servis-motor', 'tambal-ban', 'servis-mesin-cuci', 'servis-listrik', 
-    'servis-hp', 'servis-ac', 'fotografer', 'video-shooting', 'jasa-lainnya'
-  ];
+  const serviceCategories = getActiveServiceFilterCategories(categories || []);
 
-  const serviceCategories = categories.filter(c => 
-    (c.serviceCount !== undefined && c.serviceCount > 0) || SERVICE_CATEGORY_SLUGS.includes(c.slug)
-  );
-
-  const services = allServices.filter(service => {
+  const services = (allServices || []).filter(service => {
     if (!category) return true;
     return service.categories?.some(c => c.slug === category);
   });

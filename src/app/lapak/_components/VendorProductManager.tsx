@@ -7,6 +7,7 @@ import Image from 'next/image'
 import { urlFor } from '@/sanity/lib/image'
 import { client } from '@/sanity/lib/client'
 import { CATEGORIES_QUERY } from '@/sanity/lib/queries'
+import { filterCategoriesForForm } from '@/lib/categories'
 
 export default function VendorProductManager({ vendorId }: { vendorId: string }) {
   const [products, setProducts] = useState<any[]>([])
@@ -39,7 +40,7 @@ export default function VendorProductManager({ vendorId }: { vendorId: string })
 
   const fetchCategories = async () => {
     try {
-      const data = await client.fetch(CATEGORIES_QUERY)
+      const data = await client.fetch(CATEGORIES_QUERY, {}, { cache: 'no-store' })
       if (data) setCategories(data)
     } catch (err) {
       console.error('Failed to fetch categories:', err)
@@ -324,8 +325,12 @@ export default function VendorProductManager({ vendorId }: { vendorId: string })
                       value={newCategoryId}
                       onChange={(e) => setNewCategoryId(e.target.value)}
                     >
-                      <option value="">-- Pilih Kategori --</option>
-                      {categories.map((cat) => (
+                      <option value="">-- Pilih Kategori Produk --</option>
+                      {filterCategoriesForForm(
+                        categories,
+                        'product',
+                        newCategoryId ? [newCategoryId] : []
+                      ).map((cat) => (
                         <option key={cat._id} value={cat._id}>
                           {cat.name}
                         </option>

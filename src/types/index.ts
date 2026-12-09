@@ -23,6 +23,7 @@ export interface Category {
   name: string;
   slug: string;
   image?: Image;
+  targetType?: 'product' | 'service' | 'all';
   productCount?: number;
   serviceCount?: number;
 }

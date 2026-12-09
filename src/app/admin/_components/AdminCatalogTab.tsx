@@ -20,6 +20,7 @@ import {
   adminDeleteDocument,
   uploadAdminImage,
 } from '@/app/actions/admin'
+import { filterCategoriesForForm, resolveCategoryTargetType } from '@/lib/categories'
 
 interface AdminCatalogTabProps {
   products: any[]
@@ -185,6 +186,7 @@ export default function AdminCatalogTab({
               setCategoryModal({
                 name: '',
                 description: '',
+                targetType: 'product',
                 imageAssetId: '',
                 imageUrl: '',
               })
@@ -352,9 +354,18 @@ export default function AdminCatalogTab({
                   />
                 )}
                 <div>
-                  <h4 className="text-sm font-black text-[var(--vibe-text-main)]">
-                    {cat.name}
-                  </h4>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <h4 className="text-sm font-black text-[var(--vibe-text-main)]">
+                      {cat.name}
+                    </h4>
+                    <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-[var(--vibe-surface-sub)] text-[var(--vibe-text-sub)]">
+                      {resolveCategoryTargetType(cat) === 'service'
+                        ? 'Jasa'
+                        : resolveCategoryTargetType(cat) === 'all'
+                          ? 'Produk & Jasa'
+                          : 'Produk'}
+                    </span>
+                  </div>
                   {cat.description && (
                     <p className="text-xs text-[var(--vibe-text-sub)] line-clamp-1">
                       {cat.description}
@@ -365,7 +376,12 @@ export default function AdminCatalogTab({
               <div className="flex gap-1">
                 <button
                   type="button"
-                  onClick={() => setCategoryModal({ ...cat })}
+                  onClick={() =>
+                    setCategoryModal({
+                      ...cat,
+                      targetType: resolveCategoryTargetType(cat),
+                    })
+                  }
                   className="p-2 rounded-xl bg-[var(--vibe-surface-sub)]"
                 >
                   <Edit3 className="w-3.5 h-3.5" />
@@ -488,10 +504,14 @@ export default function AdminCatalogTab({
 
             <div>
               <label className="block text-xs font-bold text-[var(--vibe-text-sub)] mb-1">
-                Kategori
+                Kategori Produk
               </label>
               <div className="flex flex-wrap gap-2">
-                {categories.map((cat) => {
+                {filterCategoriesForForm(
+                  categories,
+                  'product',
+                  productModal.categoryIds || []
+                ).map((cat) => {
                   const checked = (productModal.categoryIds || []).includes(cat._id)
                   return (
                     <button
@@ -740,6 +760,43 @@ export default function AdminCatalogTab({
 
             <div>
               <label className="block text-xs font-bold text-[var(--vibe-text-sub)] mb-1">
+                Kategori Jasa
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {filterCategoriesForForm(
+                  categories,
+                  'service',
+                  serviceModal.categoryIds || []
+                ).map((cat) => {
+                  const checked = (serviceModal.categoryIds || []).includes(cat._id)
+                  return (
+                    <button
+                      key={cat._id}
+                      type="button"
+                      onClick={() => {
+                        const prev = serviceModal.categoryIds || []
+                        setServiceModal({
+                          ...serviceModal,
+                          categoryIds: checked
+                            ? prev.filter((id: string) => id !== cat._id)
+                            : [...prev, cat._id],
+                        })
+                      }}
+                      className={`px-3 py-1 rounded-lg text-xs font-bold border ${
+                        checked
+                          ? 'bg-[var(--vibe-accent-1-lt)] border-[var(--vibe-accent-1)] text-[var(--vibe-accent-1)]'
+                          : 'bg-[var(--vibe-surface-sub)] border-[var(--vibe-border)] text-[var(--vibe-text-sub)]'
+                      }`}
+                    >
+                      {cat.name}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-[var(--vibe-text-sub)] mb-1">
                 Deskripsi Jasa
               </label>
               <textarea
@@ -848,6 +905,26 @@ export default function AdminCatalogTab({
                 }
                 className="w-full p-2.5 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
               />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-[var(--vibe-text-sub)] mb-1">
+                Peruntukan Kategori
+              </label>
+              <select
+                value={categoryModal.targetType || 'product'}
+                onChange={(e) =>
+                  setCategoryModal({
+                    ...categoryModal,
+                    targetType: e.target.value as 'product' | 'service' | 'all',
+                  })
+                }
+                className="w-full p-2.5 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
+              >
+                <option value="product">Produk Barang</option>
+                <option value="service">Layanan Jasa</option>
+                <option value="all">Produk &amp; Jasa</option>
+              </select>
             </div>
 
             <div>

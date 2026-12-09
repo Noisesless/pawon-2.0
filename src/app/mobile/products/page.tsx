@@ -1,10 +1,11 @@
 import { sanityFetch } from "@/sanity/lib/live";
-import { PRODUCTS_QUERY, CATEGORIES_QUERY } from "@/sanity/lib/queries";
+import { STOREFRONT_PRODUCTS_QUERY, CATEGORIES_QUERY } from "@/sanity/lib/queries";
+import { getActiveProductFilterCategories } from "@/lib/categories";
 import ProductCard from "@/components/ProductCard";
 import SearchFilter from "@/components/SearchFilter";
 import { Product, Category } from "@/types";
 import Link from "next/link";
-import { ChevronLeft, Filter, Search } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { Suspense } from "react";
 
 interface Props {
@@ -17,35 +18,20 @@ interface Props {
 export default async function MobileProductsPage({ searchParams }: Props) {
   const { q: search, category } = await searchParams;
 
-  const ENHANCED_PRODUCTS_QUERY = `
-    *[_type == "product" 
-      && (!defined($search) || name match $search + "*")
-      && (!defined($category) || categories[]->slug.current match $category)
-    ] | order(_createdAt desc) [0...20] {
-      _id,
-      name,
-      "slug": slug.current,
-      price,
-      stock,
-      image,
-      "vendor": vendor->{
-        name,
-        "slug": slug.current,
-        isVerified
-      }
-    }
-  `;
-
   const [{ data: products }, { data: categories }] = await Promise.all([
     sanityFetch({ 
-      query: ENHANCED_PRODUCTS_QUERY,
+      query: STOREFRONT_PRODUCTS_QUERY,
       params: { 
         search: search || null,
-        category: category || null
+        category: category || null,
+        minPrice: null,
+        maxPrice: null
       } 
     }) as Promise<{ data: Product[] }>,
     sanityFetch({ query: CATEGORIES_QUERY }) as Promise<{ data: Category[] }>
   ]);
+
+  const productCategories = getActiveProductFilterCategories(categories || []);
 
   return (
     <div className="flex flex-col min-h-screen">
@@ -70,7 +56,7 @@ export default async function MobileProductsPage({ searchParams }: Props) {
           >
             Semua
           </Link>
-          {categories.filter((cat) => cat.productCount === undefined || cat.productCount > 0).map((cat) => (
+          {productCategories.map((cat) => (
             <Link
               key={cat._id}
               href={`/products?category=${cat.slug}${search ? `&q=${search}` : ''}`}

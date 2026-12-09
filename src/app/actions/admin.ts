@@ -337,6 +337,7 @@ export async function fetchAdminDashboardData() {
           name,
           "slug": slug.current,
           description,
+          targetType,
           "imageAssetId": image.asset._ref,
           "imageUrl": image.asset->url
         }`,
@@ -2345,18 +2346,21 @@ export async function saveCategory(data: {
   _id?: string
   name: string
   description?: string
+  targetType?: 'product' | 'service' | 'all'
   imageAssetId?: string
 }) {
   try {
-    if (!data.name.trim()) {
+    const cleanName = cleanStr(data.name)
+    if (!cleanName) {
       return { success: false, error: 'Nama Kategori wajib diisi.' }
     }
 
     const payload: any = {
       _type: 'category',
-      name: data.name.trim(),
-      slug: { _type: 'slug', current: toSlug(data.name) },
-      description: data.description?.trim() || '',
+      name: cleanName,
+      slug: { _type: 'slug', current: toSlug(cleanName) },
+      description: cleanStr(data.description),
+      targetType: data.targetType || 'product',
     }
 
     if (data.imageAssetId) {

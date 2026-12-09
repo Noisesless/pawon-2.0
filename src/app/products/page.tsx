@@ -1,9 +1,9 @@
 import { sanityFetch } from "@/sanity/lib/live";
-import { PRODUCTS_QUERY, CATEGORIES_QUERY } from "@/sanity/lib/queries";
+import { STOREFRONT_PRODUCTS_QUERY, CATEGORIES_QUERY } from "@/sanity/lib/queries";
+import { getActiveProductFilterCategories } from "@/lib/categories";
 import ProductCard from "@/components/ProductCard";
 import { Product, Category } from "@/types";
 import Link from "next/link";
-import { Suspense } from "react";
 
 interface Props {
   searchParams: Promise<{ 
@@ -16,44 +16,23 @@ interface Props {
 
 export default async function ProductsPage({ searchParams }: Props) {
   const { q: search, category, minPrice, maxPrice } = await searchParams;
-
-  // Enhance query to support category and price range filters
-  const ENHANCED_PRODUCTS_QUERY = `
-    *[_type == "product" 
-      && (!defined($search) || name match $search + "*")
-      && (!defined($category) || categories[]->slug.current match $category)
-      && (!defined($minPrice) || price >= $minPrice)
-      && (!defined($maxPrice) || price <= $maxPrice)
-    ] | order(_createdAt desc) [0...16] {
-      _id,
-      name,
-      "slug": slug.current,
-      price,
-      stock,
-      image,
-      "vendor": vendor->{
-        name,
-        "slug": slug.current
-      },
-      "categories": categories[]->{
-        name,
-        "slug": slug.current
-      }
-    }
-  `;
+  const parsedMinPrice = minPrice ? parseInt(minPrice, 10) : NaN;
+  const parsedMaxPrice = maxPrice ? parseInt(maxPrice, 10) : NaN;
 
   const [{ data: products }, { data: categories }] = await Promise.all([
     sanityFetch({ 
-      query: ENHANCED_PRODUCTS_QUERY,
+      query: STOREFRONT_PRODUCTS_QUERY,
       params: { 
         search: search || null,
         category: category || null,
-        minPrice: minPrice ? parseInt(minPrice) : null,
-        maxPrice: maxPrice ? parseInt(maxPrice) : null
+        minPrice: Number.isFinite(parsedMinPrice) ? parsedMinPrice : null,
+        maxPrice: Number.isFinite(parsedMaxPrice) ? parsedMaxPrice : null
       } 
     }) as Promise<{ data: Product[] }>,
     sanityFetch({ query: CATEGORIES_QUERY }) as Promise<{ data: Category[] }>
   ]);
+
+  const productCategories = getActiveProductFilterCategories(categories || []);
 
   return (
     <div className="container mx-auto px-4 py-12">
@@ -77,7 +56,7 @@ export default async function ProductsPage({ searchParams }: Props) {
                   >
                     Semua Produk
                   </Link>
-                  {categories.filter((cat) => cat.productCount === undefined || cat.productCount > 0).map((cat) => (
+                  {productCategories.map((cat) => (
                     <Link
                       key={cat._id}
                       href={`/products?${new URLSearchParams({ 
@@ -86,9 +65,14 @@ export default async function ProductsPage({ searchParams }: Props) {
                         ...(minPrice && { minPrice }),
                         ...(maxPrice && { maxPrice })
                       }).toString()}`}
-                      className={`px-4 py-2.5 rounded-xl font-bold transition-all ${category === cat.slug ? 'bg-green-600 text-white shadow-lg shadow-green-600/20' : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-100'}`}
+                      className={`px-4 py-2.5 rounded-xl font-bold transition-all flex items-center justify-between gap-2 ${category === cat.slug ? 'bg-green-600 text-white shadow-lg shadow-green-600/20' : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-100'}`}
                     >
-                      {cat.name}
+                      <span>{cat.name}</span>
+                      {typeof cat.productCount === 'number' && (
+                        <span className={`text-xs font-black ${category === cat.slug ? 'text-white/90' : 'text-slate-400'}`}>
+                          {cat.productCount}
+                        </span>
+                      )}
                     </Link>
                   ))}
                 </div>
@@ -134,7 +118,7 @@ export default async function ProductsPage({ searchParams }: Props) {
           <div className="flex items-center justify-between mb-10">
             <div>
               <h1 className="text-3xl font-black text-slate-900 tracking-tight">
-                {category ? categories.find(c => c.slug === category)?.name : 'Semua Produk'}
+                {category ? (categories.find(c => c.slug === category)?.name || 'Kategori Produk') : 'Semua Produk'}
               </h1>
               <p className="text-slate-500 font-medium">Menampilkan {products.length} produk pilihan</p>
             </div>
