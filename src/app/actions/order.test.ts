@@ -19,7 +19,7 @@ describe('Order Server Action', () => {
   it('should generate an order number correctly', async () => {
     const formData = {
       name: 'Budi',
-      phone: '08123',
+      phone: '081234567890',
       address: 'Pondokrejo'
     }
     const items = [
@@ -31,5 +31,16 @@ describe('Order Server Action', () => {
     expect(result.success).toBe(true)
     expect(result.orderNumber).toMatch(/^ORD-/)
     expect(result.orderId).toBe('mock-order-id')
+  })
+
+  it('should reject incomplete buyer details', async () => {
+    const res = await createOrder(
+      { name: '   ', phone: '123', address: '   ' },
+      [{ _id: 'p1', name: 'Produk 1', price: 10000, quantity: 1, image: {} as any, vendorName: 'UMKM' }],
+      16000,
+      6000
+    )
+    expect(res.success).toBe(false)
+    expect(res.error).toBeTruthy()
   })
 })

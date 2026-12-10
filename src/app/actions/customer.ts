@@ -1,6 +1,8 @@
 'use server'
 
 import { createClient } from 'next-sanity'
+import { getPhoneLookupVariants } from '@/lib/actionToken'
+import { validateCustomerDetails } from '@/lib/formatDisplay'
 
 const writeClient = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
@@ -12,19 +14,26 @@ const writeClient = createClient({
 
 export async function getOrCreateCustomer(formData: { name: string, phone: string, address: string }) {
   try {
-    // 1. Search for existing customer by phone number
+    const check = validateCustomerDetails(formData)
+    if (!check.valid) {
+      return { success: false, error: check.error }
+    }
+    const clean = check.data
+    const variants = getPhoneLookupVariants(clean.phone)
+
+    // 1. Search for existing customer by phone number (08/628/+628 variants)
     const existing = await writeClient.fetch(
-      `*[_type == "customer" && phone == $phone][0]`,
-      { phone: formData.phone }
+      `*[_type == "customer" && phone in $variants][0]`,
+      { variants }
     )
 
     if (existing) {
       // Update address if it changed (non-blocking agar tidak menggagalkan checkout jika write token terbatas)
-      if (existing.address !== formData.address || existing.name !== formData.name) {
+      if (existing.address !== clean.address || existing.name !== clean.name) {
         try {
           await writeClient.patch(existing._id).set({
-            name: formData.name,
-            address: formData.address
+            name: clean.name,
+            address: clean.address
           }).commit()
         } catch (patchErr) {
           console.warn('[Customer] Gagal memperbarui data alamat/nama customer lama (melanjutkan dengan data eksis):', patchErr)
@@ -44,9 +53,9 @@ export async function getOrCreateCustomer(formData: { name: string, phone: strin
 
     const doc = {
       _type: 'customer',
-      name: formData.name,
-      phone: formData.phone,
-      address: formData.address,
+      name: clean.name,
+      phone: clean.phone,
+      address: clean.address,
       isVerified: false,
       successfulOrders: 0,
       failedOrders: 0,

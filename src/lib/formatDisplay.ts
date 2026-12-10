@@ -186,3 +186,57 @@ export function formatDescriptionText(raw?: string | null): string {
   const combined = [...paragraphs, ...bullets]
   return combined.join('\n').trim()
 }
+
+export interface ValidatedCustomerDetails {
+  name: string
+  phone: string
+  normalizedPhone: string
+  address: string
+}
+
+/**
+ * Validates and trims buyer/customer details for checkout and service booking.
+ */
+export function validateCustomerDetails(input: {
+  name?: string | null
+  phone?: string | null
+  address?: string | null
+}):
+  | { valid: true; data: ValidatedCustomerDetails }
+  | { valid: false; error: string } {
+  const cleanName = (input.name || '').trim()
+  const rawPhone = (input.phone || '').trim()
+  const cleanAddress = (input.address || '').trim()
+
+  if (cleanName.length < 2) {
+    return {
+      valid: false,
+      error: 'Nama lengkap minimal 2 huruf dan tidak boleh hanya spasi.',
+    }
+  }
+
+  const phoneDigits = rawPhone.replace(/\D/g, '')
+  if (phoneDigits.length < 9 || phoneDigits.length > 15) {
+    return {
+      valid: false,
+      error: 'Nomor WhatsApp harus berisi 9-15 digit angka yang valid (contoh: 081234567890).',
+    }
+  }
+
+  if (cleanAddress.length < 5) {
+    return {
+      valid: false,
+      error: 'Alamat dan patokan rumah wajib diisi lengkap (minimal 5 karakter).',
+    }
+  }
+
+  return {
+    valid: true,
+    data: {
+      name: cleanName,
+      phone: rawPhone,
+      normalizedPhone: formatWhatsAppNumber(rawPhone),
+      address: cleanAddress,
+    },
+  }
+}

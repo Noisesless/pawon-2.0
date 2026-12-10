@@ -9,6 +9,7 @@ import {
 } from '@/lib/actionToken'
 import { getStoreOperatingStatus } from '@/lib/operatingHours'
 import { APP_SETTINGS_QUERY } from '@/sanity/lib/queries'
+import { validateCustomerDetails } from '@/lib/formatDisplay'
 
 const writeClient = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
@@ -44,6 +45,23 @@ export async function createServiceOrder(data: {
   customerId: string
 }) {
   try {
+    const customerCheck = validateCustomerDetails({
+      name: data.customerName,
+      phone: data.customerPhone,
+      address: data.deliveryAddress,
+    })
+    if (!customerCheck.valid) {
+      return { success: false, error: customerCheck.error }
+    }
+    if (!data.serviceDate || Number.isNaN(new Date(data.serviceDate).getTime())) {
+      return { success: false, error: 'Jadwal kedatangan layanan jasa wajib diisi.' }
+    }
+    data = {
+      ...data,
+      customerName: customerCheck.data.name,
+      customerPhone: customerCheck.data.phone,
+      deliveryAddress: customerCheck.data.address,
+    }
     const [service, settings] = await Promise.all([
       writeClient.fetch(
         `*[_type == "service" && _id == $serviceId][0]{

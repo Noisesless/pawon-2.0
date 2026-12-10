@@ -5,7 +5,7 @@ import { createServiceOrder } from '@/app/actions/service-order'
 import { getOrCreateCustomer } from '@/app/actions/customer'
 import { Calendar, MapPin, Loader2, CheckCircle2, User, Phone } from 'lucide-react'
 import Link from 'next/link'
-import { formatWhatsAppNumber } from '@/lib/formatDisplay'
+import { formatWhatsAppNumber, validateCustomerDetails } from '@/lib/formatDisplay'
 
 interface ServiceBookingFormProps {
   serviceId: string
@@ -28,17 +28,28 @@ export default function ServiceBookingForm({ serviceId, serviceName, vendorPhone
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setLoading(true)
     setErrorMsg('')
 
-    // Anggap sistem punya login pembeli sementara, atau kita pakai ID acak jika belum punya sistem login pembeli penuh di frontend
-    // Karena kita memakai sistem tanpa login penuh (berdasarkan nomor HP di dasbor lacak), kita pakai ID dummy atau biarkan kosong jika schema tidak strict (tapi schema minta required)
-    // Sebenarnya di sistem lacak, kita buat customer reference. Jika tidak ada, buat dummy reference atau biarkan error terjadi jika backend strict.
-    // Kita anggap kita buatkan ID dummy customer dulu, karena di sini tidak ada context login.
-    const customerRes = await getOrCreateCustomer({
+    const check = validateCustomerDetails({
       name: formData.customerName,
       phone: formData.customerPhone,
       address: formData.deliveryAddress,
+    })
+    if (!check.valid) {
+      setErrorMsg(check.error)
+      return
+    }
+    if (!formData.serviceDate) {
+      setErrorMsg('Jadwal kedatangan layanan jasa wajib diisi.')
+      return
+    }
+
+    setLoading(true)
+
+    const customerRes = await getOrCreateCustomer({
+      name: check.data.name,
+      phone: check.data.phone,
+      address: check.data.address,
     })
 
     if (!customerRes.success || !customerRes.customerId) {

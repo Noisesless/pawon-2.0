@@ -6,6 +6,7 @@ import {
   formatDisplayAddress,
   parseStructuredDescription,
   formatDescriptionText,
+  validateCustomerDetails,
 } from '@/lib/formatDisplay'
 
 describe('formatDisplay utilities', () => {
@@ -82,5 +83,30 @@ describe('formatDisplay utilities', () => {
     ).toBe(
       'Masakan lokal bebek organik\nTerdiri dari 6 pcs daging bebek\nTahan 3 hari dalam kulkas 1 hari suhu ruangan'
     )
+  })
+
+  it('rejects whitespace-only names/addresses or invalid short phone numbers', () => {
+    expect(
+      validateCustomerDetails({ name: '   ', phone: '08123456789', address: 'Jlapan RT 01' })
+        .valid
+    ).toBe(false)
+    expect(
+      validateCustomerDetails({ name: 'Slamet', phone: '123', address: 'Jlapan RT 01' }).valid
+    ).toBe(false)
+    expect(
+      validateCustomerDetails({ name: 'Slamet', phone: '08123456789', address: '   ' }).valid
+    ).toBe(false)
+
+    const ok = validateCustomerDetails({
+      name: '  Pak Slamet  ',
+      phone: '0812-3456-7890',
+      address: '  Dusun Jlapan RT 01 RW 02  ',
+    })
+    expect(ok.valid).toBe(true)
+    if (ok.valid) {
+      expect(ok.data.name).toBe('Pak Slamet')
+      expect(ok.data.normalizedPhone).toBe('6281234567890')
+      expect(ok.data.address).toBe('Dusun Jlapan RT 01 RW 02')
+    }
   })
 })

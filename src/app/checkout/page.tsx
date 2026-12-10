@@ -11,6 +11,7 @@ import DynamicQrisCard from '@/components/DynamicQrisCard'
 import { DEFAULT_PAWON_STATIC_QRIS } from '@/lib/qrisEngine'
 import { GeoPoint, PONDOKREJO_DUSUNS } from '@/lib/shippingCalculator'
 import ItemNoteInput from '@/components/Cart/ItemNoteInput'
+import { validateCustomerDetails } from '@/lib/formatDisplay'
 
 export default function CheckoutPage() {
   const { items, totalPrice, shippingFee, grandTotal, updateItemNote, clearCart } = useCart()
@@ -141,6 +142,18 @@ export default function CheckoutPage() {
     e.preventDefault()
     setCheckoutError(null)
 
+    const detailCheck = validateCustomerDetails(formData)
+    if (!detailCheck.valid) {
+      setCheckoutError(detailCheck.error)
+      return
+    }
+    const cleanFormData: OrderFormData = {
+      ...formData,
+      name: detailCheck.data.name,
+      phone: detailCheck.data.phone,
+      address: detailCheck.data.address,
+    }
+
     if (isDistanceShippingEnabled && !destinationPoint) {
       setCheckoutError(
         'Pilih Dusun tujuan atau aktifkan Lokasi Saya agar ongkos kirim dapat dihitung.'
@@ -151,9 +164,9 @@ export default function CheckoutPage() {
     setLoading(true)
 
     // 1. Get or Create Customer Document
-    const customerRes = await getOrCreateCustomer(formData)
+    const customerRes = await getOrCreateCustomer(cleanFormData)
     if (!customerRes.success || !customerRes.customerId) {
-      alert(customerRes.error)
+      setCheckoutError(customerRes.error || 'Data pemesan tidak valid.')
       setLoading(false)
       return
     }

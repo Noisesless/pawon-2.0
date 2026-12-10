@@ -33,6 +33,7 @@ import {
 } from '@/lib/courierFinanceEngine'
 import { getStoreOperatingStatus } from '@/lib/operatingHours'
 import { calculateDistanceShipping, GeoPoint } from '@/lib/shippingCalculator'
+import { validateCustomerDetails } from '@/lib/formatDisplay'
 import { computeOrderEtaInfo } from '@/lib/orderEta'
 import { sanitizeItemNote, formatWaItemNoteSuffix } from '@/lib/orderItemNote'
 
@@ -166,6 +167,17 @@ export async function createOrder(
   destinationCoords?: GeoPoint | null
 ) {
   try {
+    const customerCheck = validateCustomerDetails(formData)
+    if (!customerCheck.valid) {
+      return { success: false, error: customerCheck.error }
+    }
+    formData = {
+      ...formData,
+      name: customerCheck.data.name,
+      phone: customerCheck.data.phone,
+      address: customerCheck.data.address,
+    }
+
     const settings = await writeClient.fetch(APP_SETTINGS_QUERY, {}, { cache: 'no-store' })
     const adminPhone = settings?.adminPhone || '+62895325586281'
 
