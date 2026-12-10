@@ -57,6 +57,16 @@ export default function ServiceBookingForm({ serviceId, serviceName, vendorPhone
     })
 
     if (res.success) {
+      if (res.buyerSessionToken && res.buyerPhone) {
+        try {
+          localStorage.setItem(
+            'pawon_buyer_session',
+            JSON.stringify({ phone: res.buyerPhone, token: res.buyerSessionToken })
+          )
+        } catch {
+          // Ignore storage quota issues
+        }
+      }
       setSuccess(true)
       setOrderNumber(res.orderNumber || '')
     } else {
@@ -77,7 +87,7 @@ export default function ServiceBookingForm({ serviceId, serviceName, vendorPhone
           {orderNumber}
         </div>
         <div className="flex flex-col gap-3">
-          <Link href="/track" className="w-full bg-slate-900 text-white font-black py-4 rounded-2xl active:scale-95 transition-all block text-center">
+          <Link href={orderNumber ? `/track/${orderNumber}` : '/track'} className="w-full bg-slate-900 text-white font-black py-4 rounded-2xl active:scale-95 transition-all block text-center">
             Lacak Pesanan Saya
           </Link>
           {formatWhatsAppNumber(vendorPhone) && (

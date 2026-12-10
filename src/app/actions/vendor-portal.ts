@@ -304,7 +304,7 @@ export async function getVendorDailyHistory(
  */
 export async function vendorOrderTransition(
   orderNumber: string,
-  nextStatus: 'shipped' | 'delivering' | 'cancelled',
+  nextStatus: 'shipped' | 'delivering' | 'delivered' | 'cancelled',
   note: string
 ) {
   return await updateOrderStatus(orderNumber, nextStatus, note)

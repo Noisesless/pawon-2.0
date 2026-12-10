@@ -148,7 +148,7 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
 
   const handleOrderAction = async (
     orderNumber: string,
-    nextStatus: 'shipped' | 'delivering' | 'cancelled',
+    nextStatus: 'shipped' | 'delivering' | 'delivered' | 'cancelled',
     note: string
   ) => {
     if (
@@ -406,7 +406,9 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
                         </div>
                       ))}
 
-                    {['processing', 'accepted'].includes(ord.status) && (
+                    {(isService
+                      ? ['pending', 'accepted', 'processing'].includes(ord.status)
+                      : ['processing', 'accepted'].includes(ord.status)) && (
                       <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100">
                         <button
                           disabled={isBusy}
@@ -415,7 +417,7 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
                               ord.orderNumber,
                               isService ? 'delivering' : 'shipped',
                               isService
-                                ? 'Penyedia jasa menuju lokasi warga'
+                                ? 'Penyedia jasa sanggup & menuju lokasi warga'
                                 : 'Barang sudah siap diserahkan ke kurir'
                             )
                           }
@@ -426,7 +428,7 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
                           ) : (
                             <CheckCircle2 className="w-4 h-4" />
                           )}
-                          <span>{isService ? 'Mulai Kerjakan' : 'Siap Diambil Kurir'}</span>
+                          <span>{isService ? 'Sanggup & Kerjakan' : 'Siap Diambil Kurir'}</span>
                         </button>
                         <button
                           disabled={isBusy}
@@ -434,13 +436,38 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
                             handleOrderAction(
                               ord.orderNumber,
                               'cancelled',
-                              'Dibatalkan oleh penjual (stok kosong / berhalangan)'
+                              isService
+                                ? 'Ditolak penyedia jasa (jadwal bentrok / berhalangan)'
+                                : 'Dibatalkan oleh penjual (stok kosong / berhalangan)'
                             )
                           }
                           className="py-3.5 bg-red-50 text-red-600 font-black rounded-2xl text-xs uppercase tracking-wider flex items-center justify-center gap-2 disabled:opacity-50"
                         >
                           <XCircle className="w-4 h-4" />
-                          <span>Stok Kosong / Batal</span>
+                          <span>{isService ? 'Tolak Jasa' : 'Stok Kosong / Batal'}</span>
+                        </button>
+                      </div>
+                    )}
+
+                    {isService && ord.status === 'delivering' && (
+                      <div className="pt-2 border-t border-slate-100">
+                        <button
+                          disabled={isBusy}
+                          onClick={() =>
+                            handleOrderAction(
+                              ord.orderNumber,
+                              'delivered',
+                              'Pekerjaan jasa telah selesai dikerjakan'
+                            )
+                          }
+                          className="w-full py-3.5 bg-emerald-600 text-white font-black rounded-2xl text-xs uppercase tracking-wider flex items-center justify-center gap-2 disabled:opacity-50"
+                        >
+                          {isBusy ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <CheckCircle2 className="w-4 h-4" />
+                          )}
+                          <span>Tandai Jasa Selesai Dikerjakan</span>
                         </button>
                       </div>
                     )}

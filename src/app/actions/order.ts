@@ -1012,12 +1012,40 @@ export async function updateOrderStatus(
       return { success: true }
     }
 
-    // 5. Kurir Mulai Mengantar ke Alamat Pembeli
+    // 5. Kurir Mulai Mengantar / Penyedia Jasa Mulai Mengerjakan
     if (newStatus === 'delivering') {
       const deliveringAt = new Date().toISOString()
       await atomicPatch(order._id, order._rev)
         .set({ status: 'delivering', deliveringAt, courierOfferedAt: null })
         .commit()
+
+      if (order.orderCategory === 'service') {
+        const svcName =
+          order.serviceItem?.name || order.serviceNameSnapshot || 'Layanan Jasa'
+        const vendorName =
+          order.serviceItem?.vendorName || order.vendorNameSnapshot || 'Mitra Jasa PAWON'
+        await sendWhatsAppNotification(
+          order.customerPhone,
+          buildBuyerStatusMessage({
+            baseUrl,
+            orderNumber,
+            customerName: order.customerName,
+            headline: 'PENYEDIA JASA SANGGUP & MEMPROSES',
+            body: `${vendorName} telah menyanggupi pesanan jasa ${svcName} Anda dan sedang memproses/menuju lokasi sesuai jadwal.`,
+            items: cleanItems,
+          })
+        )
+        await sendWhatsAppNotification(
+          adminPhone,
+          buildAdminProgressLogMessage({
+            orderNumber,
+            customerName: order.customerName,
+            stageLabel: 'Jasa Disanggupi / Dikerjakan',
+            detail: `${vendorName} menyanggupi layanan ${svcName}.`,
+          })
+        )
+        return { success: true }
+      }
 
       const activeCourierName = order.courier?.name || 'Kurir PAWON'
       const activeCourierLabel = formatCourierLabel(activeCourierName)
@@ -1080,11 +1108,40 @@ export async function updateOrderStatus(
       return { success: true }
     }
 
-    // 6. Barang Sudah Diserahkan Kurir -> Tunggu Konfirmasi Pembeli
+    // 6. Barang Diserahkan / Pekerjaan Jasa Selesai Dikerjakan -> Tunggu Konfirmasi Pembeli
     if (newStatus === 'delivered') {
       await atomicPatch(order._id, order._rev)
         .set({ status: 'delivered', deliveredAt: new Date().toISOString(), courierOfferedAt: null })
         .commit()
+
+      if (order.orderCategory === 'service') {
+        const svcName =
+          order.serviceItem?.name || order.serviceNameSnapshot || 'Layanan Jasa'
+        const vendorName =
+          order.serviceItem?.vendorName || order.vendorNameSnapshot || 'Mitra Jasa PAWON'
+        await sendWhatsAppNotification(
+          order.customerPhone,
+          buildBuyerStatusMessage({
+            baseUrl,
+            orderNumber,
+            customerName: order.customerName,
+            headline: 'PEKERJAAN JASA SELESAI',
+            body: `${vendorName} melaporkan bahwa layanan ${svcName} telah selesai dikerjakan. Silakan konfirmasi selesai pada tautan di bawah.`,
+            items: cleanItems,
+            includeCompletionLinks: true,
+          })
+        )
+        await sendWhatsAppNotification(
+          adminPhone,
+          buildAdminProgressLogMessage({
+            orderNumber,
+            customerName: order.customerName,
+            stageLabel: 'Jasa Selesai - Menunggu Konfirmasi Pembeli',
+            detail: `${vendorName} melaporkan pekerjaan ${svcName} selesai. Menunggu pembeli menekan konfirmasi selesai.`,
+          })
+        )
+        return { success: true }
+      }
 
       await sendWhatsAppNotification(
         order.customerPhone,

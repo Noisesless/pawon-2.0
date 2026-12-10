@@ -2,7 +2,13 @@
 
 import { createClient } from 'next-sanity'
 import { headers } from 'next/headers'
-import { buildOrderActionUrl } from '@/lib/actionToken'
+import {
+  buildOrderActionUrl,
+  createPortalSessionToken,
+  normalizePhoneTo62,
+} from '@/lib/actionToken'
+import { getStoreOperatingStatus } from '@/lib/operatingHours'
+import { APP_SETTINGS_QUERY } from '@/sanity/lib/queries'
 
 const writeClient = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
@@ -38,15 +44,36 @@ export async function createServiceOrder(data: {
   customerId: string
 }) {
   try {
-    const service = await writeClient.fetch(
-      `*[_type == "service" && _id == $serviceId][0]{
-        name, price, "vendor": vendor->{_id, name, phone}
-      }`,
-      { serviceId: data.serviceId }
-    )
+    const [service, settings] = await Promise.all([
+      writeClient.fetch(
+        `*[_type == "service" && _id == $serviceId][0]{
+          name, price, "vendor": vendor->{_id, name, phone, isOpen, closingMessage}
+        }`,
+        { serviceId: data.serviceId },
+        { cache: 'no-store' }
+      ),
+      writeClient.fetch(APP_SETTINGS_QUERY, {}, { cache: 'no-store' }),
+    ])
+
+    const opStatus = getStoreOperatingStatus(settings)
+    if (!opStatus.isOpen) {
+      return {
+        success: false,
+        error: opStatus.reason || 'Mohon maaf, PAWON Pondokrejo sedang tutup sementara.',
+      }
+    }
 
     if (!service) {
       return { success: false, error: 'Layanan jasa tidak ditemukan.' }
+    }
+
+    if (service.vendor?.isOpen === false) {
+      return {
+        success: false,
+        error:
+          service.vendor.closingMessage ||
+          `Maaf, penyedia jasa ${service.vendor.name || 'ini'} sedang tutup sementara.`,
+      }
     }
 
     const publishDraft = async (id: string) => {
@@ -83,6 +110,9 @@ export async function createServiceOrder(data: {
         _ref: finalServiceId,
       },
       serviceDate: data.serviceDate,
+      productSubtotal: service.price,
+      serviceNameSnapshot: service.name,
+      vendorNameSnapshot: service.vendor?.name || 'Mitra Jasa PAWON',
       totalAmount: service.price,
       paymentMethod: 'cod',
       paymentStatus: 'unpaid',
@@ -97,9 +127,6 @@ export async function createServiceOrder(data: {
         const { formatServiceOrderMessage, sendWhatsAppNotification } = await import(
           '@/sanity/lib/whatsapp'
         )
-        const { APP_SETTINGS_QUERY } = await import('@/sanity/lib/queries')
-
-        const settings = await writeClient.fetch(APP_SETTINGS_QUERY, {}, { cache: 'no-store' })
         const adminPhone = settings?.adminPhone || '+62895325586281'
         const baseUrl = await resolveBaseUrl()
 
@@ -172,7 +199,16 @@ ${baseUrl}/track/${orderNumber}`
       }
     }
 
-    return { success: true, orderId: result._id, orderNumber }
+    const normBuyerPhone = normalizePhoneTo62(data.customerPhone) || data.customerPhone
+    const buyerSessionToken = createPortalSessionToken('buyer', normBuyerPhone)
+
+    return {
+      success: true,
+      orderId: result._id,
+      orderNumber,
+      buyerPhone: normBuyerPhone,
+      buyerSessionToken,
+    }
   } catch (error: any) {
     console.error('Create service order failed:', error)
     return { success: false, error: error.message || 'Gagal memproses pesanan jasa.' }
