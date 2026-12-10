@@ -12,7 +12,7 @@ import { Product, Banner, Category, Service, Article } from "@/types";
 import { Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { BadgeCheck, Store, Truck, Search, Rocket, LayoutGrid, Tag, Flame, Wrench, ShieldCheck, Newspaper } from "lucide-react";
+import { BadgeCheck, Store, Truck, Search, Rocket, LayoutGrid, Tag, Flame, Wrench, ShieldCheck, Newspaper, Award } from "lucide-react";
 
 interface Props {
   searchParams: Promise<{ q?: string }>;
@@ -35,6 +35,13 @@ export default async function MobileHome({ searchParams }: Props) {
   ]);
 
   const bestSellers = computeDynamicBestSellers(products, orderFreqRows, 8);
+  const khasSlugs = new Set(["khas-pondokrejo", "produk-unggulan", "unggulan"]);
+  const khasProducts = (products || [])
+    .filter((p) => (p.categories || []).some((c) => khasSlugs.has(String(c.slug || "").toLowerCase())))
+    .slice(0, 8);
+  const khasCategorySlug =
+    khasProducts[0]?.categories?.find((c) => khasSlugs.has(String(c.slug || "").toLowerCase()))?.slug ||
+    "khas-pondokrejo";
   const activeCategories = getActiveStorefrontCategories(categories || []);
   const displayCategories = activeCategories.length > 0 ? activeCategories : categories;
 
@@ -195,6 +202,25 @@ export default async function MobileHome({ searchParams }: Props) {
             {banners.length > 0 && (
               <section>
                 <PromoBanner banners={banners} />
+              </section>
+            )}
+
+            {/* Khas Pondokrejo / Produk Unggulan - Horizontal Scroll */}
+            {khasProducts.length > 0 && (
+              <section>
+                <div className="flex items-center justify-between mb-6">
+                  <h2 className="text-xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2"><Award className="w-5 h-5 text-green-600 shrink-0" /><span>Khas Pondokrejo</span></h2>
+                  <Link href={`/products?category=${encodeURIComponent(khasCategorySlug)}`} className="text-xs font-black text-green-700 uppercase tracking-widest">
+                    Semua &rarr;
+                  </Link>
+                </div>
+                <div className="flex gap-4 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-4">
+                  {khasProducts.map((product: Product) => (
+                    <div key={product._id} className="min-w-[200px] w-[200px] snap-start">
+                      <ProductCard product={product} />
+                    </div>
+                  ))}
+                </div>
               </section>
             )}
 

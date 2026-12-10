@@ -7,7 +7,10 @@ import {
   verifyPortalSessionToken,
 } from '@/lib/actionToken'
 import { updateOrderStatus } from './order'
-import { getWibParts, wibDateHourToIso } from '@/lib/courierFinanceEngine'
+import {
+  PortalHistoryPeriod,
+  resolveWibPeriodStartIso,
+} from '@/lib/courierFinanceEngine'
 
 const writeClient = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
@@ -36,6 +39,7 @@ export async function getVendorByPhone(phone: string, pin: string) {
       longitude,
       ratingAvg,
       ratingCount,
+      "logoUrl": logo.asset->url,
       "slug": slug.current
     }`
     const vendor = await writeClient.fetch(query, { variants }, { cache: 'no-store' })
@@ -71,7 +75,7 @@ export async function resumeVendorSession(vendorId: string, sessionToken: string
     }
     const vendor = await writeClient.fetch(
       `*[_type == "vendor" && _id == $id][0]{
-        _id, name, phone, description, isOpen, closingMessage, businessType, latitude, longitude, ratingAvg, ratingCount, "slug": slug.current
+        _id, name, phone, description, isOpen, closingMessage, businessType, latitude, longitude, ratingAvg, ratingCount, "logoUrl": logo.asset->url, "slug": slug.current
       }`,
       { id: cleanId },
       { cache: 'no-store' }
@@ -94,6 +98,7 @@ export async function updateVendorProfile(
     description?: string
     latitude?: number | null
     longitude?: number | null
+    logoAssetId?: string | null
   }
 ) {
   try {
@@ -111,6 +116,12 @@ export async function updateVendorProfile(
     ) {
       updates.latitude = Number(data.latitude.toFixed(6))
       updates.longitude = Number(data.longitude.toFixed(6))
+    }
+    if (data.logoAssetId && data.logoAssetId.trim()) {
+      updates.logo = {
+        _type: 'image',
+        asset: { _type: 'reference', _ref: data.logoAssetId.trim() },
+      }
     }
     await writeClient.patch(cleanId).set(updates).commit()
 
@@ -201,17 +212,20 @@ export async function getVendorOrders(vendorId: string) {
 }
 
 /**
- * Mengambil ringkasan transaksi harian (selesai & batal hari ini WIB) milik lapak penjual.
+ * Mengambil ringkasan transaksi (harian, bulanan, atau tahunan WIB) milik lapak penjual.
  */
-export async function getVendorDailyHistory(vendorId: string, nowMs = Date.now()) {
+export async function getVendorDailyHistory(
+  vendorId: string,
+  period: PortalHistoryPeriod = 'daily',
+  nowMs = Date.now()
+) {
   try {
     const cleanVendorId = vendorId.replace(/^drafts\./, '')
-    const wibDateKey = getWibParts(nowMs).dateKey
-    const startOfDayIso = wibDateHourToIso(wibDateKey, 0)
+    const { startIso, periodKey } = resolveWibPeriodStartIso(period, nowMs)
 
     const rawOrders: any[] =
       (await writeClient.fetch(
-        `*[_type == "order" && !(_id in path("drafts.**")) && status in ["completed", "cancelled"] && coalesce(completedAt, _updatedAt, _createdAt) >= $startOfDayIso] | order(coalesce(completedAt, _updatedAt, _createdAt) desc) {
+        `*[_type == "order" && !(_id in path("drafts.**")) && status in ["completed", "cancelled"] && coalesce(completedAt, _updatedAt, _createdAt) >= $startIso] | order(coalesce(completedAt, _updatedAt, _createdAt) desc) {
           _id,
           orderNumber,
           orderCategory,
@@ -242,7 +256,7 @@ export async function getVendorDailyHistory(vendorId: string, nowMs = Date.now()
             )
           }
         }`,
-        { startOfDayIso },
+        { startIso },
         { cache: 'no-store' }
       )) || []
 
@@ -270,8 +284,9 @@ export async function getVendorDailyHistory(vendorId: string, nowMs = Date.now()
 
     return {
       success: true,
-      dateKey: wibDateKey,
-      data: matched,
+      dateKey: periodKey,
+      period,
+      data: matched.slice(0, period === 'daily' ? 50 : 15),
       summary: {
         completedCount: completedOrders.length,
         cancelledCount: matched.length - completedOrders.length,
@@ -279,8 +294,8 @@ export async function getVendorDailyHistory(vendorId: string, nowMs = Date.now()
       },
     }
   } catch (error) {
-    console.error('Fetch vendor daily history failed:', error)
-    return { success: false, error: 'Gagal memuat riwayat transaksi hari ini.' }
+    console.error('Fetch vendor history failed:', error)
+    return { success: false, error: 'Gagal memuat riwayat transaksi.' }
   }
 }
 

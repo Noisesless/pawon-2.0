@@ -13,8 +13,8 @@ import {
   computeOrderFinanceSnapshot,
   assignOrderSettlementPeriodKey,
   isOrderEligibleForCashLedger,
-  getWibParts,
-  wibDateHourToIso,
+  PortalHistoryPeriod,
+  resolveWibPeriodStartIso,
 } from '@/lib/courierFinanceEngine'
 
 const writeClient = createClient({
@@ -237,18 +237,21 @@ export async function getCourierFinanceSummary(courierId: string) {
 }
 
 /**
- * Mengambil histori transaksi harian (selesai & batal hari ini WIB) khusus untuk kurir login.
+ * Mengambil histori pengantaran (harian, bulanan, atau tahunan WIB) khusus untuk kurir login.
  */
-export async function getCourierDailyHistory(courierId: string, nowMs = Date.now()) {
+export async function getCourierDailyHistory(
+  courierId: string,
+  period: PortalHistoryPeriod = 'daily',
+  nowMs = Date.now()
+) {
   try {
     const cleanId = courierId.replace(/^drafts\./, '')
-    const wibDateKey = getWibParts(nowMs).dateKey
-    const startOfDayIso = wibDateHourToIso(wibDateKey, 0)
+    const { startIso, periodKey } = resolveWibPeriodStartIso(period, nowMs)
 
     const [rawSettings, rawOrders] = await Promise.all([
       writeClient.fetch(APP_SETTINGS_QUERY, {}, { cache: 'no-store' }),
       writeClient.fetch(
-        `*[_type == "order" && !(_id in path("drafts.**")) && courier._ref == $courierId && status in ["completed", "cancelled"] && coalesce(completedAt, _updatedAt, _createdAt) >= $startOfDayIso] | order(coalesce(completedAt, _updatedAt, _createdAt) desc) {
+        `*[_type == "order" && !(_id in path("drafts.**")) && courier._ref == $courierId && status in ["completed", "cancelled"] && coalesce(completedAt, _updatedAt, _createdAt) >= $startIso] | order(coalesce(completedAt, _updatedAt, _createdAt) desc) {
           _id,
           orderNumber,
           orderCategory,
@@ -269,7 +272,7 @@ export async function getCourierDailyHistory(courierId: string, nowMs = Date.now
             product->{ name }
           }
         }`,
-        { courierId: cleanId, startOfDayIso },
+        { courierId: cleanId, startIso },
         { cache: 'no-store' }
       ),
     ])
@@ -285,13 +288,25 @@ export async function getCourierDailyHistory(courierId: string, nowMs = Date.now
       }
     })
 
+    const completedRows = rows.filter((r) => r.status === 'completed')
+    const totalCommission = completedRows.reduce(
+      (sum, r) => sum + (Number(r.courierCommission) || 0),
+      0
+    )
+
     return {
       success: true,
-      dateKey: wibDateKey,
-      data: rows,
+      dateKey: periodKey,
+      period,
+      data: rows.slice(0, period === 'daily' ? 50 : 15),
+      summary: {
+        completedCount: completedRows.length,
+        cancelledCount: rows.length - completedRows.length,
+        totalCommission,
+      },
     }
   } catch (error) {
-    console.error('Fetch courier daily history failed:', error)
-    return { success: false, error: 'Gagal memuat riwayat pengantaran hari ini.' }
+    console.error('Fetch courier history failed:', error)
+    return { success: false, error: 'Gagal memuat riwayat pengantaran.' }
   }
 }

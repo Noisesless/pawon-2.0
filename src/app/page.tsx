@@ -12,7 +12,7 @@ import { Product, Banner, Category, Service, Article } from "@/types";
 import { Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { BadgeCheck, ArrowRight, Rocket, LayoutGrid, Tag, Flame, Wrench, ShieldCheck, Newspaper } from "lucide-react";
+import { BadgeCheck, ArrowRight, Rocket, LayoutGrid, Tag, Flame, Wrench, ShieldCheck, Newspaper, Award } from "lucide-react";
 
 interface Props {
   searchParams: Promise<{ q?: string }>;
@@ -35,6 +35,13 @@ export default async function Home({ searchParams }: Props) {
   ]);
 
   const bestSellers = computeDynamicBestSellers(products, orderFreqRows, 8);
+  const khasSlugs = new Set(["khas-pondokrejo", "produk-unggulan", "unggulan"]);
+  const khasProducts = (products || [])
+    .filter((p) => (p.categories || []).some((c) => khasSlugs.has(String(c.slug || "").toLowerCase())))
+    .slice(0, 8);
+  const khasCategorySlug =
+    khasProducts[0]?.categories?.find((c) => khasSlugs.has(String(c.slug || "").toLowerCase()))?.slug ||
+    "khas-pondokrejo";
   const activeCategories = getActiveStorefrontCategories(categories || []);
   const featuredCategories = activeCategories.length > 0 ? activeCategories.slice(0, 5) : categories.slice(0, 5);
 
@@ -150,6 +157,26 @@ export default async function Home({ searchParams }: Props) {
       {banners.length > 0 && (
         <section className="mb-20">
           <PromoBanner banners={banners} />
+        </section>
+      )}
+
+      {/* Khas Pondokrejo / Produk Unggulan Section */}
+      {khasProducts.length > 0 && (
+        <section className="mb-20">
+          <div className="flex items-center justify-between mb-10">
+            <div>
+              <h2 className="text-3xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2.5"><Award className="w-7 h-7 text-green-600 shrink-0" /><span>Khas Pondokrejo</span></h2>
+              <p className="text-slate-500 font-medium">Produk unggulan pilihan Kalurahan Pondokrejo</p>
+            </div>
+            <Link href={`/products?category=${encodeURIComponent(khasCategorySlug)}`} className="text-green-700 font-bold hover:underline underline-offset-8 decoration-2">
+              Lihat Semua &rarr;
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+            {khasProducts.map((product: Product) => (
+              <ProductCard key={product._id} product={product} />
+            ))}
+          </div>
         </section>
       )}
 
