@@ -397,6 +397,565 @@ vi.mock('next-sanity', () => ({
   }),
 }))
 
+// ---------------------------------------------------------------------------
+// Fase 2 (ADR-008): write-path order/customer/review pindah ke SQL (Drizzle).
+// Mock @/db/orderRepository di atas mockDb in-memory agar alur E2E tetap
+// menguji action nyata dengan storage yang sama (struktur dokumen Sanity-like).
+// ---------------------------------------------------------------------------
+let simOrderSeq = 0
+let simRevSeq = 0
+
+function findOrderDoc(orderNumber: string) {
+  return Array.from(mockDb.values()).find(
+    (d: any) => d._type === 'order' && d.orderNumber === orderNumber
+  )
+}
+
+function mapLifecycleOrder(doc: any) {
+  const courierDoc = doc.courier?._ref ? mockDb.get(doc.courier._ref) : null
+  const items = (doc.items || []).map((it: any) => {
+    const prod = it.product?._ref ? mockDb.get(it.product._ref) : null
+    const vend = prod?.vendor?._ref ? mockDb.get(prod.vendor._ref) : null
+    return {
+      quantity: it.quantity,
+      price: Number(it.price || 0),
+      note: it.note,
+      product: prod
+        ? {
+            _id: prod._id,
+            name: prod.name,
+            stock: prod.stock ?? 0,
+            vendor: vend
+              ? {
+                  _id: vend._id,
+                  phone: vend.phone || '',
+                  name: vend.name || '',
+                  address: vend.address ?? null,
+                  latitude: typeof vend.latitude === 'number' ? vend.latitude : null,
+                  longitude: typeof vend.longitude === 'number' ? vend.longitude : null,
+                }
+              : { _id: '', phone: '', name: '', address: null, latitude: null, longitude: null },
+          }
+        : null,
+    }
+  })
+  return {
+    _id: doc._id,
+    _createdAt: doc._createdAt || new Date().toISOString(),
+    _updatedAt: doc._updatedAt || new Date().toISOString(),
+    orderNumber: doc.orderNumber,
+    orderCategory: doc.orderCategory || 'product',
+    customerName: doc.customerName,
+    customerPhone: doc.customerPhone,
+    deliveryAddress: doc.deliveryAddress,
+    totalAmount: Number(doc.totalAmount || 0),
+    shippingFee: Number(doc.shippingFee || 0),
+    productSubtotal: doc.productSubtotal ?? null,
+    courierCommissionAmount: doc.courierCommissionAmount ?? null,
+    kalurahanFeeAmount: doc.kalurahanFeeAmount ?? null,
+    exceededFloatCash: !!doc.exceededFloatCash,
+    paymentMethod: doc.paymentMethod || 'cod',
+    paymentStatus: doc.paymentStatus || 'unpaid',
+    status: doc.status || 'pending',
+    courierOfferedAt: doc.courierOfferedAt ?? null,
+    rejectedCourierIds: doc.rejectedCourierIds || [],
+    customerId: doc.customer?._ref ?? null,
+    courier: courierDoc
+      ? {
+          _id: courierDoc._id,
+          phone: courierDoc.phone,
+          name: courierDoc.name,
+          customFloatCash: courierDoc.customFloatCash ?? null,
+          vehicleInfo: courierDoc.vehicleInfo ?? null,
+          plateNumber: courierDoc.plateNumber ?? null,
+        }
+      : null,
+    items,
+    completedAt: doc.completedAt ?? null,
+  }
+}
+
+function applyPatchToOrder(doc: any, updates: Record<string, any>) {
+  if ('status' in updates) doc.status = updates.status
+  if ('paymentStatus' in updates) doc.paymentStatus = updates.paymentStatus
+  if ('courierId' in updates) {
+    doc.courier =
+      updates.courierId == null
+        ? undefined
+        : { _type: 'reference', _ref: String(updates.courierId) }
+  }
+  if ('courierOfferedAt' in updates) doc.courierOfferedAt = updates.courierOfferedAt ?? null
+  if ('rejectedCourierIds' in updates) doc.rejectedCourierIds = updates.rejectedCourierIds
+  if ('processingAt' in updates) doc.processingAt = updates.processingAt ?? null
+  if ('acceptedAt' in updates) doc.acceptedAt = updates.acceptedAt ?? null
+  if ('deliveringAt' in updates) doc.deliveringAt = updates.deliveringAt ?? null
+  if ('deliveredAt' in updates) doc.deliveredAt = updates.deliveredAt ?? null
+  if ('completedAt' in updates) doc.completedAt = updates.completedAt ?? null
+  if ('cancellationReason' in updates) doc.cancellationReason = updates.cancellationReason ?? null
+  if ('refundRequestedAt' in updates) doc.refundRequestedAt = updates.refundRequestedAt ?? null
+  if ('productSubtotal' in updates) doc.productSubtotal = updates.productSubtotal ?? null
+  if ('courierCommissionAmount' in updates) doc.courierCommissionAmount = updates.courierCommissionAmount ?? null
+  if ('kalurahanFeeAmount' in updates) doc.kalurahanFeeAmount = updates.kalurahanFeeAmount ?? null
+  if ('exceededFloatCash' in updates) doc.exceededFloatCash = !!updates.exceededFloatCash
+  if ('estimatedPrepMinutes' in updates) doc.estimatedPrepMinutes = updates.estimatedPrepMinutes ?? null
+  if ('estimatedDeliveryMinutes' in updates) doc.estimatedDeliveryMinutes = updates.estimatedDeliveryMinutes ?? null
+  doc._rev = `rev-${++simRevSeq}`
+  doc._updatedAt = new Date().toISOString()
+}
+
+vi.mock('@/db/orderRepository', () => ({
+  fetchProductOrderMeta: async (productIds: Array<string | number>) => {
+    const out: any[] = []
+    for (const pid of productIds) {
+      const prod = mockDb.get(String(pid))
+      if (!prod || prod._type !== 'product') continue
+      const vend = prod.vendor?._ref ? mockDb.get(prod.vendor._ref) : null
+      // NOTE: test fixtures use string ids (e.g. 'product-1'); keep them as-is
+      // so productMetaById lookup by String(p.id) matches in createOrder.
+      out.push({
+        id: prod._id as any,
+        name: prod.name,
+        stock: prod.stock ?? 0,
+        vendor: {
+          id: (vend?._id ?? 0) as any,
+          name: vend?.name || '',
+          phone: vend?.phone || '',
+          address: vend?.address ?? null,
+          isOpen: vend?.isOpen !== false,
+          closingMessage: vend?.closingMessage ?? null,
+          latitude: typeof vend?.latitude === 'number' ? vend.latitude : null,
+          longitude: typeof vend?.longitude === 'number' ? vend.longitude : null,
+        },
+      })
+    }
+    return out
+  },
+  fetchVendorPointsForProducts: async () => [],
+  pickNextRoundRobinCourierSql: async (excludedIds: string[] = []) => {
+    const couriers = Array.from(mockDb.values()).filter(
+      (d: any) =>
+        d._type === 'courier' &&
+        !d._id.startsWith('drafts.') &&
+        d.isActive !== false &&
+        d.status !== 'inactive' &&
+        !excludedIds.includes(d._id)
+    )
+    const sorted = [...couriers].sort((a: any, b: any) => {
+      const ta = a.lastAssignedAt ? new Date(a.lastAssignedAt).getTime() : 0
+      const tb = b.lastAssignedAt ? new Date(b.lastAssignedAt).getTime() : 0
+      if (ta !== tb) return ta - tb
+      const ca = a.createdAt ? new Date(a.createdAt).getTime() : 0
+      const cb = b.createdAt ? new Date(b.createdAt).getTime() : 0
+      return ca - cb
+    })
+    const chosen = sorted[0] || null
+    if (chosen) {
+      chosen.lastAssignedAt = new Date().toISOString()
+      mockDb.set(chosen._id, chosen)
+    }
+    return {
+      courier: chosen
+        ? {
+            _id: chosen._id,
+            name: chosen.name,
+            phone: chosen.phone,
+            lastAssignedAt: chosen.lastAssignedAt,
+            distanceKm: null,
+          }
+        : null,
+      totalActiveCount: couriers.length,
+      remainingCount: Math.max(0, couriers.length - 1),
+      busyCount: 0,
+    }
+  },
+  createProductOrderTx: async (input: any) => {
+    const id = `order-${++simOrderSeq}`
+    const doc: any = {
+      _id: id,
+      _rev: 'rev-1',
+      _type: 'order',
+      _createdAt: new Date().toISOString(),
+      _updatedAt: new Date().toISOString(),
+      orderNumber: input.orderNumber,
+      orderCategory: input.orderCategory,
+      customerName: input.customerName,
+      customerPhone: input.customerPhone,
+      deliveryAddress: input.deliveryAddress,
+      totalAmount: input.totalAmount,
+      shippingFee: input.shippingFee,
+      productSubtotal: input.productSubtotal,
+      courierCommissionAmount: input.courierCommissionAmount,
+      kalurahanFeeAmount: input.kalurahanFeeAmount,
+      exceededFloatCash: input.exceededFloatCash,
+      paymentMethod: input.paymentMethod,
+      paymentStatus: 'unpaid',
+      status: input.status,
+      customer: input.customerId
+        ? { _type: 'reference', _ref: String(input.customerId) }
+        : undefined,
+      courier: input.courierId
+        ? { _type: 'reference', _ref: String(input.courierId) }
+        : undefined,
+      courierOfferedAt: input.courierOfferedAt
+        ? new Date(input.courierOfferedAt).toISOString()
+        : null,
+      processingAt: input.processingAt ? new Date(input.processingAt).toISOString() : null,
+      estimatedPrepMinutes: input.estimatedPrepMinutes ?? null,
+      estimatedDeliveryMinutes: input.estimatedDeliveryMinutes ?? null,
+      shippingDistanceKm: input.shippingDistanceKm ?? null,
+      isDistanceBasedShipping: !!input.isDistanceBasedShipping,
+      destinationCoords:
+        input.destinationLat != null && input.destinationLng != null
+          ? { lat: input.destinationLat, lng: input.destinationLng }
+          : undefined,
+      rejectedCourierIds: [],
+      items: (input.items || []).map((it: any) => {
+        // Fixture memakai id string non-numerik ('product-1'); fallback by name
+        let prodRef: string | null =
+          it.productId != null ? String(it.productId) : null
+        if (!prodRef && it.productName) {
+          const match = Array.from(mockDb.values()).find(
+            (d: any) => d._type === 'product' && d.name === it.productName
+          )
+          prodRef = match?._id ?? null
+        }
+        return {
+          quantity: it.quantity,
+          price: it.price,
+          note: it.note,
+          product: prodRef
+            ? { _type: 'reference', _ref: prodRef }
+            : null,
+        }
+      }),
+    }
+    mockDb.set(id, doc)
+    return { orderId: id, orderNumber: input.orderNumber }
+  },
+  fetchLifecycleOrder: async (orderNumber: string) => {
+    const doc = findOrderDoc(orderNumber)
+    return doc ? mapLifecycleOrder(doc) : null
+  },
+  patchOrder: async (orderId: string | number, updates: Record<string, any>, expectedStatus?: string | null) => {
+    const doc = mockDb.get(String(orderId))
+    if (!doc || doc._type !== 'order') return { ok: false }
+    if (expectedStatus && doc.status !== expectedStatus) {
+      return { ok: false, conflict: true }
+    }
+    applyPatchToOrder(doc, updates)
+    mockDb.set(String(orderId), doc)
+    return { ok: true }
+  },
+  finalizeCompletedOrderTx: async (
+    orderId: string | number,
+    updates: Record<string, any>,
+    customerId: string | number | null,
+    items: Array<{ productId: number | null; quantity: number }>,
+    expectedStatus?: string | null
+  ) => {
+    const doc = mockDb.get(String(orderId))
+    if (!doc || doc._type !== 'order') return { ok: false }
+    if (expectedStatus && doc.status !== expectedStatus) {
+      return { ok: false, conflict: true }
+    }
+    applyPatchToOrder(doc, updates)
+    if (customerId != null) {
+      const cust = mockDb.get(String(customerId))
+      if (cust && cust._type === 'customer') {
+        cust.successfulOrders = (cust.successfulOrders || 0) + 1
+        mockDb.set(String(customerId), cust)
+      }
+    }
+    // productId bisa null untuk fixture id string; fallback ke item doc order (index sama)
+    const docItems = doc.items || []
+    items.forEach((it, idx) => {
+      const ref =
+        it.productId != null ? String(it.productId) : docItems[idx]?.product?._ref
+      const prod = ref ? mockDb.get(String(ref)) : null
+      if (prod && prod._type === 'product') {
+        prod.stock = Math.max(0, (prod.stock || 0) - (Number(it.quantity) || 0))
+        mockDb.set(String(ref), prod)
+      }
+    })
+    mockDb.set(String(orderId), doc)
+    return { ok: true, conflict: false }
+  },
+  fetchOrderNumberById: async (orderId: string | number) => {
+    const doc = mockDb.get(String(orderId))
+    return doc?._type === 'order' ? doc.orderNumber : null
+  },
+  fetchOrderPaymentStatus: async (orderNumber: string) => {
+    const doc = findOrderDoc(orderNumber)
+    return doc ? { status: doc.status, paymentStatus: doc.paymentStatus } : null
+  },
+  fetchOrderForPickup: async (orderNumber: string) => {
+    const doc = findOrderDoc(orderNumber)
+    if (!doc) return null
+    return {
+      orderNumber: doc.orderNumber,
+      customerName: doc.customerName,
+      customerPhone: doc.customerPhone,
+      deliveryAddress: doc.deliveryAddress,
+      paymentMethod: doc.paymentMethod,
+      totalAmount: Number(doc.totalAmount || 0),
+      productSubtotal: doc.productSubtotal ?? null,
+      shippingDistanceKm: doc.shippingDistanceKm ?? null,
+      items: (doc.items || []).map((it: any) => {
+        const prod = it.product?._ref ? mockDb.get(it.product._ref) : null
+        const vend = prod?.vendor?._ref ? mockDb.get(prod.vendor._ref) : null
+        return {
+          quantity: it.quantity,
+          price: Number(it.price || 0),
+          note: it.note,
+          product: prod
+            ? {
+                name: prod.name,
+                vendor: {
+                  name: vend?.name || 'Lapak UMKM',
+                  address: vend?.address ?? null,
+                  phone: vend?.phone || '',
+                  latitude: typeof vend?.latitude === 'number' ? vend.latitude : null,
+                  longitude: typeof vend?.longitude === 'number' ? vend.longitude : null,
+                },
+              }
+            : null,
+        }
+      }),
+    }
+  },
+  fetchOrderForReview: async (orderNumber: string) => {
+    const doc = findOrderDoc(orderNumber)
+    if (!doc) return null
+    return {
+      id: Number(doc._id.replace(/\D/g, '')) || 0,
+      orderNumber: doc.orderNumber,
+      status: doc.status,
+      orderCategory: doc.orderCategory || 'product',
+      customerName: doc.customerName,
+      customerPhone: doc.customerPhone,
+      hasSubmittedReview: !!doc.hasSubmittedReview,
+      courierId: doc.courier?._ref ? Number(String(doc.courier._ref).replace(/\D/g, '')) : null,
+    }
+  },
+  fetchLockingCourierOrders: async () => {
+    return Array.from(mockDb.values())
+      .filter(
+        (d: any) =>
+          d._type === 'order' &&
+          !d._id.startsWith('drafts.') &&
+          d.orderCategory !== 'service' &&
+          d.courier?._ref &&
+          (['accepted', 'shipped', 'delivering'].includes(d.status) ||
+            (d.status === 'processing' && !d.courierOfferedAt))
+      )
+      .map((d: any) => ({
+        _id: d._id,
+        orderNumber: d.orderNumber,
+        status: d.status,
+        orderCategory: d.orderCategory || 'product',
+        courierOfferedAt: d.courierOfferedAt ?? null,
+        courierId: d.courier._ref,
+      }))
+  },
+  upsertCustomer: async (name: string, phone: string, address: string) => {
+    const existing = Array.from(mockDb.values()).find(
+      (d: any) => d._type === 'customer' && d.phone === phone
+    )
+    if (existing) {
+      existing.name = name
+      existing.address = address
+      mockDb.set(existing._id, existing)
+      return existing._id
+    }
+    const id = `customer-${++simOrderSeq}`
+    mockDb.set(id, {
+      _id: id,
+      _type: 'customer',
+      name,
+      phone,
+      address,
+      pin: '123456',
+      isVerified: false,
+      successfulOrders: 0,
+      failedOrders: 0,
+    })
+    return id
+  },
+  getCustomerById: async (id: string | number) => {
+    const doc = mockDb.get(String(id))
+    if (!doc || doc._type !== 'customer') return null
+    return {
+      _id: doc._id,
+      name: doc.name,
+      phone: doc.phone,
+      address: doc.address ?? null,
+      pin: doc.pin ?? null,
+      isVerified: !!doc.isVerified,
+      successfulOrders: doc.successfulOrders || 0,
+      failedOrders: doc.failedOrders || 0,
+    }
+  },
+  findCustomerByPhones: async (phones: string[]) => {
+    const doc = Array.from(mockDb.values()).find(
+      (d: any) => d._type === 'customer' && phones.includes(d.phone)
+    )
+    return doc
+      ? {
+          _id: doc._id,
+          name: doc.name,
+          phone: doc.phone,
+          address: doc.address ?? null,
+          pin: doc.pin ?? null,
+          isVerified: !!doc.isVerified,
+          successfulOrders: doc.successfulOrders || 0,
+          failedOrders: doc.failedOrders || 0,
+        }
+      : null
+  },
+  findCustomerByExactPhone: async (phone: string) => {
+    const doc = Array.from(mockDb.values()).find(
+      (d: any) => d._type === 'customer' && d.phone === phone
+    )
+    return doc
+      ? {
+          _id: doc._id,
+          name: doc.name,
+          phone: doc.phone,
+          address: doc.address ?? null,
+          pin: doc.pin ?? null,
+          isVerified: !!doc.isVerified,
+          successfulOrders: doc.successfulOrders || 0,
+          failedOrders: doc.failedOrders || 0,
+        }
+      : null
+  },
+  createCustomerFromOrder: async (name: string, phone: string) => {
+    const id = `customer-${++simOrderSeq}`
+    mockDb.set(id, {
+      _id: id,
+      _type: 'customer',
+      name,
+      phone,
+      address: '-',
+      pin: '123456',
+      isVerified: false,
+      successfulOrders: 0,
+      failedOrders: 0,
+    })
+    return id
+  },
+  findOrderCustomerByPhones: async (phones: string[]) => {
+    const doc = Array.from(mockDb.values()).find(
+      (d: any) => d._type === 'order' && phones.includes(d.customerPhone)
+    )
+    return doc ? { customerName: doc.customerName, customerPhone: doc.customerPhone } : null
+  },
+  updateCustomerPin: async (customerId: string | number, pin: string) => {
+    const doc = mockDb.get(String(customerId))
+    if (doc && doc._type === 'customer') {
+      doc.pin = pin
+      mockDb.set(String(customerId), doc)
+    }
+    return true
+  },
+  insertReview: async () => {},
+  recalcTargetRating: async () => {},
+  markOrderReviewed: async (orderId: number) => {
+    const doc = mockDb.get(String(orderId))
+    if (doc) {
+      doc.hasSubmittedReview = true
+      mockDb.set(String(orderId), doc)
+    }
+  },
+  insertVendorRegistration: async (input: any) => {
+    const id = `vendor-${++simOrderSeq}`
+    mockDb.set(id, {
+      _id: id,
+      _type: 'vendor',
+      name: input.name,
+      slug: { _type: 'slug', current: input.slug },
+      phone: input.phone,
+      address: input.address ?? null,
+      description: input.description ?? null,
+      businessType: input.businessType,
+      pin: '123456',
+      isOpen: true,
+      isVerified: false,
+    })
+    return id
+  },
+  insertCourierRegistration: async (input: any) => {
+    const id = `courier-${++simOrderSeq}`
+    mockDb.set(id, {
+      _id: id,
+      _type: 'courier',
+      name: input.name,
+      phone: input.phone,
+      pin: '123456',
+      isActive: false,
+      status: 'inactive',
+    })
+    return id
+  },
+  fetchServiceForOrder: async (serviceId: string | number) => {
+    const doc = mockDb.get(String(serviceId))
+    if (!doc || doc._type !== 'service') return null
+    const vend = doc.vendor?._ref ? mockDb.get(doc.vendor._ref) : null
+    return {
+      _id: String(doc._id),
+      name: doc.name,
+      price: Number(doc.price || 0),
+      vendor: { _id: vend?._id || '', name: vend?.name || '', phone: vend?.phone || '' },
+    }
+  },
+}))
+
+// getAppSettings baca dari mockDb (registrasi vendor/kurir pakai settings dinamis)
+vi.mock('@/db/queries', async () => {
+  const actual = await vi.importActual<typeof import('@/db/queries')>('@/db/queries')
+  return {
+    ...actual,
+    getAppSettings: vi.fn(async () => {
+      const s: any = Array.from(mockDb.values()).find((d: any) => d._type === 'appSettings')
+      return {
+        adminPhone: s?.adminPhone ?? null,
+        adminPin: s?.adminPin ?? null,
+        siteName: s?.siteName ?? null,
+        defaultShippingFee: Number(s?.defaultShippingFee ?? 5000),
+        courierCommissionAmount: Number(s?.courierCommissionAmount ?? 4000),
+        kalurahanFeeAmount: Number(s?.kalurahanFeeAmount ?? 2000),
+        defaultCourierFloatCash: Number(s?.defaultCourierFloatCash ?? 100000),
+        dailySettlementCutoffHour: Number(s?.dailySettlementCutoffHour ?? 16),
+        maxSettlementDelayHours: Number(s?.maxSettlementDelayHours ?? 48),
+        financeLedgerStartedAt: s?.financeLedgerStartedAt ?? null,
+        isMaintenance: !!s?.isMaintenance,
+        isOperatingHoursEnabled: !!s?.isOperatingHoursEnabled,
+        operatingOpenHour: Number(s?.operatingOpenHour ?? 0),
+        operatingCloseHour: Number(s?.operatingCloseHour ?? 0),
+        operatingClosedMessage: s?.operatingClosedMessage ?? null,
+        isDistanceShippingEnabled: !!s?.isDistanceShippingEnabled,
+        shippingBaseKm: Number(s?.shippingBaseKm ?? 0),
+        shippingExtraFeePerKm: Number(s?.shippingExtraFeePerKm ?? 0),
+        shippingMaxFee: Number(s?.shippingMaxFee ?? 0),
+        isSopAutoEnabled: !!s?.isSopAutoEnabled,
+        sopPendingCancelHours: Number(s?.sopPendingCancelHours ?? 0),
+        sopStuckWarningHours: Number(s?.sopStuckWarningHours ?? 0),
+        sopDeliveredCompleteHours: Number(s?.sopDeliveredCompleteHours ?? 0),
+        sopProcessingCancelHours: Number(s?.sopProcessingCancelHours ?? 0),
+        sopCourierTimeoutMinutes: Number(s?.sopCourierTimeoutMinutes ?? 0),
+        sopQrisTimeoutMinutes: Number(s?.sopQrisTimeoutMinutes ?? 0),
+        estimatedPrepMinutes: Number(s?.estimatedPrepMinutes ?? 15),
+        estimatedDeliveryMinutes: Number(s?.estimatedDeliveryMinutes ?? 20),
+        sopLastRunAt: s?.sopLastRunAt ?? null,
+        isQrisEnabled: !!s?.isQrisEnabled,
+        qrisMerchantName: s?.qrisMerchantName ?? null,
+        qrisNmid: s?.qrisNmid ?? null,
+        qrisStaticPayload: s?.qrisStaticPayload ?? null,
+      }
+    }),
+  }
+})
+
 process.env.NEXT_PUBLIC_SANITY_PROJECT_ID = 'sim-project'
 process.env.NEXT_PUBLIC_SANITY_DATASET = 'production'
 process.env.SANITY_API_WRITE_TOKEN = 'sim-write-token'

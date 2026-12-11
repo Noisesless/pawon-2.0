@@ -1,14 +1,12 @@
-import { sanityFetch } from "@/sanity/lib/live";
-import { VENDOR_BY_SLUG_QUERY, PRODUCTS_BY_VENDOR_QUERY, SERVICES_BY_VENDOR_QUERY } from "@/sanity/lib/queries";
+import { getVendorBySlug, getProductsByVendor, getServicesByVendor, getVendorPublicReviews } from "@/db/queries";
 import { Vendor, Product, Service } from "@/types";
-import { urlFor } from "@/sanity/lib/image";
+import { urlFor } from "@/lib/img";
 import Image from "next/image";
 import Link from "next/link";
 import ProductCard from "@/components/ProductCard";
 import ServiceCard from "@/components/ServiceCard";
 import RatingBadge from "@/components/RatingBadge";
 import VendorReviewsSection from "@/components/VendorReviewsSection";
-import { getVendorPublicReviews } from "@/app/actions/reviews";
 import { notFound } from "next/navigation";
 import { BadgeCheck, MapPin, MessageCircle, Store, ChevronLeft, Package, Briefcase, Check } from "lucide-react";
 import {
@@ -26,18 +24,17 @@ interface Props {
 export default async function MobileVendorShopPage({ params }: Props) {
   const { slug } = await params;
 
-  const [{ data: vendor }, { data: products }, { data: services }] = await Promise.all([
-    sanityFetch({ query: VENDOR_BY_SLUG_QUERY, params: { slug } }) as Promise<{ data: Vendor | null }>,
-    sanityFetch({ query: PRODUCTS_BY_VENDOR_QUERY, params: { slug } }) as Promise<{ data: Product[] }>,
-    sanityFetch({ query: SERVICES_BY_VENDOR_QUERY, params: { slug } }) as Promise<{ data: Service[] }>
+  const [vendor, products, services] = await Promise.all([
+    getVendorBySlug(slug) as Promise<Vendor | null>,
+    getProductsByVendor(slug) as Promise<Product[]>,
+    getServicesByVendor(slug) as Promise<Service[]>,
   ]);
 
   if (!vendor) {
     notFound();
   }
 
-  const reviewsRes = await getVendorPublicReviews(vendor._id);
-  const vendorReviews = reviewsRes.data || [];
+  const vendorReviews = await getVendorPublicReviews(vendor._id);
 
   const displayVendorName = formatDisplayTitle(vendor.name);
   const displayAddress = formatDisplayAddress(vendor.address) || "Pondokrejo";

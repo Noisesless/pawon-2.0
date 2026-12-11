@@ -156,9 +156,8 @@ export default function AdminDashboardPage() {
     if (isAuthenticated) {
       loadAllData(false)
       const interval = setInterval(() => {
-        if (typeof document !== 'undefined' && document.hidden) return
         loadAllData(true)
-      }, 120000)
+      }, 30000)
       return () => clearInterval(interval)
     }
   }, [isAuthenticated, loadAllData])

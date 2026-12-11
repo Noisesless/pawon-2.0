@@ -1,4 +1,4 @@
-import { sanityFetch } from '@/sanity/lib/live'
+import { getOrderForTrack } from '@/db/queries'
 import { hasAssignedCourier, isCourierConfirmedForOrder } from '@/lib/courierAssigner'
 import { notFound } from 'next/navigation'
 import {
@@ -25,8 +25,7 @@ import OrderEtaBanner from '@/components/OrderEtaBanner'
 import OrderReviewForm from '@/components/OrderReviewForm'
 import { formatDisplayTitle, formatWhatsAppNumber } from '@/lib/formatDisplay'
 import RatingBadge from '@/components/RatingBadge'
-import { ORDER_BY_NUMBER_QUERY } from '@/sanity/lib/queries'
-import { getPublicPaymentSettings } from '@/app/actions/order'
+import { getPublicPaymentSettings } from '@/lib/paymentSettings'
 
 interface Props {
   params: Promise<{ orderNumber: string }>
@@ -142,10 +141,7 @@ const serviceStatusConfig: Record<
 
 export default async function OrderResultPage({ params }: Props) {
   const { orderNumber } = await params
-  const { data: order } = (await sanityFetch({
-    query: ORDER_BY_NUMBER_QUERY,
-    params: { orderNumber },
-  })) as { data: any }
+  const order = await getOrderForTrack(orderNumber)
 
   if (!order) {
     notFound()

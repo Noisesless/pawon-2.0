@@ -1,5 +1,5 @@
 import { Article } from "@/types";
-import { urlFor } from "@/sanity/lib/image";
+import { urlFor } from "@/lib/img";
 import Image from "next/image";
 import Link from "next/link";
 import { Calendar, ChevronRight } from "lucide-react";

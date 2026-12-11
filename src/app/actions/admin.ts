@@ -417,8 +417,6 @@ export async function fetchAdminDashboardData() {
           shippingBaseKm,
           shippingExtraFeePerKm,
           shippingMaxFee,
-          shippingMode,
-          shippingCrossDusunFee,
           isQrisEnabled,
           qrisMerchantName,
           qrisNmid,
@@ -507,8 +505,6 @@ export async function fetchAdminDashboardData() {
       shippingBaseKm: Number(rawAppSettings?.shippingBaseKm ?? 2),
       shippingExtraFeePerKm: Number(rawAppSettings?.shippingExtraFeePerKm ?? 2000),
       shippingMaxFee: Number(rawAppSettings?.shippingMaxFee ?? 15000),
-      shippingMode: (rawAppSettings?.shippingMode as 'dusun' | 'distance' | 'flat') || 'dusun',
-      shippingCrossDusunFee: Number(rawAppSettings?.shippingCrossDusunFee ?? 2000),
       isQrisEnabled: rawAppSettings?.isQrisEnabled !== false,
       qrisMerchantName: rawAppSettings?.qrisMerchantName || 'PAWON PONDOKREJO',
       qrisNmid: rawAppSettings?.qrisNmid || 'ID1026654710957',
@@ -619,40 +615,31 @@ async function deleteWithDraftSafe(id: string) {
 }
 
 async function detachCatalogRefsFromOrders(
-  catalogDocs: Array<{ _id: string; _type: string; name?: string; vendorName?: string; price?: number }>
+  catalogDocs: Array<{ _id: string; _type: string; name?: string; vendorName?: string }>
 ) {
   if (!catalogDocs.length) return
   const ids = catalogDocs.flatMap((d) => {
     const c = canonicalId(d._id)
     return [c, `drafts.${c}`]
   })
-  const byId = new Map<string, { name?: string; vendorName?: string; price?: number }>()
+  const byId = new Map<string, { name?: string; vendorName?: string }>()
   for (const d of catalogDocs) {
     const c = canonicalId(d._id)
-    byId.set(c, { name: d.name, vendorName: d.vendorName, price: d.price })
-    byId.set(`drafts.${c}`, { name: d.name, vendorName: d.vendorName, price: d.price })
+    byId.set(c, { name: d.name, vendorName: d.vendorName })
+    byId.set(`drafts.${c}`, { name: d.name, vendorName: d.vendorName })
   }
 
   const orders = await writeClient.fetch<
     Array<{
       _id: string
       serviceItem?: { _ref?: string }
-      items?: Array<{
-        _key: string
-        product?: { _ref?: string }
-        productNameSnapshot?: string
-        vendorNameSnapshot?: string
-        quantity?: number
-        price?: number
-        note?: string
-        [key: string]: unknown
-      }>
+      items?: Array<{ _key: string; product?: { _ref?: string }; productNameSnapshot?: string; vendorNameSnapshot?: string }>
     }>
   >(
     `*[_type == "order" && references($ids)]{
       _id,
       serviceItem,
-      items[]
+      items[]{ _key, product, productNameSnapshot, vendorNameSnapshot }
     }`,
     { ids }
   )
@@ -680,8 +667,6 @@ async function detachCatalogRefsFromOrders(
             ...rest,
             productNameSnapshot: it.productNameSnapshot || `${meta.name || 'Produk'} (Arsip)`,
             ...(meta.vendorName && !it.vendorNameSnapshot ? { vendorNameSnapshot: meta.vendorName } : {}),
-            ...(typeof it.quantity !== 'number' ? { quantity: 1 } : {}),
-            ...(typeof it.price !== 'number' && typeof meta.price === 'number' ? { price: meta.price } : {}),
           }
         }
         return it
@@ -851,8 +836,6 @@ export async function saveAppSettings(data: {
   shippingBaseKm?: number
   shippingExtraFeePerKm?: number
   shippingMaxFee?: number
-  shippingMode?: 'dusun' | 'distance' | 'flat'
-  shippingCrossDusunFee?: number
   isQrisEnabled: boolean
   qrisMerchantName: string
   qrisNmid: string
@@ -946,11 +929,6 @@ export async function saveAppSettings(data: {
       shippingBaseKm: Math.max(0.5, Number(data.shippingBaseKm ?? 2)),
       shippingExtraFeePerKm: Math.max(0, Number(data.shippingExtraFeePerKm ?? 2000)),
       shippingMaxFee: Math.max(shippingFeeVal, Number(data.shippingMaxFee ?? 15000)),
-      shippingMode:
-        data.shippingMode === 'dusun' || data.shippingMode === 'distance' || data.shippingMode === 'flat'
-          ? data.shippingMode
-          : 'dusun',
-      shippingCrossDusunFee: Math.max(0, Math.round(Number(data.shippingCrossDusunFee ?? 2000))),
       isQrisEnabled: Boolean(data.isQrisEnabled),
       qrisMerchantName:
         data.qrisMerchantName.trim().slice(0, 25) ||

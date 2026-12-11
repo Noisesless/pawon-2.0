@@ -21,26 +21,26 @@ import { notifyVendorsGrouped } from '@/lib/orderNotifications'
 import { APP_SETTINGS_QUERY } from '@/sanity/lib/queries'
 import { DEFAULT_PAWON_STATIC_QRIS, parseQRIS, validateCRC16 } from '@/lib/qrisEngine'
 import { verifyOrderActionToken, normalizePhoneTo62, createPortalSessionToken } from '@/lib/actionToken'
+import { findCourierBlockingOrder } from '@/lib/courierAssigner'
 import {
-  pickNextRoundRobinCourier,
-  LOCKING_COURIER_ORDERS_QUERY,
-  findCourierBlockingOrder,
-} from '@/lib/courierAssigner'
+  fetchProductOrderMeta,
+  pickNextRoundRobinCourierSql,
+  createProductOrderTx,
+  ProductOrderMeta,
+  fetchLifecycleOrder,
+  patchOrder,
+  finalizeCompletedOrderTx,
+  fetchOrderPaymentStatus,
+  fetchOrderForPickup,
+  fetchLockingCourierOrders,
+} from '@/db/orderRepository'
 import { evaluateProductOrderTransition } from '@/lib/orderStatus'
 import {
   resolveFinanceConfig,
   computeOrderFinanceSnapshot,
 } from '@/lib/courierFinanceEngine'
 import { getStoreOperatingStatus } from '@/lib/operatingHours'
-import { computePartialCancel } from '@/lib/orderPartialCancel'
-import {
-  calculateDistanceShipping,
-  calculateDusunShipping,
-  resolveShippingMode,
-  resolvePadukuhan,
-  GeoPoint,
-} from '@/lib/shippingCalculator'
-import { validateCustomerDetails } from '@/lib/formatDisplay'
+import { calculateDistanceShipping, GeoPoint } from '@/lib/shippingCalculator'
 import { computeOrderEtaInfo } from '@/lib/orderEta'
 import { sanitizeItemNote, formatWaItemNoteSuffix } from '@/lib/orderItemNote'
 
@@ -101,7 +101,6 @@ export async function getPublicPaymentSettings() {
         defaultShippingFee: settings?.defaultShippingFee ?? 6000,
         operatingStatus: opStatus,
         isDistanceShippingEnabled: Boolean(settings?.isDistanceShippingEnabled),
-        shippingMode: resolveShippingMode(settings),
         shippingBaseKm: settings?.shippingBaseKm ?? 2,
         shippingExtraFeePerKm: settings?.shippingExtraFeePerKm ?? 2000,
         shippingMaxFee: settings?.shippingMaxFee ?? 15000,
@@ -121,7 +120,6 @@ export async function getPublicPaymentSettings() {
         defaultShippingFee: 6000,
         operatingStatus: { isOpen: true, reason: null, openHour: 7, closeHour: 16 },
         isDistanceShippingEnabled: false,
-        shippingMode: 'dusun' as const,
         shippingBaseKm: 2,
         shippingExtraFeePerKm: 2000,
         shippingMaxFee: 15000,
@@ -133,58 +131,20 @@ export async function getPublicPaymentSettings() {
 
 export async function estimateOrderShipping(
   productIds: string[],
-  destinationPoint?: GeoPoint | null,
-  buyerDusun?: string | null,
-  buyerAddress?: string | null
+  destinationPoint?: GeoPoint | null
 ) {
   try {
     const settings = await writeClient.fetch(APP_SETTINGS_QUERY, {}, { cache: 'no-store' })
-    const mode = resolveShippingMode(settings)
     const cleanIds = productIds.map((id) => id.replace(/^drafts\./, ''))
     const vendors =
-      (await writeClient.fetch<Array<{ lat?: number; lng?: number; dusun?: string; address?: string }>>(
+      (await writeClient.fetch<Array<{ lat?: number; lng?: number }>>(
         `*[_type == "product" && _id in $ids]{
           "lat": vendor->latitude,
-          "lng": vendor->longitude,
-          "dusun": vendor->dusun,
-          "address": vendor->address
+          "lng": vendor->longitude
         }`,
         { ids: cleanIds },
         { cache: 'no-store' }
       )) || []
-
-    if (mode === 'dusun') {
-      const vendorDusuns = vendors.map((v) =>
-        resolvePadukuhan({
-          dusun: v.dusun,
-          address: v.address,
-          location: typeof v.lat === 'number' && typeof v.lng === 'number' ? { lat: v.lat, lng: v.lng } : null,
-        })
-      )
-      const resolvedBuyer = resolvePadukuhan({
-        dusun: buyerDusun,
-        address: buyerAddress,
-        location: destinationPoint,
-      })
-      const calc = calculateDusunShipping({
-        vendorDusuns,
-        buyerDusun: resolvedBuyer,
-        config: settings,
-      })
-      return {
-        success: true,
-        data: {
-          shippingFee: calc.shippingFee,
-          courierCommissionAmount: calc.courierCommissionAmount,
-          kalurahanFeeAmount: calc.kalurahanFeeAmount,
-          distanceKm: null,
-          isDistanceBased: false,
-          shippingMode: 'dusun' as const,
-          crossDusunCount: calc.crossDusunCount,
-          buyerPadukuhan: calc.buyerPadukuhan,
-        },
-      }
-    }
 
     const vendorPoints = vendors
       .filter((v) => typeof v.lat === 'number' && typeof v.lng === 'number')
@@ -193,17 +153,14 @@ export async function estimateOrderShipping(
     const calc = calculateDistanceShipping({
       vendorPoints,
       destinationPoint,
-      config: mode === 'flat' ? { ...settings, isDistanceShippingEnabled: false } : settings,
+      config: settings,
     })
 
-    return { success: true, data: { ...calc, shippingMode: mode } }
+    return { success: true, data: calc }
   } catch {
     return {
       success: true,
-      data: {
-        ...calculateDistanceShipping({ vendorPoints: [], destinationPoint: null, config: null }),
-        shippingMode: 'flat' as const,
-      },
+      data: calculateDistanceShipping({ vendorPoints: [], destinationPoint: null, config: null }),
     }
   }
 }
@@ -217,17 +174,6 @@ export async function createOrder(
   destinationCoords?: GeoPoint | null
 ) {
   try {
-    const customerCheck = validateCustomerDetails(formData)
-    if (!customerCheck.valid) {
-      return { success: false, error: customerCheck.error }
-    }
-    formData = {
-      ...formData,
-      name: customerCheck.data.name,
-      phone: customerCheck.data.phone,
-      address: customerCheck.data.address,
-    }
-
     const settings = await writeClient.fetch(APP_SETTINGS_QUERY, {}, { cache: 'no-store' })
     const adminPhone = settings?.adminPhone || '+62895325586281'
 
@@ -240,22 +186,10 @@ export async function createOrder(
     }
 
     const productIds = items.map((i) => i._id)
-    const productsWithVendorStatus =
-      (await writeClient.fetch(
-        `*[_type == "product" && _id in $productIds]{
-          _id,
-          name,
-          stock,
-          "vendor": vendor->{_id, name, phone, address, dusun, isOpen, closingMessage, latitude, longitude}
-        }`,
-        { productIds },
-        { cache: 'no-store' }
-      )) || []
+    const productsWithVendorStatus = await fetchProductOrderMeta(productIds)
 
-    const productMetaById = new Map<string, any>()
     for (const p of productsWithVendorStatus) {
-      productMetaById.set(String(p._id).replace(/^drafts\./, ''), p)
-      if (p.vendor?.isOpen === false) {
+      if (p.vendor.isOpen === false) {
         return {
           success: false,
           error: `Gagal membuat pesanan. Toko "${p.vendor.name}" (${p.name}) sedang tutup: ${p.vendor.closingMessage || 'Maaf, kami sedang tidak menerima pesanan.'}`,
@@ -263,36 +197,24 @@ export async function createOrder(
       }
     }
 
-    const publishDraft = async (id: string) => {
-      if (id.startsWith('drafts.') && typeof writeClient.createOrReplace === 'function') {
-        const draft = await writeClient.fetch(`*[_id == $id][0]`, { id })
-        if (draft) {
-          const publishedId = id.replace('drafts.', '')
-          const publishedDoc = { ...draft, _id: publishedId }
-          await writeClient.createOrReplace(publishedDoc)
-          await writeClient.delete(id)
-          return publishedId
-        }
-      }
-      return id.replace('drafts.', '')
+    const productMetaById = new Map<string, ProductOrderMeta>()
+    for (const p of productsWithVendorStatus) {
+      productMetaById.set(String(p.id), p)
     }
 
     const orderNumber = `ORD-${Math.random().toString(36).substr(2, 9).toUpperCase()}`
-    const resolvedItems = await Promise.all(
-      items.map(async (item) => {
-        const cleanNote = sanitizeItemNote(item.note)
-        return {
-          _key: Math.random().toString(36).substr(2, 9),
-          product: {
-            _type: 'reference',
-            _ref: await publishDraft(item._id),
-          },
-          quantity: item.quantity,
-          price: item.price,
-          ...(cleanNote ? { note: cleanNote } : {}),
-        }
-      })
-    )
+    const resolvedItems = items.map((item) => {
+      const cleanNote = sanitizeItemNote(item.note)
+      const prodNum = Number(item._id.replace(/^drafts\./, ''))
+      return {
+        productId: Number.isFinite(prodNum) ? prodNum : null,
+        quantity: item.quantity,
+        price: item.price,
+        ...(cleanNote ? { note: cleanNote } : {}),
+        productName: item.name,
+        vendorName: item.vendorName,
+      }
+    })
 
     const isQris = formData.paymentMethod === 'qris'
     const nowIso = new Date().toISOString()
@@ -305,60 +227,27 @@ export async function createOrder(
 
     // Untuk COD: langsung cari kurir giliran terdekat & adil tanpa campur tangan Admin
     const roundRobinResult = !isQris
-      ? await pickNextRoundRobinCourier(writeClient, [], undefined, {
+      ? await pickNextRoundRobinCourierSql([], undefined, {
           vendorPoints: vendorOriginEntities,
         })
       : { courier: null, totalActiveCount: 0, remainingCount: 0 }
 
     const vendorPoints = productsWithVendorStatus
       .filter(
-        (p: any) =>
-          typeof p.vendor?.latitude === 'number' &&
-          typeof p.vendor?.longitude === 'number'
+        (p) =>
+          typeof p.vendor.latitude === 'number' &&
+          typeof p.vendor.longitude === 'number'
       )
-      .map((p: any) => ({
+      .map((p) => ({
         lat: p.vendor.latitude as number,
         lng: p.vendor.longitude as number,
       }))
 
-    const shippingMode = resolveShippingMode(settings)
-    const resolvedBuyerDusun = resolvePadukuhan({
-      dusun: (formData as any).dusun,
-      address: formData.address,
-      location: destinationCoords,
+    const distCalc = calculateDistanceShipping({
+      vendorPoints,
+      destinationPoint: destinationCoords,
+      config: settings,
     })
-
-    const distCalc =
-      shippingMode === 'dusun'
-        ? (() => {
-            const vendorDusuns = productsWithVendorStatus.map((p: any) =>
-              resolvePadukuhan({
-                dusun: p.vendor?.dusun,
-                address: p.vendor?.address,
-                location:
-                  typeof p.vendor?.latitude === 'number' && typeof p.vendor?.longitude === 'number'
-                    ? { lat: p.vendor.latitude, lng: p.vendor.longitude }
-                    : null,
-              })
-            )
-            const dCalc = calculateDusunShipping({
-              vendorDusuns,
-              buyerDusun: resolvedBuyerDusun,
-              config: settings,
-            })
-            return {
-              shippingFee: dCalc.shippingFee,
-              courierCommissionAmount: dCalc.courierCommissionAmount,
-              kalurahanFeeAmount: dCalc.kalurahanFeeAmount,
-              distanceKm: null as number | null,
-              isDistanceBased: true,
-            }
-          })()
-        : calculateDistanceShipping({
-            vendorPoints,
-            destinationPoint: destinationCoords,
-            config: shippingMode === 'flat' ? { ...settings, isDistanceShippingEnabled: false } : settings,
-          })
 
     const effectiveShippingFee = distCalc.isDistanceBased ? distCalc.shippingFee : shippingFee
     const computedProductSubtotal = resolvedItems.reduce(
@@ -386,14 +275,12 @@ export async function createOrder(
       finConfig
     )
 
-    const doc: any = {
-      _type: 'order',
-      orderCategory: 'product',
+    const created = await createProductOrderTx({
       orderNumber,
+      orderCategory: 'product',
       customerName: formData.name,
       customerPhone: formData.phone,
       deliveryAddress: formData.address,
-      ...(resolvedBuyerDusun ? { dusun: resolvedBuyerDusun } : {}),
       totalAmount: effectiveTotalAmount,
       shippingFee: effectiveShippingFee,
       productSubtotal: finSnap.productSubtotal,
@@ -401,47 +288,28 @@ export async function createOrder(
       kalurahanFeeAmount: finSnap.kalurahanFeeAmount,
       exceededFloatCash: finSnap.exceededFloatCash,
       paymentMethod: isQris ? 'qris' : 'cod',
-      paymentStatus: 'unpaid',
       status: isQris ? 'pending' : 'processing',
-      shippingDistanceKm: typeof distCalc.distanceKm === 'number' ? distCalc.distanceKm : null,
-      isDistanceBasedShipping: shippingMode !== 'dusun' && Boolean(distCalc.isDistanceBased),
-      shippingMode,
-      ...(destinationCoords &&
-      typeof destinationCoords.lat === 'number' &&
-      typeof destinationCoords.lng === 'number'
-        ? {
-            destinationCoords: {
-              _type: 'geopoint',
-              lat: destinationCoords.lat,
-              lng: destinationCoords.lng,
-            },
-          }
-        : {}),
+      customerId: customerId || undefined,
+      courierId: !isQris && roundRobinResult.courier ? roundRobinResult.courier._id : undefined,
+      courierOfferedAt: !isQris && roundRobinResult.courier ? new Date(nowIso) : undefined,
+      processingAt: !isQris ? new Date(nowIso) : undefined,
       estimatedPrepMinutes,
       estimatedDeliveryMinutes,
-      ...(!isQris ? { processingAt: nowIso } : {}),
+      shippingDistanceKm: typeof distCalc.distanceKm === 'number' ? distCalc.distanceKm : undefined,
+      isDistanceBasedShipping: Boolean(distCalc.isDistanceBased),
+      destinationLat:
+        destinationCoords && typeof destinationCoords.lat === 'number'
+          ? destinationCoords.lat
+          : undefined,
+      destinationLng:
+        destinationCoords && typeof destinationCoords.lng === 'number'
+          ? destinationCoords.lng
+          : undefined,
       items: resolvedItems,
-      rejectedCourierIds: [],
-    }
+    })
+    const orderId = created.orderId
 
-    if (!isQris && roundRobinResult.courier) {
-      doc.courier = {
-        _type: 'reference',
-        _ref: roundRobinResult.courier._id,
-      }
-      doc.courierOfferedAt = nowIso
-    }
-
-    if (customerId) {
-      doc.customer = {
-        _type: 'reference',
-        _ref: await publishDraft(customerId),
-      }
-    }
-
-    const result = await writeClient.create(doc)
-
-    if (result._id) {
+    if (orderId) {
       const baseUrl = await resolveRuntimeBaseUrl()
       const baseOrderMessage = formatOrderMessage(
         orderNumber,
@@ -463,12 +331,12 @@ export async function createOrder(
           quantity: i.quantity,
           price: i.price,
           note: sanitizeItemNote(i.note),
-          vendorId: meta?.vendor?._id,
-          vendorName: meta?.vendor?.name || i.vendorName,
-          vendorPhone: meta?.vendor?.phone,
-          vendorAddress: meta?.vendor?.address,
-          vendorLat: meta?.vendor?.latitude ?? null,
-          vendorLng: meta?.vendor?.longitude ?? null,
+          vendorId: meta?.vendor.id != null ? String(meta.vendor.id) : undefined,
+          vendorName: meta?.vendor.name || i.vendorName,
+          vendorPhone: meta?.vendor.phone,
+          vendorAddress: meta?.vendor.address ?? undefined,
+          vendorLat: meta?.vendor.latitude ?? null,
+          vendorLng: meta?.vendor.longitude ?? null,
         }
       })
 
@@ -555,16 +423,10 @@ export async function createOrder(
       ? createPortalSessionToken('buyer', buyerPhoneSubject)
       : undefined
 
-    return { success: true, orderId: result._id, orderNumber, buyerSessionToken }
+    return { success: true, orderId, orderNumber, buyerSessionToken }
   } catch (error: any) {
     console.error('Order creation failed:', error)
-    const detailMsg = error?.details?.description || error?.message || ''
-    if (detailMsg.includes('Insufficient permissions') || !process.env.SANITY_API_WRITE_TOKEN) {
-      return {
-        success: false,
-        error: 'Gagal membuat pesanan: izin penyimpanan data belum dikonfigurasi.',
-      }
-    }
+    const detailMsg = error?.message || ''
     return { success: false, error: 'Gagal membuat pesanan: ' + (detailMsg || 'Terjadi kesalahan sistem.') }
   }
 }
@@ -579,29 +441,7 @@ export async function updateOrderStatus(
 ) {
   try {
     const [order, settings] = await Promise.all([
-      writeClient.fetch(
-        `*[_type == "order" && orderNumber == $orderNumber][0]{
-          _id, _rev, orderNumber, orderCategory, customerName, customerPhone, deliveryAddress,
-          totalAmount, shippingFee, paymentMethod, paymentStatus, status,
-          productSubtotal, courierCommissionAmount, kalurahanFeeAmount, exceededFloatCash,
-          courierOfferedAt, rejectedCourierIds,
-          "customerId": customer._ref,
-          courier->{_id, phone, name, customFloatCash, vehicleInfo, plateNumber},
-          items[]{
-            quantity,
-            price,
-            note,
-            product->{
-              _id,
-              name,
-              stock,
-              vendor->{_id, phone, name, address, latitude, longitude}
-            }
-          }
-        }`,
-        { orderNumber },
-        { cache: 'no-store' }
-      ),
+      fetchLifecycleOrder(orderNumber),
       writeClient.fetch(APP_SETTINGS_QUERY, {}, { cache: 'no-store' }),
     ])
 
@@ -627,13 +467,17 @@ export async function updateOrderStatus(
       }
     }
 
-    // Cegah perubahan status pesanan yang sudah selesai/dibatalkan atau langkah mundur (anti-stale WA link)
-    const atomicPatch = (id: string, rev?: string | null) => {
-      let patchBuilder: any = writeClient.patch(id)
-      if (rev && typeof patchBuilder.ifRevisionId === 'function') {
-        patchBuilder = patchBuilder.ifRevisionId(rev)
+    // Cegah perubahan status pesanan yang sudah selesai/dibatalkan atau langkah mundur (anti-stale WA link).
+    // Guard konkurensi: WHERE status = status saat dibaca (pengganti _rev CAS Sanity).
+    const currentStatus = order.status
+    const atomicPatch = async (updates: Record<string, any>) => {
+      const res = await patchOrder(order._id, updates, currentStatus)
+      if (!res.ok && res.conflict) {
+        const err: any = new Error('Status pesanan baru saja diperbarui proses lain.')
+        err.statusCode = 409
+        throw err
       }
-      return patchBuilder
+      return res
     }
 
     const actionRole =
@@ -721,7 +565,7 @@ export async function updateOrderStatus(
       const excludedIds: string[] = Array.isArray(order.rejectedCourierIds)
         ? order.rejectedCourierIds
         : []
-      const rr = await pickNextRoundRobinCourier(writeClient, excludedIds, courierId, {
+      const rr = await pickNextRoundRobinCourierSql(excludedIds, courierId, {
         vendorPoints: vendorOriginEntities,
       })
       const nowIso = new Date().toISOString()
@@ -738,10 +582,10 @@ export async function updateOrderStatus(
         patchFields.paymentStatus = 'paid'
       }
       if (rr.courier) {
-        patchFields.courier = { _type: 'reference', _ref: rr.courier._id }
+        patchFields.courierId = rr.courier._id
         patchFields.courierOfferedAt = nowIso
       }
-      await atomicPatch(order._id, order._rev).set(patchFields).commit()
+      await atomicPatch(patchFields)
 
       const prepEta = computeOrderEtaInfo({
         orderCategory: order.orderCategory,
@@ -839,21 +683,19 @@ export async function updateOrderStatus(
         ? Array.from(new Set([...prevRejected, rejectingId]))
         : prevRejected
 
-      const rrNext = await pickNextRoundRobinCourier(writeClient, nextRejected, undefined, {
+      const rrNext = await pickNextRoundRobinCourierSql(nextRejected, undefined, {
         vendorPoints: vendorOriginEntities,
       })
       const prevCourierName = order.courier?.name || 'Kurir sebelumnya'
 
       if (rrNext.courier) {
         const nowIso = new Date().toISOString()
-        await atomicPatch(order._id, order._rev)
-          .set({
-            status: order.status === 'shipped' ? 'shipped' : 'processing',
-            courier: { _type: 'reference', _ref: rrNext.courier._id },
-            courierOfferedAt: nowIso,
-            rejectedCourierIds: nextRejected,
-          })
-          .commit()
+        await atomicPatch({
+          status: order.status === 'shipped' ? 'shipped' : 'processing',
+          courierId: rrNext.courier._id,
+          courierOfferedAt: nowIso,
+          rejectedCourierIds: nextRejected,
+        })
 
         const nextOfferMsg = buildCourierOfferMessage({
           baseUrl,
@@ -885,13 +727,11 @@ export async function updateOrderStatus(
       }
 
       // Semua kurir aktif menolak dalam 1 putaran
-      await atomicPatch(order._id, order._rev)
-        .set({
-          courierOfferedAt: null,
-          rejectedCourierIds: nextRejected,
-        })
-        .unset(['courier'])
-        .commit()
+      await atomicPatch({
+        courierOfferedAt: null,
+        rejectedCourierIds: nextRejected,
+        courierId: null,
+      })
 
       const isPaidQrisReject =
         order.paymentMethod === 'qris' && order.paymentStatus === 'paid'
@@ -935,10 +775,7 @@ export async function updateOrderStatus(
     if (newStatus === 'accepted') {
       const activeCourierId = order.courier?._id || courierId || ''
       if (activeCourierId) {
-        const lockingOrders: any[] =
-          (await writeClient
-            .fetch(LOCKING_COURIER_ORDERS_QUERY, {}, { cache: 'no-store' })
-            .catch(() => [])) || []
+        const lockingOrders: any[] = await fetchLockingCourierOrders().catch(() => [])
         const blockingOrder = findCourierBlockingOrder(
           Array.isArray(lockingOrders) ? lockingOrders : [],
           activeCourierId,
@@ -955,9 +792,11 @@ export async function updateOrderStatus(
       const acceptedAt = new Date().toISOString()
       const acceptedNextStatus =
         transition.effectiveStatus === 'shipped' ? 'shipped' : 'accepted'
-      await atomicPatch(order._id, order._rev)
-        .set({ status: acceptedNextStatus, acceptedAt, courierOfferedAt: null })
-        .commit()
+      await atomicPatch({
+        status: acceptedNextStatus,
+        acceptedAt,
+        courierOfferedAt: null,
+      })
 
       const activeCourierName = order.courier?.name || 'Kurir PAWON'
       const activeCourierLabel = formatCourierLabel(activeCourierName)
@@ -1035,7 +874,7 @@ export async function updateOrderStatus(
         shippedUpdates.courierOfferedAt = null
       }
 
-      await atomicPatch(order._id, order._rev).set(shippedUpdates).commit()
+      await atomicPatch(shippedUpdates)
 
       const activeCourierName = order.courier?.name || 'Kurir PAWON'
       const activeCourierLabel = formatCourierLabel(activeCourierName)
@@ -1109,40 +948,10 @@ export async function updateOrderStatus(
       return { success: true }
     }
 
-    // 5. Kurir Mulai Mengantar / Penyedia Jasa Mulai Mengerjakan
+    // 5. Kurir Mulai Mengantar ke Alamat Pembeli
     if (newStatus === 'delivering') {
       const deliveringAt = new Date().toISOString()
-      await atomicPatch(order._id, order._rev)
-        .set({ status: 'delivering', deliveringAt, courierOfferedAt: null })
-        .commit()
-
-      if (order.orderCategory === 'service') {
-        const svcName =
-          order.serviceItem?.name || order.serviceNameSnapshot || 'Layanan Jasa'
-        const vendorName =
-          order.serviceItem?.vendorName || order.vendorNameSnapshot || 'Mitra Jasa PAWON'
-        await sendWhatsAppNotification(
-          order.customerPhone,
-          buildBuyerStatusMessage({
-            baseUrl,
-            orderNumber,
-            customerName: order.customerName,
-            headline: 'PENYEDIA JASA SANGGUP & MEMPROSES',
-            body: `${vendorName} telah menyanggupi pesanan jasa ${svcName} Anda dan sedang memproses/menuju lokasi sesuai jadwal.`,
-            items: cleanItems,
-          })
-        )
-        await sendWhatsAppNotification(
-          adminPhone,
-          buildAdminProgressLogMessage({
-            orderNumber,
-            customerName: order.customerName,
-            stageLabel: 'Jasa Disanggupi / Dikerjakan',
-            detail: `${vendorName} menyanggupi layanan ${svcName}.`,
-          })
-        )
-        return { success: true }
-      }
+      await atomicPatch({ status: 'delivering', deliveringAt, courierOfferedAt: null })
 
       const activeCourierName = order.courier?.name || 'Kurir PAWON'
       const activeCourierLabel = formatCourierLabel(activeCourierName)
@@ -1205,40 +1014,13 @@ export async function updateOrderStatus(
       return { success: true }
     }
 
-    // 6. Barang Diserahkan / Pekerjaan Jasa Selesai Dikerjakan -> Tunggu Konfirmasi Pembeli
+    // 6. Barang Sudah Diserahkan Kurir -> Tunggu Konfirmasi Pembeli
     if (newStatus === 'delivered') {
-      await atomicPatch(order._id, order._rev)
-        .set({ status: 'delivered', deliveredAt: new Date().toISOString(), courierOfferedAt: null })
-        .commit()
-
-      if (order.orderCategory === 'service') {
-        const svcName =
-          order.serviceItem?.name || order.serviceNameSnapshot || 'Layanan Jasa'
-        const vendorName =
-          order.serviceItem?.vendorName || order.vendorNameSnapshot || 'Mitra Jasa PAWON'
-        await sendWhatsAppNotification(
-          order.customerPhone,
-          buildBuyerStatusMessage({
-            baseUrl,
-            orderNumber,
-            customerName: order.customerName,
-            headline: 'PEKERJAAN JASA SELESAI',
-            body: `${vendorName} melaporkan bahwa layanan ${svcName} telah selesai dikerjakan. Silakan konfirmasi selesai pada tautan di bawah.`,
-            items: cleanItems,
-            includeCompletionLinks: true,
-          })
-        )
-        await sendWhatsAppNotification(
-          adminPhone,
-          buildAdminProgressLogMessage({
-            orderNumber,
-            customerName: order.customerName,
-            stageLabel: 'Jasa Selesai - Menunggu Konfirmasi Pembeli',
-            detail: `${vendorName} melaporkan pekerjaan ${svcName} selesai. Menunggu pembeli menekan konfirmasi selesai.`,
-          })
-        )
-        return { success: true }
-      }
+      await atomicPatch({
+        status: 'delivered',
+        deliveredAt: new Date().toISOString(),
+        courierOfferedAt: null,
+      })
 
       await sendWhatsAppNotification(
         order.customerPhone,
@@ -1299,34 +1081,22 @@ export async function updateOrderStatus(
       patchUpdates.kalurahanFeeAmount = finSnap.kalurahanFeeAmount
       patchUpdates.exceededFloatCash = finSnap.exceededFloatCash
     }
-    await atomicPatch(order._id, order._rev).set(patchUpdates).commit()
-
     if (newStatus === 'completed') {
-      // Tambah rekor transaksi berhasil warga
-      if (order.customerId) {
-        await writeClient
-          .patch(order.customerId.replace(/^drafts\./, ''))
-          .setIfMissing({ successfulOrders: 0 })
-          .inc({ successfulOrders: 1 })
-          .commit()
-          .catch(() => {})
-      }
-
-      // Kurangi stok produk saat pesanan baru selesai (guard: order.status sebelumnya bukan completed)
-      if (order.status !== 'completed') {
-        for (const item of order.items || []) {
-          const prodId = item?.product?._id
-          const qty = Number(item?.quantity) || 0
-          const currentStock = Number(item?.product?.stock)
-          if (prodId && qty > 0 && !Number.isNaN(currentStock)) {
-            const nextStock = Math.max(0, currentStock - qty)
-            await writeClient
-              .patch(String(prodId).replace(/^drafts\./, ''))
-              .set({ stock: nextStock })
-              .commit()
-              .catch(() => {})
-          }
-        }
+      // Satu transaksi ACID: update order + successfulOrders + decrement stok
+      const finRes = await finalizeCompletedOrderTx(
+        order._id,
+        patchUpdates,
+        order.customerId,
+        (order.items || []).map((i: any) => ({
+          productId: Number(i?.product?._id) || null,
+          quantity: Number(i?.quantity) || 0,
+        })),
+        currentStatus
+      )
+      if (!finRes.ok && finRes.conflict) {
+        const err: any = new Error('Status pesanan baru saja diperbarui proses lain.')
+        err.statusCode = 409
+        throw err
       }
 
       await sendWhatsAppNotification(
@@ -1354,6 +1124,7 @@ export async function updateOrderStatus(
         )
       }
     } else if (newStatus === 'cancelled') {
+      await atomicPatch(patchUpdates)
       await sendWhatsAppNotification(
         order.customerPhone,
         buildBuyerStatusMessage({
@@ -1384,6 +1155,8 @@ export async function updateOrderStatus(
           })
         )
       }
+    } else {
+      await atomicPatch(patchUpdates)
     }
 
     await sendWhatsAppNotification(
@@ -1413,11 +1186,7 @@ export async function updateOrderStatus(
 
 export async function getOrderPaymentStatus(orderNumber: string) {
   try {
-    const order = await writeClient.fetch<{ status?: string; paymentStatus?: string } | null>(
-      `*[_type == "order" && orderNumber == $orderNumber][0]{ status, paymentStatus }`,
-      { orderNumber },
-      { cache: 'no-store' }
-    )
+    const order = await fetchOrderPaymentStatus(orderNumber)
     if (!order) return { success: false }
     return { success: true, data: order }
   } catch {
@@ -1436,29 +1205,7 @@ export interface PickupLocationGroup {
 
 export async function getOrderPickupDetails(orderNumber: string) {
   try {
-    const ord = await writeClient.fetch<any>(
-      `*[_type == "order" && orderNumber == $orderNumber][0]{
-        orderNumber,
-        customerName,
-        customerPhone,
-        deliveryAddress,
-        paymentMethod,
-        totalAmount,
-        productSubtotal,
-        shippingDistanceKm,
-        items[]{
-          quantity,
-          price,
-          note,
-          product->{
-            name,
-            vendor->{ name, address, phone, latitude, longitude }
-          }
-        }
-      }`,
-      { orderNumber },
-      { cache: 'no-store' }
-    )
+    const ord = await fetchOrderForPickup(orderNumber)
     if (!ord) return { success: false }
 
     const map = new Map<string, PickupLocationGroup>()
@@ -1497,108 +1244,11 @@ export async function getOrderPickupDetails(orderNumber: string) {
         paymentMethod: ord.paymentMethod,
         totalAmount: ord.totalAmount,
         sellerSubtotal: Number(ord.productSubtotal) || fallbackSubtotal,
-        shippingDistanceKm:
-          typeof ord.shippingDistanceKm === 'number' ? ord.shippingDistanceKm : null,
+        shippingDistanceKm: ord.shippingDistanceKm,
         pickups: Array.from(map.values()),
       },
     }
   } catch {
     return { success: false }
-  }
-}
-
-export async function cancelVendorItemsInOrder(params: {
-  orderId: string
-  vendorId: string
-  cancelledBy: 'vendor' | 'admin'
-  reason?: string
-}) {
-  try {
-    const cleanOrderId = params.orderId.replace(/^drafts\./, '')
-    const cleanVendorId = params.vendorId.replace(/^drafts\./, '')
-    const reason = (params.reason || 'Dibatalkan oleh toko').trim()
-
-    const [order, settings] = await Promise.all([
-      writeClient.fetch<any>(
-        `*[_type == "order" && _id == $id][0]{
-          _id,
-          _rev,
-          orderNumber,
-          status,
-          shippingFee,
-          dusun,
-          deliveryAddress,
-          items[]{
-            ...,
-            "vendorId": product->vendor->_id,
-            "vendorDusun": product->vendor->dusun,
-            "vendorAddress": product->vendor->address
-          }
-        }`,
-        { id: cleanOrderId },
-        { cache: 'no-store' }
-      ),
-      writeClient.fetch(APP_SETTINGS_QUERY, {}, { cache: 'no-store' }),
-    ])
-
-    if (!order) return { success: false, error: 'Pesanan tidak ditemukan.' }
-    if (['completed', 'cancelled'].includes(order.status)) {
-      return { success: false, error: 'Pesanan sudah selesai atau dibatalkan.' }
-    }
-
-    const mappedItems = (order.items || []).map((it: any) => ({
-      ...it,
-      vendorId: it.vendorId ? String(it.vendorId).replace(/^drafts\./, '') : null,
-      vendorDusun: resolvePadukuhan({ dusun: it.vendorDusun, address: it.vendorAddress }),
-    }))
-
-    const res = computePartialCancel({
-      items: mappedItems,
-      targetVendorId: cleanVendorId,
-      buyerDusun: resolvePadukuhan({ dusun: order.dusun, address: order.deliveryAddress }),
-      oldShippingFee: Number(order.shippingFee || 0),
-      shippingMode: resolveShippingMode(settings),
-      config: settings,
-      cancelledBy: params.cancelledBy,
-      reason,
-    })
-
-    if (res.cancelledCount === 0) {
-      return { success: false, error: 'Tidak ada item aktif dari toko ini pada pesanan tersebut.' }
-    }
-
-    const cleanItems = res.nextItems.map((it) => {
-      const { vendorId: _v, vendorDusun: _vd, vendorAddress: _va, ...rest } = it
-      return rest
-    })
-
-    const patch = writeClient.patch(order._id).ifRevisionId(order._rev)
-    if (res.allCancelled) {
-      patch.set({
-        items: cleanItems,
-        status: 'cancelled',
-        cancellationReason: reason,
-      })
-    } else {
-      patch.set({
-        items: cleanItems,
-        productSubtotal: res.newProductSubtotal,
-        shippingFee: res.newShippingFee,
-        totalAmount: res.newTotalAmount,
-        courierCommissionAmount: res.newCourierCommissionAmount,
-        kalurahanFeeAmount: res.newKalurahanFeeAmount,
-      })
-    }
-
-    await patch.commit()
-    return {
-      success: true,
-      allCancelled: res.allCancelled,
-      newTotalAmount: res.newTotalAmount,
-      newShippingFee: res.newShippingFee,
-    }
-  } catch (err: any) {
-    console.error('cancelVendorItemsInOrder error:', err)
-    return { success: false, error: err?.message || 'Gagal membatalkan item toko.' }
   }
 }

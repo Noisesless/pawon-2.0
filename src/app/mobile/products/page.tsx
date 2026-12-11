@@ -1,5 +1,4 @@
-import { sanityFetch } from "@/sanity/lib/live";
-import { STOREFRONT_PRODUCTS_QUERY, CATEGORIES_QUERY } from "@/sanity/lib/queries";
+import { getProducts, getCategories } from "@/db/queries";
 import { getActiveProductFilterCategories } from "@/lib/categories";
 import ProductCard from "@/components/ProductCard";
 import SearchFilter from "@/components/SearchFilter";
@@ -18,17 +17,14 @@ interface Props {
 export default async function MobileProductsPage({ searchParams }: Props) {
   const { q: search, category } = await searchParams;
 
-  const [{ data: products }, { data: categories }] = await Promise.all([
-    sanityFetch({ 
-      query: STOREFRONT_PRODUCTS_QUERY,
-      params: { 
-        search: search || null,
-        category: category || null,
-        minPrice: null,
-        maxPrice: null
-      } 
-    }) as Promise<{ data: Product[] }>,
-    sanityFetch({ query: CATEGORIES_QUERY }) as Promise<{ data: Category[] }>
+  const [products, categories] = await Promise.all([
+    getProducts({
+      search: search || null,
+      category: category || null,
+      minPrice: null,
+      maxPrice: null,
+    }) as Promise<Product[]>,
+    getCategories() as Promise<Category[]>,
   ]);
 
   const productCategories = getActiveProductFilterCategories(categories || []);

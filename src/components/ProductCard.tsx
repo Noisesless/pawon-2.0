@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
-import { urlFor } from '@/sanity/lib/image'
+import { urlFor } from '@/lib/img'
 import { ShoppingCart, BadgeCheck, CheckCircle2, Flame } from 'lucide-react'
 import RatingBadge from '@/components/RatingBadge'
 import { useCart } from '@/context/CartContext'

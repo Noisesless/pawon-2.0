@@ -115,28 +115,6 @@ export function wibDateHourToIso(dateKey: string, hourWib: number): string {
   return new Date(utcMs).toISOString()
 }
 
-export type PortalHistoryPeriod = 'daily' | 'monthly' | 'yearly'
-
-/**
- * Menghitung batas awal ISO (UTC) untuk filter riwayat harian, bulanan, atau tahunan berbasis WIB.
- */
-export function resolveWibPeriodStartIso(
-  period: PortalHistoryPeriod = 'daily',
-  nowMs: number = Date.now()
-): { startIso: string; periodKey: string } {
-  const wib = getWibParts(nowMs)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  if (period === 'yearly') {
-    const startKey = `${wib.year}-01-01`
-    return { startIso: wibDateHourToIso(startKey, 0), periodKey: String(wib.year) }
-  }
-  if (period === 'monthly') {
-    const monthKey = `${wib.year}-${pad(wib.month)}`
-    return { startIso: wibDateHourToIso(`${monthKey}-01`, 0), periodKey: monthKey }
-  }
-  return { startIso: wibDateHourToIso(wib.dateKey, 0), periodKey: wib.dateKey }
-}
-
 /**
  * Menentukan periode buku harian (WIB) untuk pesanan selesai.
  * Pesanan selesai sebelum jam cutoff (default 16:00 WIB) masuk periode hari itu;
@@ -167,12 +145,12 @@ export function isCutoffPassedForPeriod(
 export function computeOrderFinanceSnapshot(
   order: {
     orderCategory?: string
-    totalAmount?: number
-    shippingFee?: number
-    productSubtotal?: number
-    courierCommissionAmount?: number
-    kalurahanFeeAmount?: number
-    items?: Array<{ price?: number; quantity?: number }>
+    totalAmount?: number | null
+    shippingFee?: number | null
+    productSubtotal?: number | null
+    courierCommissionAmount?: number | null
+    kalurahanFeeAmount?: number | null
+    items?: Array<{ price?: number | null; quantity?: number | null }>
   },
   config: FinanceConfig,
   courierFloatCash?: number

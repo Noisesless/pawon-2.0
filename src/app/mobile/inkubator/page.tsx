@@ -1,7 +1,6 @@
-import { sanityFetch } from "@/sanity/lib/live";
-import { INCUBATOR_SERVICES_QUERY, INCUBATOR_SETTINGS_QUERY } from "@/sanity/lib/queries";
+import { getIncubatorServices, getIncubatorSettings } from "@/db/queries";
 import { IncubatorService } from "@/types";
-import { urlFor } from "@/sanity/lib/image";
+import { urlFor } from "@/lib/img";
 import Image from "next/image";
 import { 
   GraduationCap, 
@@ -30,9 +29,9 @@ const iconMap: Record<string, any> = {
 };
 
 export default async function MobileIncubatorPage() {
-  const [{ data: services }, { data: settings }] = await Promise.all([
-    sanityFetch({ query: INCUBATOR_SERVICES_QUERY }) as Promise<{ data: IncubatorService[] }>,
-    sanityFetch({ query: INCUBATOR_SETTINGS_QUERY }) as Promise<{ data: any }>
+  const [services, settings] = await Promise.all([
+    getIncubatorServices() as Promise<IncubatorService[]>,
+    getIncubatorSettings(),
   ]);
 
   const heroImageUrl = settings?.image ? urlFor(settings.image).width(800).height(1000).url() : null;

@@ -53,13 +53,13 @@ export async function register() {
     }
   }
 
-  // Cek SOP utama 30 detik setelah startup, lalu tiap 30 menit
+  // Cek SOP utama 30 detik setelah startup, lalu tiap 10 menit
   setTimeout(executeSopTick, 30 * 1000)
-  globalState.__pawonSopInterval = setInterval(executeSopTick, 30 * 60 * 1000)
+  globalState.__pawonSopInterval = setInterval(executeSopTick, 10 * 60 * 1000)
 
-  // Cek antrean kurir & QRIS timeout setiap 3 menit
+  // Cek cepat antrean kurir tidak merespons setiap 1 menit
   if (!globalState.__pawonCourierInterval) {
-    globalState.__pawonCourierInterval = setInterval(executeCourierQueueTick, 3 * 60 * 1000)
+    globalState.__pawonCourierInterval = setInterval(executeCourierQueueTick, 60 * 1000)
   }
 
   // Cek tutup buku harian jam 16.00 WIB & tunggakan 2x24 jam setiap 5 menit
@@ -77,6 +77,6 @@ export async function register() {
   }
   if (!globalState.__pawonSettlementInterval) {
     setTimeout(executeSettlementTick, 45 * 1000)
-    globalState.__pawonSettlementInterval = setInterval(executeSettlementTick, 30 * 60 * 1000)
+    globalState.__pawonSettlementInterval = setInterval(executeSettlementTick, 5 * 60 * 1000)
   }
 }

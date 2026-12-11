@@ -1,0 +1,1239 @@
+/**
+ * Write-path SQL (Drizzle) — Fase 2 (ADR-008).
+ * Pengganti writeClient Sanity untuk operasi transaksional: order, customer,
+ * review, registrasi vendor/kurir, dan round-robin kurir.
+ *
+ * Aturan:
+ * - Semua mutasi multi-tulis dibungkus `db.transaction` (ACID).
+ * - `_id` Sanity lama dipetakan ke `String(row.id)` agar kompatibel dengan
+ *   kode yang sudah migrated (Fase 1).
+ * - Guard konkurensi (pengganti `_rev` CAS): `patchOrder(..., expectedStatus)`
+ *   memakai `WHERE status = ?` dan melaporkan konflik bila 0 baris terpengaruh.
+ */
+import { eq, inArray, sql } from 'drizzle-orm'
+import { db } from '@/db'
+import {
+  orders,
+  orderItems,
+  customers,
+  couriers,
+  vendors,
+  products,
+  services,
+  reviews,
+} from '@/db/schema'
+import { getAppSettings } from '@/db/queries'
+import { getWibParts, wibDateHourToIso } from '@/lib/courierFinanceEngine'
+import {
+  GeoPoint,
+  computeVendorOriginPoint,
+  estimateVillageRoadKm,
+  resolveLocationPoint,
+} from '@/lib/shippingCalculator'
+import { normalizePhoneTo62 } from '@/lib/actionToken'
+
+const n = (v: unknown): number | null =>
+  v === null || v === undefined ? null : Number(v)
+const b = (v: unknown): boolean => !!v
+const cleanId = (id?: string | number | null): string =>
+  String(id ?? '').replace(/^drafts\./, '')
+const iso = (d?: Date | string | null): string | null => {
+  if (!d) return null
+  const x = d instanceof Date ? d : new Date(d)
+  return Number.isNaN(x.getTime()) ? null : x.toISOString()
+}
+const dt = (v?: string | null): Date | null => (v ? new Date(v) : null)
+
+// ---------------------------------------------------------------------------
+// Settings (dipakai action layer)
+// ---------------------------------------------------------------------------
+export { getAppSettings }
+
+// ---------------------------------------------------------------------------
+// Product meta untuk checkout (status toko + stok + titik vendor)
+// ---------------------------------------------------------------------------
+export interface ProductOrderMeta {
+  id: number
+  name: string
+  stock: number
+  vendor: {
+    id: number
+    name: string
+    phone: string
+    address?: string | null
+    isOpen: boolean
+    closingMessage?: string | null
+    latitude: number | null
+    longitude: number | null
+  }
+}
+
+export async function fetchProductOrderMeta(
+  productIds: Array<string | number>
+): Promise<ProductOrderMeta[]> {
+  const ids = productIds.map((p) => Number(p)).filter((p) => Number.isFinite(p))
+  if (ids.length === 0) return []
+  const rows = await db
+    .select({
+      id: products.id,
+      name: products.name,
+      stock: products.stock,
+      vendorId: vendors.id,
+      vendorName: vendors.name,
+      vendorPhone: vendors.phone,
+      vendorAddress: vendors.address,
+      vendorIsOpen: vendors.isOpen,
+      vendorClosingMessage: vendors.closingMessage,
+      vendorLatitude: vendors.latitude,
+      vendorLongitude: vendors.longitude,
+    })
+    .from(products)
+    .innerJoin(vendors, eq(vendors.id, products.vendorId))
+    .where(inArray(products.id, ids))
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    stock: r.stock,
+    vendor: {
+      id: r.vendorId,
+      name: r.vendorName,
+      phone: r.vendorPhone,
+      address: r.vendorAddress,
+      isOpen: b(r.vendorIsOpen),
+      closingMessage: r.vendorClosingMessage,
+      latitude: n(r.vendorLatitude),
+      longitude: n(r.vendorLongitude),
+    },
+  }))
+}
+
+export async function fetchVendorPointsForProducts(
+  productIds: Array<string | number>
+): Promise<GeoPoint[]> {
+  const ids = productIds.map((p) => Number(p)).filter((p) => Number.isFinite(p))
+  if (ids.length === 0) return []
+  const rows = await db
+    .selectDistinct({
+      lat: vendors.latitude,
+      lng: vendors.longitude,
+    })
+    .from(products)
+    .innerJoin(vendors, eq(vendors.id, products.vendorId))
+    .where(inArray(products.id, ids))
+  return rows
+    .map((r) => ({ lat: n(r.lat), lng: n(r.lng) }))
+    .filter((p): p is GeoPoint => typeof p.lat === 'number' && typeof p.lng === 'number')
+}
+
+// ---------------------------------------------------------------------------
+// Pembuatan order (transaksi: order + order_items)
+// ---------------------------------------------------------------------------
+export interface CreateOrderItemInput {
+  productId: number | null
+  quantity: number
+  price: number
+  note?: string
+  productName?: string
+  vendorName?: string
+}
+
+export interface CreateOrderInput {
+  orderNumber: string
+  orderCategory: 'product' | 'service'
+  customerName: string
+  customerPhone: string
+  deliveryAddress: string
+  totalAmount: number
+  shippingFee: number
+  productSubtotal: number
+  courierCommissionAmount: number
+  kalurahanFeeAmount: number
+  exceededFloatCash: boolean
+  paymentMethod: string
+  status: string
+  customerId?: string | number | null
+  serviceId?: string | number | null
+  serviceDate?: Date | null
+  courierId?: string | number | null
+  courierOfferedAt?: Date | null
+  processingAt?: Date | null
+  estimatedPrepMinutes?: number | null
+  estimatedDeliveryMinutes?: number | null
+  shippingDistanceKm?: number | null
+  isDistanceBasedShipping?: boolean
+  destinationLat?: number | null
+  destinationLng?: number | null
+  items: CreateOrderItemInput[]
+}
+
+export async function createProductOrderTx(
+  input: CreateOrderInput
+): Promise<{ orderId: string; orderNumber: string }> {
+  const result = await db.transaction(async (tx) => {
+    const customerIdNum =
+      input.customerId != null && input.customerId !== ''
+        ? Number(input.customerId)
+        : null
+    const courierIdNum =
+      input.courierId != null && input.courierId !== ''
+        ? Number(input.courierId)
+        : null
+    const serviceIdNum =
+      input.serviceId != null && input.serviceId !== ''
+        ? Number(input.serviceId)
+        : null
+    const insRes: any = await tx.insert(orders).values({
+      orderNumber: input.orderNumber,
+      orderCategory: input.orderCategory,
+      customerName: input.customerName,
+      customerPhone: input.customerPhone,
+      deliveryAddress: input.deliveryAddress,
+      totalAmount: String(input.totalAmount),
+      shippingFee: String(input.shippingFee),
+      productSubtotal: String(input.productSubtotal),
+      courierCommissionAmount: String(input.courierCommissionAmount),
+      kalurahanFeeAmount: String(input.kalurahanFeeAmount),
+      exceededFloatCash: input.exceededFloatCash,
+      paymentMethod: input.paymentMethod,
+      paymentStatus: 'unpaid',
+      status: input.status,
+      customerId: customerIdNum != null && Number.isFinite(customerIdNum) ? customerIdNum : undefined,
+      serviceId: serviceIdNum != null && Number.isFinite(serviceIdNum) ? serviceIdNum : undefined,
+      serviceDate: input.serviceDate ?? undefined,
+      courierId: courierIdNum != null && Number.isFinite(courierIdNum) ? courierIdNum : undefined,
+      courierOfferedAt: input.courierOfferedAt ?? undefined,
+      processingAt: input.processingAt ?? undefined,
+      estimatedPrepMinutes: input.estimatedPrepMinutes ?? undefined,
+      estimatedDeliveryMinutes: input.estimatedDeliveryMinutes ?? undefined,
+      shippingDistanceKm:
+        input.shippingDistanceKm !== null && input.shippingDistanceKm !== undefined
+          ? String(input.shippingDistanceKm)
+          : undefined,
+      isDistanceBasedShipping: !!input.isDistanceBasedShipping,
+      destinationLat:
+        input.destinationLat !== null && input.destinationLat !== undefined
+          ? String(input.destinationLat)
+          : undefined,
+      destinationLng:
+        input.destinationLng !== null && input.destinationLng !== undefined
+          ? String(input.destinationLng)
+          : undefined,
+      rejectedCourierIds: [],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    })
+    const orderId = Number(insRes?.insertId ?? insRes?.[0]?.insertId)
+    if (!Number.isFinite(orderId)) {
+      throw new Error('Gagal membuat order: insertId tidak valid')
+    }
+
+    if (input.items.length > 0) {
+      await tx.insert(orderItems).values(
+        input.items.map((it) => ({
+          orderId,
+          productId: it.productId,
+          quantity: it.quantity,
+          price: String(it.price),
+          note: it.note || null,
+          productNameSnapshot: it.productName || null,
+          vendorNameSnapshot: it.vendorName || null,
+        }))
+      )
+    }
+    return orderId
+  })
+  return { orderId: String(result), orderNumber: input.orderNumber }
+}
+
+// ---------------------------------------------------------------------------
+// Patch order dengan guard status (pengganti _rev CAS)
+// ---------------------------------------------------------------------------
+const PATCHABLE_COLUMNS: Record<string, string> = {
+  status: 'status',
+  paymentStatus: 'payment_status',
+  courierId: 'courier_id',
+  courierOfferedAt: 'courier_offered_at',
+  rejectedCourierIds: 'rejected_courier_ids',
+  processingAt: 'processing_at',
+  acceptedAt: 'accepted_at',
+  deliveringAt: 'delivering_at',
+  deliveredAt: 'delivered_at',
+  completedAt: 'completed_at',
+  cancellationReason: 'cancellation_reason',
+  refundRequestedAt: 'refund_requested_at',
+  productSubtotal: 'product_subtotal',
+  courierCommissionAmount: 'courier_commission_amount',
+  kalurahanFeeAmount: 'kalurahan_fee_amount',
+  exceededFloatCash: 'exceeded_float_cash',
+  estimatedPrepMinutes: 'estimated_prep_minutes',
+  estimatedDeliveryMinutes: 'estimated_delivery_minutes',
+  shippingDistanceKm: 'shipping_distance_km',
+  isDistanceBasedShipping: 'is_distance_based_shipping',
+  destinationLat: 'destination_lat',
+  destinationLng: 'destination_lng',
+  courierNotes: 'courier_notes',
+  autoResolutionReason: 'auto_resolution_reason',
+  settlementId: 'settlement_id',
+  hasSubmittedReview: 'has_submitted_review',
+}
+
+function toDbValue(key: string, value: unknown): unknown {
+  if (value === undefined) return null
+  if (key === 'rejectedCourierIds') return JSON.stringify(Array.isArray(value) ? value : [])
+  if (key === 'exceededFloatCash' || key === 'isDistanceBasedShipping') return !!value
+  if (
+    ['productSubtotal', 'courierCommissionAmount', 'kalurahanFeeAmount', 'shippingDistanceKm', 'destinationLat', 'destinationLng'].includes(key)
+  ) {
+    return value === null ? null : String(value)
+  }
+  if (
+    ['courierOfferedAt', 'processingAt', 'acceptedAt', 'deliveringAt', 'deliveredAt', 'completedAt', 'refundRequestedAt'].includes(key)
+  ) {
+    return value === null ? null : dt(String(value)) ?? new Date(String(value))
+  }
+  return value
+}
+
+export async function patchOrder(
+  orderId: string | number,
+  updates: Record<string, unknown>,
+  expectedStatus?: string | null
+): Promise<{ ok: boolean; conflict?: boolean }> {
+  const id = Number(cleanId(String(orderId)))
+  if (!Number.isFinite(id)) return { ok: false }
+
+  const fragments = []
+  for (const [key, value] of Object.entries(updates)) {
+    const col = PATCHABLE_COLUMNS[key]
+    if (!col) continue
+    fragments.push(sql`${sql.raw(col)} = ${toDbValue(key, value) as any}`)
+  }
+  if (fragments.length === 0) return { ok: false }
+
+  const setSql = sql.join(fragments, sql`, `)
+  const guard = expectedStatus ? sql`AND status = ${expectedStatus}` : sql``
+  const result: any = await db.execute(
+    sql`UPDATE orders SET ${setSql}, updated_at = NOW() WHERE id = ${id} ${guard}`
+  )
+  const affected = result?.affectedRows ?? result?.[0]?.affectedRows ?? 0
+  if (affected === 0) {
+    return expectedStatus ? { ok: false, conflict: true } : { ok: false }
+  }
+  return { ok: true }
+}
+
+/**
+ * Finalisasi order selesai dalam satu transaksi ACID:
+ * update status + finance snapshot, inkrementasi rekor transaksi pembeli,
+ * dan pengurangan stok (GREATEST agar tidak pernah negatif).
+ */
+export async function finalizeCompletedOrderTx(
+  orderId: string | number,
+  updates: Record<string, unknown>,
+  customerId: string | number | null,
+  items: Array<{ productId: number | null; quantity: number }>,
+  expectedStatus?: string | null
+): Promise<{ ok: boolean; conflict?: boolean }> {
+  const id = Number(cleanId(String(orderId)))
+  if (!Number.isFinite(id)) return { ok: false }
+
+  const fragments = []
+  for (const [key, value] of Object.entries(updates)) {
+    const col = PATCHABLE_COLUMNS[key]
+    if (!col) continue
+    fragments.push(sql`${sql.raw(col)} = ${toDbValue(key, value) as any}`)
+  }
+  if (fragments.length === 0) return { ok: false }
+  const setSql = sql.join(fragments, sql`, `)
+
+  const result = await db.transaction(async (tx) => {
+    const guard = expectedStatus ? sql`AND status = ${expectedStatus}` : sql``
+    const upd: any = await tx.execute(
+      sql`UPDATE orders SET ${setSql}, updated_at = NOW() WHERE id = ${id} ${guard}`
+    )
+    const affected = upd?.affectedRows ?? upd?.[0]?.affectedRows ?? 0
+    if (affected === 0) return { ok: false, conflict: false }
+
+    const custId = Number(customerId ?? 0)
+    if (Number.isFinite(custId) && custId > 0) {
+      await tx.execute(
+        sql`UPDATE customers SET successful_orders = successful_orders + 1, updated_at = NOW() WHERE id = ${custId}`
+      )
+    }
+    for (const it of items) {
+      const pid = Number(it.productId ?? 0)
+      const qty = Number(it.quantity) || 0
+      if (Number.isFinite(pid) && pid > 0 && qty > 0) {
+        await tx.execute(
+          sql`UPDATE products SET stock = GREATEST(stock - ${qty}, 0) WHERE id = ${pid}`
+        )
+      }
+    }
+    return { ok: true, conflict: false }
+  })
+  return result as { ok: boolean; conflict?: boolean }
+}
+
+// ---------------------------------------------------------------------------
+// Pembacaan order untuk lifecycle / track / pickup / review
+// ---------------------------------------------------------------------------
+export interface LifecycleItem {
+  quantity: number
+  price: number
+  note?: string
+  product: {
+    _id: string
+    name: string
+    stock: number
+    vendor: {
+      _id: string
+      phone: string
+      name: string
+      address?: string | null
+      latitude: number | null
+      longitude: number | null
+    }
+  } | null
+}
+
+export interface LifecycleOrder {
+  _id: string
+  _createdAt: string
+  _updatedAt: string
+  orderNumber: string
+  orderCategory: string
+  customerName: string
+  customerPhone: string
+  deliveryAddress: string
+  totalAmount: number
+  shippingFee: number
+  productSubtotal: number | null
+  courierCommissionAmount: number | null
+  kalurahanFeeAmount: number | null
+  exceededFloatCash: boolean
+  paymentMethod: string
+  paymentStatus: string
+  status: string
+  courierOfferedAt: string | null
+  rejectedCourierIds: string[]
+  customerId: string | null
+  courier: {
+    _id: string
+    phone: string
+    name: string
+    customFloatCash: number | null
+    vehicleInfo: string | null
+    plateNumber: string | null
+  } | null
+  items: LifecycleItem[]
+  completedAt: string | null
+}
+
+export async function fetchLifecycleOrder(
+  orderNumber: string
+): Promise<LifecycleOrder | null> {
+  const [order] = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.orderNumber, orderNumber))
+    .limit(1)
+  if (!order) return null
+
+  const itemRows = await db
+    .select({
+      quantity: orderItems.quantity,
+      price: orderItems.price,
+      note: orderItems.note,
+      productId: products.id,
+      productName: products.name,
+      stock: products.stock,
+      vendorId: vendors.id,
+      vendorName: vendors.name,
+      vendorPhone: vendors.phone,
+      vendorAddress: vendors.address,
+      vendorLat: vendors.latitude,
+      vendorLng: vendors.longitude,
+    })
+    .from(orderItems)
+    .leftJoin(products, eq(orderItems.productId, products.id))
+    .leftJoin(vendors, eq(products.vendorId, vendors.id))
+    .where(eq(orderItems.orderId, order.id))
+
+  let courier = null
+  if (order.courierId) {
+    const [c] = await db
+      .select({
+        id: couriers.id,
+        phone: couriers.phone,
+        name: couriers.name,
+        customFloatCash: couriers.customFloatCash,
+        vehicleInfo: couriers.vehicleInfo,
+        plateNumber: couriers.plateNumber,
+      })
+      .from(couriers)
+      .where(eq(couriers.id, order.courierId))
+      .limit(1)
+    if (c) {
+      courier = {
+        _id: String(c.id),
+        phone: c.phone,
+        name: c.name,
+        customFloatCash: n(c.customFloatCash),
+        vehicleInfo: c.vehicleInfo,
+        plateNumber: c.plateNumber,
+      }
+    }
+  }
+
+  const rejected = Array.isArray(order.rejectedCourierIds)
+    ? order.rejectedCourierIds.map((v: unknown) => String(v))
+    : []
+
+  return {
+    _id: String(order.id),
+    _createdAt: iso(order.createdAt) || new Date().toISOString(),
+    _updatedAt: iso(order.updatedAt) || new Date().toISOString(),
+    orderNumber: order.orderNumber,
+    orderCategory: order.orderCategory,
+    customerName: order.customerName,
+    customerPhone: order.customerPhone,
+    deliveryAddress: order.deliveryAddress,
+    totalAmount: n(order.totalAmount) ?? 0,
+    shippingFee: n(order.shippingFee) ?? 0,
+    productSubtotal: n(order.productSubtotal),
+    courierCommissionAmount: n(order.courierCommissionAmount),
+    kalurahanFeeAmount: n(order.kalurahanFeeAmount),
+    exceededFloatCash: b(order.exceededFloatCash),
+    paymentMethod: order.paymentMethod,
+    paymentStatus: order.paymentStatus,
+    status: order.status,
+    courierOfferedAt: iso(order.courierOfferedAt),
+    rejectedCourierIds: rejected,
+    customerId: order.customerId ? String(order.customerId) : null,
+    courier,
+    items: itemRows.map((r) => ({
+      quantity: r.quantity,
+      price: n(r.price) ?? 0,
+      note: r.note || undefined,
+      product: r.productId
+        ? {
+            _id: String(r.productId),
+            name: r.productName || 'Produk',
+            stock: r.stock ?? 0,
+            vendor: {
+              _id: r.vendorId ? String(r.vendorId) : '',
+              phone: r.vendorPhone || '',
+              name: r.vendorName || 'Lapak UMKM',
+              address: r.vendorAddress,
+              latitude: n(r.vendorLat),
+              longitude: n(r.vendorLng),
+            },
+          }
+        : null,
+    })),
+    completedAt: iso(order.completedAt),
+  }
+}
+
+export async function fetchOrderNumberById(
+  orderId: string | number
+): Promise<string | null> {
+  const id = Number(cleanId(String(orderId)))
+  if (!Number.isFinite(id)) return null
+  const [row] = await db
+    .select({ orderNumber: orders.orderNumber })
+    .from(orders)
+    .where(eq(orders.id, id))
+    .limit(1)
+  return row?.orderNumber ?? null
+}
+
+export async function fetchOrderPaymentStatus(
+  orderNumber: string
+): Promise<{ status: string; paymentStatus: string } | null> {
+  const [row] = await db
+    .select({ status: orders.status, paymentStatus: orders.paymentStatus })
+    .from(orders)
+    .where(eq(orders.orderNumber, orderNumber))
+    .limit(1)
+  return row ?? null
+}
+
+export interface PickupOrderView {
+  orderNumber: string
+  customerName: string
+  customerPhone: string
+  deliveryAddress: string
+  paymentMethod: string
+  totalAmount: number
+  productSubtotal: number | null
+  shippingDistanceKm: number | null
+  items: Array<{
+    quantity: number
+    price: number
+    note?: string
+    product: {
+      name: string
+      vendor: {
+        name: string
+        address?: string | null
+        phone: string
+        latitude: number | null
+        longitude: number | null
+      }
+    } | null
+  }>
+}
+
+export async function fetchOrderForPickup(
+  orderNumber: string
+): Promise<PickupOrderView | null> {
+  const [order] = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.orderNumber, orderNumber))
+    .limit(1)
+  if (!order) return null
+  const itemRows = await db
+    .select({
+      quantity: orderItems.quantity,
+      price: orderItems.price,
+      note: orderItems.note,
+      productName: products.name,
+      vendorName: vendors.name,
+      vendorAddress: vendors.address,
+      vendorPhone: vendors.phone,
+      vendorLat: vendors.latitude,
+      vendorLng: vendors.longitude,
+    })
+    .from(orderItems)
+    .leftJoin(products, eq(orderItems.productId, products.id))
+    .leftJoin(vendors, eq(products.vendorId, vendors.id))
+    .where(eq(orderItems.orderId, order.id))
+
+  return {
+    orderNumber: order.orderNumber,
+    customerName: order.customerName,
+    customerPhone: order.customerPhone,
+    deliveryAddress: order.deliveryAddress,
+    paymentMethod: order.paymentMethod,
+    totalAmount: n(order.totalAmount) ?? 0,
+    productSubtotal: n(order.productSubtotal),
+    shippingDistanceKm: n(order.shippingDistanceKm),
+    items: itemRows.map((r) => ({
+      quantity: r.quantity,
+      price: n(r.price) ?? 0,
+      note: r.note || undefined,
+      product: r.productName
+        ? {
+            name: r.productName,
+            vendor: {
+              name: r.vendorName || 'Lapak UMKM',
+              address: r.vendorAddress,
+              phone: r.vendorPhone || '',
+              latitude: n(r.vendorLat),
+              longitude: n(r.vendorLng),
+            },
+          }
+        : null,
+    })),
+  }
+}
+
+export interface ReviewOrderView {
+  id: number
+  orderNumber: string
+  status: string
+  orderCategory: string
+  customerName: string
+  customerPhone: string
+  hasSubmittedReview: boolean
+  courierId: number | null
+}
+
+export async function fetchOrderForReview(
+  orderNumber: string
+): Promise<ReviewOrderView | null> {
+  const [row] = await db
+    .select({
+      id: orders.id,
+      orderNumber: orders.orderNumber,
+      status: orders.status,
+      orderCategory: orders.orderCategory,
+      customerName: orders.customerName,
+      customerPhone: orders.customerPhone,
+      hasSubmittedReview: orders.hasSubmittedReview,
+      courierId: orders.courierId,
+    })
+    .from(orders)
+    .where(eq(orders.orderNumber, orderNumber))
+    .limit(1)
+  return row ?? null
+}
+
+// ---------------------------------------------------------------------------
+// Round-robin kurir (SQL) — pengganti pickNextRoundRobinCourier Sanity/_rev CAS
+// ---------------------------------------------------------------------------
+export interface RoundRobinCourier {
+  _id: string
+  name: string
+  phone: string
+  lastAssignedAt: string
+  distanceKm: number | null
+}
+
+export interface RoundRobinResult {
+  courier: RoundRobinCourier | null
+  totalActiveCount: number
+  remainingCount: number
+  busyCount: number
+}
+
+export interface RoundRobinOptions {
+  vendorPoints?: Array<GeoPoint | { latitude?: number | null; longitude?: number | null } | null | undefined>
+  zoneRadiusKm?: number
+  nowMs?: number
+}
+
+export async function pickNextRoundRobinCourierSql(
+  excludedIds: string[] = [],
+  preferredCourierId?: string,
+  options?: RoundRobinOptions
+): Promise<RoundRobinResult> {
+  const cleanExcluded = new Set(excludedIds.map((id) => cleanId(id)))
+  const nowMs = typeof options?.nowMs === 'number' ? options.nowMs : Date.now()
+  const zoneRadiusKm =
+    typeof options?.zoneRadiusKm === 'number' && options.zoneRadiusKm > 0
+      ? options.zoneRadiusKm
+      : 1.5
+  const wibDateKey = getWibParts(nowMs).dateKey
+  const startOfDayIso = wibDateHourToIso(wibDateKey, 0)
+  const startOfDayMs = new Date(startOfDayIso).getTime()
+
+  const vendorOrigin = options?.vendorPoints
+    ? computeVendorOriginPoint(options.vendorPoints as GeoPoint[])
+    : null
+
+  const allCouriers = await db
+    .select({
+      id: couriers.id,
+      name: couriers.name,
+      phone: couriers.phone,
+      address: couriers.address,
+      dusun: couriers.dusun,
+      latitude: couriers.latitude,
+      longitude: couriers.longitude,
+      isActive: couriers.isActive,
+      status: couriers.status,
+      isSettlementBlocked: couriers.isSettlementBlocked,
+      lastAssignedAt: couriers.lastAssignedAt,
+      createdAt: couriers.createdAt,
+    })
+    .from(couriers)
+
+  const activeOrders = await db
+    .select({
+      id: orders.id,
+      orderNumber: orders.orderNumber,
+      status: orders.status,
+      orderCategory: orders.orderCategory,
+      courierOfferedAt: orders.courierOfferedAt,
+      courierId: orders.courierId,
+    })
+    .from(orders)
+    .where(
+      sql`order_category != 'service' AND courier_id IS NOT NULL AND (status IN ('accepted','shipped','delivering') OR (status = 'processing' AND courier_offered_at IS NULL))`
+    )
+
+  const busyMap = new Map<string, { id: number; orderNumber: string }>()
+  for (const ord of activeOrders) {
+    const cid = String(ord.courierId)
+    if (!busyMap.has(cid)) busyMap.set(cid, ord)
+  }
+
+  const todayCountByCourier = new Map<string, number>()
+  if (vendorOrigin) {
+    const completedToday = await db
+      .select({
+        courierId: orders.courierId,
+        completedAt: orders.completedAt,
+        updatedAt: orders.updatedAt,
+        createdAt: orders.createdAt,
+      })
+      .from(orders)
+      .where(
+        sql`status = 'completed' AND order_category != 'service' AND courier_id IS NOT NULL`
+      )
+    for (const ord of completedToday) {
+      const cid = String(ord.courierId)
+      const tsMs = new Date(
+        ord.completedAt || ord.updatedAt || ord.createdAt || 0
+      ).getTime()
+      if (Number.isNaN(tsMs) || tsMs < startOfDayMs) continue
+      todayCountByCourier.set(cid, (todayCountByCourier.get(cid) || 0) + 1)
+    }
+  }
+
+  const distanceByCourier = new Map<string, number | null>()
+  if (vendorOrigin) {
+    for (const c of allCouriers) {
+      const pt = resolveLocationPoint({
+        latitude: n(c.latitude),
+        longitude: n(c.longitude),
+        dusun: c.dusun,
+        address: c.address,
+      })
+      distanceByCourier.set(
+        String(c.id),
+        pt ? estimateVillageRoadKm(vendorOrigin, pt) : null
+      )
+    }
+  }
+
+  const compareLastAssigned = (a: (typeof allCouriers)[number], b2: (typeof allCouriers)[number]) => {
+    const ta = a.lastAssignedAt ? new Date(a.lastAssignedAt).getTime() : 0
+    const tb = b2.lastAssignedAt ? new Date(b2.lastAssignedAt).getTime() : 0
+    if (ta !== tb) return ta - tb
+    const ca = a.createdAt ? new Date(a.createdAt).getTime() : 0
+    const cb = b2.createdAt ? new Date(b2.createdAt).getTime() : 0
+    return ca - cb
+  }
+
+  const activePool = allCouriers
+    .filter(
+      (c) =>
+        b(c.isActive) &&
+        c.status !== 'inactive' &&
+        !b(c.isSettlementBlocked) &&
+        Boolean(normalizePhoneTo62(c.phone || ''))
+    )
+    .sort((a, c) => {
+      if (!vendorOrigin) return compareLastAssigned(a, c)
+      const idA = String(a.id)
+      const idB = String(c.id)
+      const distA = distanceByCourier.get(idA) ?? null
+      const distB = distanceByCourier.get(idB) ?? null
+      const tierA = distA === null ? 2 : distA <= zoneRadiusKm ? 0 : 1
+      const tierB = distB === null ? 2 : distB <= zoneRadiusKm ? 0 : 1
+      if (tierA !== tierB) return tierA - tierB
+      if (tierA === 1 && distA !== null && distB !== null && distA !== distB) {
+        return distA - distB
+      }
+      const countA = todayCountByCourier.get(idA) || 0
+      const countB = todayCountByCourier.get(idB) || 0
+      if (countA !== countB) return countA - countB
+      return compareLastAssigned(a, c)
+    })
+
+  const availablePool = activePool.filter(
+    (c) => !cleanExcluded.has(String(c.id))
+  )
+  const idlePool = availablePool.filter((c) => !busyMap.has(String(c.id)))
+  const busyCount = activePool.filter((c) => busyMap.has(String(c.id))).length
+
+  let chosen: (typeof allCouriers)[number] | null = null
+  if (preferredCourierId) {
+    const cleanPref = cleanId(preferredCourierId)
+    chosen = availablePool.find((c) => String(c.id) === cleanPref) || null
+  }
+  if (!chosen && idlePool.length > 0) {
+    chosen = idlePool[0]
+  }
+
+  if (!chosen) {
+    return {
+      courier: null,
+      totalActiveCount: activePool.length,
+      remainingCount: 0,
+      busyCount,
+    }
+  }
+
+  const nowIso = new Date(nowMs).toISOString()
+  await db
+    .update(couriers)
+    .set({ lastAssignedAt: new Date(nowMs) })
+    .where(eq(couriers.id, chosen.id))
+
+  const chosenDist = distanceByCourier.get(String(chosen.id))
+  return {
+    courier: {
+      _id: String(chosen.id),
+      name: chosen.name || 'Kurir PAWON',
+      phone: chosen.phone,
+      lastAssignedAt: nowIso,
+      distanceKm: typeof chosenDist === 'number' ? Math.round(chosenDist * 100) / 100 : null,
+    },
+    totalActiveCount: activePool.length,
+    remainingCount: idlePool.length,
+    busyCount,
+  }
+}
+
+/**
+ * Pesanan yang sedang mengunci kurir (untuk validasi "satu order aktif per kurir").
+ */
+export async function fetchLockingCourierOrders(): Promise<
+  Array<{
+    _id: string
+    orderNumber: string
+    status: string
+    orderCategory: string
+    courierOfferedAt: string | null
+    courierId: string | null
+  }>
+> {
+  const rows = await db
+    .select({
+      id: orders.id,
+      orderNumber: orders.orderNumber,
+      status: orders.status,
+      orderCategory: orders.orderCategory,
+      courierOfferedAt: orders.courierOfferedAt,
+      courierId: orders.courierId,
+    })
+    .from(orders)
+    .where(
+      sql`order_category != 'service' AND courier_id IS NOT NULL AND (status IN ('accepted','shipped','delivering') OR (status = 'processing' AND courier_offered_at IS NULL))`
+    )
+  return rows.map((r) => ({
+    _id: String(r.id),
+    orderNumber: r.orderNumber,
+    status: r.status,
+    orderCategory: r.orderCategory,
+    courierOfferedAt: iso(r.courierOfferedAt),
+    courierId: r.courierId ? String(r.courierId) : null,
+  }))
+}
+
+// ---------------------------------------------------------------------------
+// Customer
+// ---------------------------------------------------------------------------
+export interface CustomerRow {
+  _id: string
+  name: string
+  phone: string
+  address?: string | null
+  pin?: string | null
+  isVerified: boolean
+  successfulOrders: number
+  failedOrders: number
+}
+
+function mapCustomer(c: typeof customers.$inferSelect): CustomerRow {
+  return {
+    _id: String(c.id),
+    name: c.name,
+    phone: c.phone,
+    address: c.address,
+    pin: c.pin,
+    isVerified: b(c.isVerified),
+    successfulOrders: c.successfulOrders,
+    failedOrders: c.failedOrders,
+  }
+}
+
+export async function upsertCustomer(
+  name: string,
+  phone: string,
+  address: string
+): Promise<string> {
+  const [existing] = await db
+    .select()
+    .from(customers)
+    .where(eq(customers.phone, phone))
+    .limit(1)
+  if (existing) {
+    if (existing.address !== address || existing.name !== name) {
+      await db
+        .update(customers)
+        .set({ name, address, updatedAt: new Date() })
+        .where(eq(customers.id, existing.id))
+    }
+    return String(existing.id)
+  }
+  const insRes: any = await db.insert(customers).values({
+    name,
+    phone,
+    address,
+    isVerified: false,
+    successfulOrders: 0,
+    failedOrders: 0,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  })
+  return String(insRes?.insertId ?? insRes?.[0]?.insertId)
+}
+
+export async function getCustomerById(id: string | number): Promise<CustomerRow | null> {
+  const cid = Number(cleanId(String(id)))
+  if (!Number.isFinite(cid)) return null
+  const [row] = await db
+    .select()
+    .from(customers)
+    .where(eq(customers.id, cid))
+    .limit(1)
+  return row ? mapCustomer(row) : null
+}
+
+export async function findCustomerByPhones(
+  phones: string[]
+): Promise<CustomerRow | null> {
+  if (phones.length === 0) return null
+  const [row] = await db
+    .select()
+    .from(customers)
+    .where(inArray(customers.phone, phones))
+    .limit(1)
+  return row ? mapCustomer(row) : null
+}
+
+export async function findCustomerByExactPhone(
+  phone: string
+): Promise<CustomerRow | null> {
+  const [row] = await db
+    .select()
+    .from(customers)
+    .where(eq(customers.phone, phone))
+    .limit(1)
+  return row ? mapCustomer(row) : null
+}
+
+export async function updateCustomerPin(
+  customerId: string | number,
+  pin: string
+): Promise<boolean> {
+  const cid = Number(cleanId(String(customerId)))
+  if (!Number.isFinite(cid)) return false
+  await db
+    .update(customers)
+    .set({ pin, updatedAt: new Date() })
+    .where(eq(customers.id, cid))
+  return true
+}
+
+export async function createCustomerFromOrder(
+  name: string,
+  phone: string
+): Promise<string> {
+  const insRes: any = await db.insert(customers).values({
+    name,
+    phone,
+    address: '-',
+    pin: '123456',
+    isVerified: false,
+    successfulOrders: 0,
+    failedOrders: 0,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  })
+  return String(insRes?.insertId ?? insRes?.[0]?.insertId)
+}
+
+export async function findOrderCustomerByPhones(
+  phones: string[]
+): Promise<{ customerName: string; customerPhone: string } | null> {
+  if (phones.length === 0) return null
+  const [row] = await db
+    .select({
+      customerName: orders.customerName,
+      customerPhone: orders.customerPhone,
+    })
+    .from(orders)
+    .where(inArray(orders.customerPhone, phones))
+    .limit(1)
+  return row ?? null
+}
+
+// ---------------------------------------------------------------------------
+// Review
+// ---------------------------------------------------------------------------
+export async function insertReview(input: {
+  orderId: number | null
+  orderNumber: string
+  targetType: 'vendor' | 'courier'
+  vendorId?: number | null
+  courierId?: number | null
+  reviewerName: string
+  reviewerPhone?: string | null
+  rating: number
+  comment?: string | null
+}): Promise<void> {
+  await db.insert(reviews).values({
+    orderId: input.orderId,
+    orderNumber: input.orderNumber,
+    targetType: input.targetType,
+    vendorId: input.vendorId ?? null,
+    courierId: input.courierId ?? null,
+    reviewerName: input.reviewerName,
+    reviewerPhone: input.reviewerPhone ?? null,
+    rating: input.rating,
+    comment: input.comment ?? null,
+    createdAt: new Date(),
+  })
+}
+
+export async function recalcTargetRating(
+  targetType: 'vendor' | 'courier',
+  targetId: string | number
+): Promise<void> {
+  const id = Number(cleanId(String(targetId)))
+  if (!Number.isFinite(id)) return
+  const rows =
+    targetType === 'vendor'
+      ? await db
+          .select({ rating: reviews.rating })
+          .from(reviews)
+          .where(eq(reviews.vendorId, id))
+      : await db
+          .select({ rating: reviews.rating })
+          .from(reviews)
+          .where(eq(reviews.courierId, id))
+  const valid = rows
+    .map((r) => Number(r.rating))
+    .filter((x) => Number.isFinite(x) && x >= 1 && x <= 5)
+  const ratingCount = valid.length
+  const ratingAvg =
+    ratingCount > 0
+      ? Math.round((valid.reduce((acc, x) => acc + x, 0) / ratingCount) * 10) / 10
+      : 0
+  if (targetType === 'vendor') {
+    await db
+      .update(vendors)
+      .set({ ratingAvg: String(ratingAvg), ratingCount, updatedAt: new Date() })
+      .where(eq(vendors.id, id))
+  } else {
+    await db
+      .update(couriers)
+      .set({ ratingAvg: String(ratingAvg), ratingCount, updatedAt: new Date() })
+      .where(eq(couriers.id, id))
+  }
+}
+
+export async function markOrderReviewed(orderId: number): Promise<void> {
+  await db
+    .update(orders)
+    .set({ hasSubmittedReview: true, updatedAt: new Date() })
+    .where(eq(orders.id, orderId))
+}
+
+// ---------------------------------------------------------------------------
+// Registrasi vendor & kurir
+// ---------------------------------------------------------------------------
+export async function insertVendorRegistration(input: {
+  name: string
+  slug: string
+  phone: string
+  address?: string | null
+  description?: string | null
+  businessType: string
+  logo?: string | null
+}): Promise<string> {
+  // Jaga slug unik: tambahkan suffix bila bentrok
+  let slug = input.slug
+  for (let i = 2; i < 100; i++) {
+    const [dup] = await db
+      .select({ id: vendors.id })
+      .from(vendors)
+      .where(eq(vendors.slug, slug))
+      .limit(1)
+    if (!dup) break
+    slug = `${input.slug}-${i}`
+  }
+  const insRes: any = await db.insert(vendors).values({
+    name: input.name,
+    slug,
+    phone: input.phone,
+    address: input.address ?? undefined,
+    description: input.description ?? undefined,
+    logo: input.logo ?? undefined,
+    businessType: input.businessType,
+    isOpen: true,
+    isVerified: false,
+    pin: '123456',
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  })
+  return String(insRes?.insertId ?? insRes?.[0]?.insertId)
+}
+
+export async function insertCourierRegistration(input: {
+  name: string
+  phone: string
+  dusun?: string | null
+  address?: string | null
+  latitude?: number | null
+  longitude?: number | null
+}): Promise<string> {
+  const insRes: any = await db.insert(couriers).values({
+    name: input.name,
+    phone: input.phone,
+    dusun: input.dusun || undefined,
+    address: input.address || undefined,
+    latitude: input.latitude != null ? String(input.latitude) : undefined,
+    longitude: input.longitude != null ? String(input.longitude) : undefined,
+    pin: '123456',
+    isActive: false,
+    status: 'inactive',
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  })
+  return String(insRes?.insertId ?? insRes?.[0]?.insertId)
+}
+
+// ---------------------------------------------------------------------------
+// Service lookup untuk service order
+// ---------------------------------------------------------------------------
+export async function fetchServiceForOrder(serviceId: string | number) {
+  const rawId = cleanId(String(serviceId))
+  let row:
+    | {
+        id: number
+        name: string
+        price: string | null
+        vendorName: string | null
+        vendorPhone: string | null
+      }
+    | undefined
+  const id = Number(rawId)
+  if (Number.isFinite(id)) {
+    ;[row] = await db
+      .select({
+        id: services.id,
+        name: services.name,
+        price: services.price,
+        vendorName: vendors.name,
+        vendorPhone: vendors.phone,
+      })
+      .from(services)
+      .innerJoin(vendors, eq(vendors.id, services.vendorId))
+      .where(eq(services.id, id))
+      .limit(1)
+  }
+  if (!row) {
+    // Fallback id legacy Sanity (non-numerik) via kolom legacy_id
+    ;[row] = await db
+      .select({
+        id: services.id,
+        name: services.name,
+        price: services.price,
+        vendorName: vendors.name,
+        vendorPhone: vendors.phone,
+      })
+      .from(services)
+      .innerJoin(vendors, eq(vendors.id, services.vendorId))
+      .where(eq(services.legacyId, rawId))
+      .limit(1)
+  }
+  if (!row) return null
+  return {
+    _id: String(row.id),
+    name: row.name,
+    price: n(row.price) ?? 0,
+    vendor: {
+      _id: '',
+      name: row.vendorName,
+      phone: row.vendorPhone,
+    },
+  }
+}

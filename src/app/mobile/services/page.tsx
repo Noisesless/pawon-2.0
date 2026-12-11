@@ -1,5 +1,4 @@
-import { sanityFetch } from "@/sanity/lib/live";
-import { SERVICES_QUERY, CATEGORIES_QUERY } from "@/sanity/lib/queries";
+import { getServices, getCategories } from "@/db/queries";
 import { getActiveServiceFilterCategories } from "@/lib/categories";
 import ServiceCard from "@/components/ServiceCard";
 import { Service, Category } from "@/types";
@@ -17,14 +16,9 @@ interface Props {
 export default async function MobileServicesPage({ searchParams }: Props) {
   const { q: search, category } = await searchParams;
 
-  const [{ data: allServices }, { data: categories }] = await Promise.all([
-    sanityFetch({ 
-      query: SERVICES_QUERY,
-      params: { 
-        search: search || null
-      } 
-    }) as Promise<{ data: Service[] }>,
-    sanityFetch({ query: CATEGORIES_QUERY }) as Promise<{ data: Category[] }>
+  const [allServices, categories] = await Promise.all([
+    getServices({ search: search || null }) as Promise<Service[]>,
+    getCategories() as Promise<Category[]>,
   ]);
 
   const serviceCategories = getActiveServiceFilterCategories(categories || []);

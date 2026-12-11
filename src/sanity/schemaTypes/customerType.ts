@@ -48,12 +48,6 @@ export const customerType = defineType({
       readOnly: true,
     }),
     defineField({
-      name: 'dusun',
-      title: 'Padukuhan',
-      type: 'string',
-      description: 'Padukuhan resmi alamat pelanggan di Kalurahan Pondokrejo.',
-    }),
-    defineField({
       name: 'failedOrders',
       title: 'Total COD Gagal (Fiktif)',
       type: 'number',

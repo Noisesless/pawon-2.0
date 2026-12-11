@@ -1,14 +1,11 @@
 'use server'
 
-import { createClient } from 'next-sanity'
+import fs from 'node:fs'
+import path from 'node:path'
+import { insertVendorRegistration } from '@/db/orderRepository'
+import { getAppSettings } from '@/db/queries'
 
-const writeClient = createClient({
-  projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
-  dataset: process.env.NEXT_PUBLIC_SANITY_DATASET,
-  apiVersion: '2026-02-01',
-  useCdn: false,
-  token: process.env.SANITY_API_WRITE_TOKEN,
-})
+const ALLOWED_LOGO_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif'])
 
 export async function registerVendor(formData: FormData) {
   try {
@@ -24,49 +21,41 @@ export async function registerVendor(formData: FormData) {
     }
 
     const slug = name.toLowerCase().replace(/ /g, '-').replace(/[^\w-]+/g, '')
-    
-    let logoAssetId = null
 
-    // Upload Logo jika ada
+    let logoPath: string | null = null
+
+    // Upload logo ke public/uploads (self-host, path disimpan di kolom logo)
     if (logoFile && logoFile.size > 0) {
-      const buffer = Buffer.from(await logoFile.arrayBuffer())
-      const asset = await writeClient.assets.upload('image', buffer, {
-        filename: logoFile.name,
-        contentType: logoFile.type
-      })
-      logoAssetId = asset._id
-    }
-
-    const doc: any = {
-      _type: 'vendor',
-      name,
-      slug: { _type: 'slug', current: slug },
-      phone,
-      pin: '123456',
-      address,
-      description,
-      businessType,
-      isOpen: true,
-      isVerified: false, // Default pending verification in /admin
-    }
-
-    if (logoAssetId) {
-      doc.logo = {
-        _type: 'image',
-        asset: {
-          _type: 'reference',
-          _ref: logoAssetId
-        }
+      const rawExt = (logoFile.name.split('.').pop() || '').toLowerCase()
+      const ext = rawExt.replace(/[^a-z0-9]/g, '')
+      if (!ALLOWED_LOGO_EXT.has(ext)) {
+        return { success: false, error: 'Format logo tidak didukung (jpg/png/webp/gif).' }
       }
+      const baseName =
+        slug.replace(/^-+|-+$/g, '') ||
+        name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') ||
+        'logo'
+      const fileName = `${baseName}-${Date.now()}.${ext}`
+      const uploadDir = path.join(process.cwd(), 'public', 'uploads')
+      fs.mkdirSync(uploadDir, { recursive: true })
+      fs.writeFileSync(path.join(uploadDir, fileName), Buffer.from(await logoFile.arrayBuffer()))
+      logoPath = `/uploads/${fileName}`
     }
 
-    const result = await writeClient.create(doc)
+    const vendorId = await insertVendorRegistration({
+      name,
+      slug,
+      phone,
+      address: address || null,
+      description: description || null,
+      businessType,
+      logo: logoPath,
+    })
 
     // Kirim notifikasi WA ke Admin Pusat bahwa ada pendaftaran UMKM baru
     try {
-      const { APP_SETTINGS_QUERY } = await import('@/sanity/lib/queries')
       const { sendWhatsAppNotification } = await import('@/sanity/lib/whatsapp')
-      const settings = await writeClient.fetch(APP_SETTINGS_QUERY, {}, { cache: 'no-store' })
+      const settings = await getAppSettings()
       const adminPhone = settings?.adminPhone || '+62895325586281'
       await sendWhatsAppNotification(
         adminPhone,
@@ -76,7 +65,7 @@ export async function registerVendor(formData: FormData) {
       console.warn('WA notification for new vendor skipped:', waErr)
     }
 
-    return { success: true, vendorId: result._id }
+    return { success: true, vendorId }
   } catch (error: any) {
     console.error('Vendor registration failed (FULL ERROR):', error)
     return { success: false, error: `Gagal mengirim pendaftaran. Detail: ${error.message}` }

@@ -386,8 +386,6 @@ export const APP_SETTINGS_QUERY = defineQuery(`
     shippingBaseKm,
     shippingExtraFeePerKm,
     shippingMaxFee,
-    shippingMode,
-    shippingCrossDusunFee,
     isQrisEnabled,
     qrisMerchantName,
     qrisNmid,

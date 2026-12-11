@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import { sanityFetch } from "@/sanity/lib/live";
-import { INCUBATOR_SERVICE_BY_SLUG_QUERY } from "@/sanity/lib/queries";
+import { getIncubatorServiceBySlug } from "@/db/queries";
 import { IncubatorService } from "@/types";
 import { notFound } from "next/navigation";
 import { 
@@ -24,10 +23,7 @@ interface Props {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const { data: service } = (await sanityFetch({
-    query: INCUBATOR_SERVICE_BY_SLUG_QUERY,
-    params: { slug },
-  })) as { data: IncubatorService | null };
+  const service = (await getIncubatorServiceBySlug(slug)) as IncubatorService | null;
 
   if (!service) {
     return { title: "Layanan Inkubator Tidak Ditemukan" };
@@ -63,10 +59,7 @@ const iconMap: Record<string, any> = {
 
 export default async function IncubatorDetailPage({ params }: Props) {
   const { slug } = await params;
-  const { data: service } = await sanityFetch({
-    query: INCUBATOR_SERVICE_BY_SLUG_QUERY,
-    params: { slug },
-  }) as { data: (IncubatorService & { adminPhone?: string }) | null };
+  const service = (await getIncubatorServiceBySlug(slug)) as (IncubatorService & { adminPhone?: string }) | null;
 
   if (!service) {
     notFound();

@@ -12,7 +12,6 @@ import {
 import { updateOrderStatus } from '@/app/actions/order'
 import { isOrderLockingCourier } from '@/lib/courierAssigner'
 import { formatWhatsAppNumber } from '@/lib/formatDisplay'
-import type { PortalHistoryPeriod } from '@/lib/courierFinanceEngine'
 import {
   LogOut,
   Power,
@@ -40,13 +39,6 @@ export default function CourierDashboard({ initialData, onLogout }: Props) {
   const [statusMessage, setStatusMessage] = useState(initialData.statusMessage || '')
   const [orders, setOrders] = useState<any[]>([])
   const [todayHistory, setTodayHistory] = useState<any[]>([])
-  const [historyPeriod, setHistoryPeriod] = useState<PortalHistoryPeriod>('daily')
-  const [historyLoading, setHistoryLoading] = useState(false)
-  const [historySummary, setHistorySummary] = useState<{
-    completedCount: number
-    cancelledCount: number
-    totalCommission: number
-  }>({ completedCount: 0, cancelledCount: 0, totalCommission: 0 })
   const [finance, setFinance] = useState<any | null>(null)
   const [loading, setLoading] = useState(true)
   const [updating, setUpdating] = useState(false)
@@ -56,32 +48,17 @@ export default function CourierDashboard({ initialData, onLogout }: Props) {
     fetchOrders()
   }, [])
 
-  const fetchOrders = async (periodOverride?: PortalHistoryPeriod) => {
-    const activePeriod = periodOverride ?? historyPeriod
+  const fetchOrders = async () => {
     setLoading(true)
     const [ordRes, finRes, histRes] = await Promise.all([
       getCourierOrders(initialData._id),
       getCourierFinanceSummary(initialData._id),
-      getCourierDailyHistory(initialData._id, activePeriod),
+      getCourierDailyHistory(initialData._id),
     ])
     if (ordRes.success) setOrders(ordRes.data)
     if (finRes.success) setFinance(finRes.data)
-    if (histRes.success && histRes.data) {
-      setTodayHistory(histRes.data)
-      if (histRes.summary) setHistorySummary(histRes.summary)
-    }
+    if (histRes.success && histRes.data) setTodayHistory(histRes.data)
     setLoading(false)
-  }
-
-  const handleHistoryPeriodChange = async (nextPeriod: PortalHistoryPeriod) => {
-    setHistoryPeriod(nextPeriod)
-    setHistoryLoading(true)
-    const histRes = await getCourierDailyHistory(initialData._id, nextPeriod)
-    if (histRes.success && histRes.data) {
-      setTodayHistory(histRes.data)
-      if (histRes.summary) setHistorySummary(histRes.summary)
-    }
-    setHistoryLoading(false)
   }
 
   const handleStatusUpdate = async () => {
@@ -541,46 +518,21 @@ export default function CourierDashboard({ initialData, onLogout }: Props) {
             </div>
           )}
 
-          {/* Riwayat & Ringkasan Pengantaran (Harian / Bulanan / Tahunan) */}
+          {/* Riwayat Pengantaran Hari Ini */}
           <div className="pt-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <Clock className="w-4 h-4 text-slate-500" />
-                <h3 className="font-black text-slate-800 text-sm">Riwayat Tugas</h3>
-                <div className="inline-flex rounded-xl bg-slate-200/70 p-0.5">
-                  {(['daily', 'monthly', 'yearly'] as const).map((p) => (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => handleHistoryPeriodChange(p)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition-colors ${
-                        historyPeriod === p
-                          ? 'bg-white text-slate-900 shadow-sm'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      {p === 'daily' ? 'Hari Ini' : p === 'monthly' ? 'Bulan Ini' : 'Tahun Ini'}
-                    </button>
-                  ))}
-                </div>
-              </div>
+            <div className="flex items-center justify-between px-1">
               <div className="flex items-center gap-2">
-                <span className="bg-slate-200 text-slate-700 text-[11px] font-black px-2.5 py-1 rounded-full">
-                  {historySummary.completedCount} Selesai
-                </span>
-                <span className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-black px-2.5 py-1 rounded-full">
-                  Upah: Rp{historySummary.totalCommission.toLocaleString('id-ID')}
+                <Clock className="w-4 h-4 text-slate-500" />
+                <h3 className="font-black text-slate-800 text-sm">Riwayat Hari Ini</h3>
+                <span className="bg-slate-200 text-slate-600 text-[10px] font-black px-2 py-0.5 rounded-full">
+                  {todayHistory.length}
                 </span>
               </div>
             </div>
 
-            {historyLoading ? (
-              <div className="bg-white rounded-3xl border border-slate-100 p-5 flex items-center justify-center">
-                <Loader2 className="w-5 h-5 animate-spin text-slate-400" />
-              </div>
-            ) : todayHistory.length === 0 ? (
+            {todayHistory.length === 0 ? (
               <div className="bg-white rounded-3xl border border-slate-100 p-5 text-center text-xs font-bold text-slate-400">
-                Belum ada pengantaran selesai pada periode ini.
+                Belum ada pengantaran selesai hari ini.
               </div>
             ) : (
               <div className="bg-white rounded-3xl border border-slate-100 divide-y divide-slate-100 overflow-hidden">
@@ -592,17 +544,12 @@ export default function CourierDashboard({ initialData, onLogout }: Props) {
                         <div className="flex items-center gap-2">
                           <span className="font-black text-slate-500">{h.orderNumber}</span>
                           <span className="text-[10px] font-bold text-slate-400">
-                            {historyPeriod === 'daily'
-                              ? `${new Date(h.timestamp).toLocaleTimeString('id-ID', {
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                  timeZone: 'Asia/Jakarta',
-                                })} WIB`
-                              : `${new Date(h.timestamp).toLocaleString('id-ID', {
-                                  dateStyle: 'short',
-                                  timeStyle: 'short',
-                                  timeZone: 'Asia/Jakarta',
-                                })} WIB`}
+                            {new Date(h.timestamp).toLocaleTimeString('id-ID', {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              timeZone: 'Asia/Jakarta',
+                            })}{' '}
+                            WIB
                           </span>
                         </div>
                         <p className="font-black text-slate-900 text-sm truncate">

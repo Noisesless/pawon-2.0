@@ -1,6 +1,5 @@
-import { sanityFetch } from "@/sanity/lib/live";
-import { PRODUCT_BY_SLUG_QUERY } from "@/sanity/lib/queries";
-import { urlFor } from "@/sanity/lib/image";
+import { getProductBySlug } from "@/db/queries";
+import { urlFor } from "@/lib/img";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -23,10 +22,7 @@ interface Props {
 export default async function MobileProductPage({ params }: Props) {
   const { slug: slugSegments } = await params;
   const slug = normalizeSlugSegments(slugSegments);
-  const { data: product } = (await sanityFetch({
-    query: PRODUCT_BY_SLUG_QUERY,
-    params: { slug },
-  })) as { data: Product | null };
+  const product = (await getProductBySlug(slug)) as Product | null;
 
   if (!product) {
     notFound();

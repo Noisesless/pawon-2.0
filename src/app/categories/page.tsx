@@ -1,13 +1,12 @@
-import { sanityFetch } from "@/sanity/lib/live";
-import { CATEGORIES_QUERY } from "@/sanity/lib/queries";
+import { getCategories } from "@/db/queries";
 import { getActiveStorefrontCategories, getCategoryStorefrontHref } from "@/lib/categories";
 import { Category } from "@/types";
-import { urlFor } from "@/sanity/lib/image";
+import { urlFor } from "@/lib/img";
 import Image from "next/image";
 import Link from "next/link";
 
 export default async function CategoriesPage() {
-  const { data: categories } = await sanityFetch({ query: CATEGORIES_QUERY }) as { data: Category[] };
+  const categories = (await getCategories()) as Category[];
   const activeCategories = getActiveStorefrontCategories(categories || []);
   const displayCategories = activeCategories.length > 0 ? activeCategories : (categories || []);
 

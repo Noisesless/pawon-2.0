@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import { sanityFetch } from "@/sanity/lib/live";
-import { ARTICLE_BY_SLUG_QUERY } from "@/sanity/lib/queries";
+import { getArticleBySlug } from "@/db/queries";
 import { Article } from "@/types";
-import { urlFor } from "@/sanity/lib/image";
+import { urlFor } from "@/lib/img";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { PortableText } from "@portabletext/react";
@@ -15,10 +14,7 @@ interface Props {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const { data: article } = (await sanityFetch({
-    query: ARTICLE_BY_SLUG_QUERY,
-    params: { slug },
-  })) as { data: Article | null };
+  const article = (await getArticleBySlug(slug)) as Article | null;
 
   if (!article) {
     return { title: "Kabar Tidak Ditemukan" };
@@ -57,7 +53,7 @@ const components = {
     image: ({ value }: any) => (
       <div className="my-10 relative aspect-video rounded-[3rem] overflow-hidden shadow-2xl">
         <Image
-          src={urlFor(value).width(1200).url()}
+          src={value.url || urlFor(value).url()}
           alt={value.alt || "Image"}
           fill
           className="object-cover"
@@ -75,10 +71,7 @@ const components = {
 
 export default async function ArticleDetailPage({ params }: Props) {
   const { slug } = await params;
-  const { data: article } = await sanityFetch({
-    query: ARTICLE_BY_SLUG_QUERY,
-    params: { slug },
-  }) as { data: Article | null };
+  const article = (await getArticleBySlug(slug)) as Article | null;
 
   if (!article) {
     notFound();

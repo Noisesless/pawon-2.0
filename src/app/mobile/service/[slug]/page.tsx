@@ -1,12 +1,10 @@
-import { sanityFetch } from "@/sanity/lib/live";
-import { SERVICE_BY_SLUG_QUERY } from "@/sanity/lib/queries";
-import { urlFor } from "@/sanity/lib/image";
+import { getServiceBySlug } from "@/db/queries";
+import { urlFor } from "@/lib/img";
 import { Service } from "@/types";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { MessageCircle, MapPin, BadgeCheck, ChevronLeft, Share2, ShieldCheck, Clock } from "lucide-react";
-import ServiceBookingForm from "@/components/ServiceBookingForm";
 import {
   formatDescriptionText,
   formatDisplayAddress,
@@ -27,10 +25,7 @@ const priceTypeLabels: Record<string, string> = {
 
 export default async function MobileServiceDetailPage({ params }: Props) {
   const { slug } = await params;
-  const { data: service } = await sanityFetch({
-    query: SERVICE_BY_SLUG_QUERY,
-    params: { slug },
-  }) as { data: Service | null };
+  const service = (await getServiceBySlug(slug)) as Service | null;
 
   if (!service) {
     notFound();
@@ -46,7 +41,7 @@ export default async function MobileServiceDetailPage({ params }: Props) {
   const waPhone = formatWhatsAppNumber(service.vendor?.phone);
 
   return (
-    <div className="flex flex-col min-h-screen bg-white pb-16">
+    <div className="flex flex-col min-h-screen bg-white pb-32">
       {/* Top Header/Action Bar */}
       <div className="fixed top-0 left-0 right-0 z-50 flex justify-between p-4 pointer-events-none">
         <Link href="/services" className="p-3 rounded-2xl bg-white/80 backdrop-blur-md shadow-lg pointer-events-auto active:scale-90 transition-all">
@@ -139,28 +134,25 @@ export default async function MobileServiceDetailPage({ params }: Props) {
                 <p className="text-slate-300 text-xs font-medium">{displayAddress}</p>
               </div>
             </div>
-            {waPhone && (
-              <a
-                href={`https://wa.me/${waPhone}?text=${encodeURIComponent(`Halo, saya ingin bertanya tentang layanan ${displayServiceName}`)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 text-xs font-bold text-green-400 hover:text-green-300"
-              >
-                <MessageCircle className="w-4 h-4" />
-                <span>Tanya Penyedia Jasa via WhatsApp</span>
-              </a>
-            )}
           </div>
           <div className="absolute top-0 right-0 w-24 h-24 bg-green-500/10 blur-xl rounded-full -mr-12 -mt-12"></div>
         </div>
-
-        {/* Form Pemesanan Jasa (tersimpan langsung ke database PAWON) */}
-        <ServiceBookingForm
-          serviceId={service._id}
-          serviceName={displayServiceName}
-          vendorPhone={service.vendor.phone}
-        />
       </div>
+
+      {/* Fixed Bottom Actions */}
+      {waPhone && (
+        <div className="fixed bottom-0 left-0 right-0 bg-white/80 backdrop-blur-xl border-t border-slate-100 p-6 z-50 pb-10 shadow-[0_-20px_40px_rgba(0,0,0,0.05)]">
+          <a
+            href={`https://wa.me/${waPhone}?text=${encodeURIComponent(`Halo, saya ingin bertanya tentang layanan ${displayServiceName}`)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full bg-green-600 text-white text-center font-black py-5 rounded-[2rem] shadow-xl shadow-green-600/30 active:scale-95 transition-all flex items-center justify-center gap-3"
+          >
+            <MessageCircle className="w-6 h-6" />
+            <span>Hubungi via WhatsApp</span>
+          </a>
+        </div>
+      )}
     </div>
   );
 }

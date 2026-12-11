@@ -11,7 +11,6 @@ import DynamicQrisCard from '@/components/DynamicQrisCard'
 import { DEFAULT_PAWON_STATIC_QRIS } from '@/lib/qrisEngine'
 import { GeoPoint, PONDOKREJO_DUSUNS } from '@/lib/shippingCalculator'
 import ItemNoteInput from '@/components/Cart/ItemNoteInput'
-import { validateCustomerDetails } from '@/lib/formatDisplay'
 
 export default function CheckoutPage() {
   const { items, totalPrice, shippingFee, grandTotal, updateItemNote, clearCart } = useCart()
@@ -64,11 +63,12 @@ export default function CheckoutPage() {
     if (savedId) {
       getCustomerById(savedId).then((res) => {
         if (res.success && res.data) {
+          const customer = res.data
           setFormData((prev) => ({
             ...prev,
-            name: res.data.name,
-            phone: res.data.phone,
-            address: res.data.address,
+            name: customer.name,
+            phone: customer.phone,
+            address: customer.address ?? '',
           }))
         }
       })
@@ -88,9 +88,7 @@ export default function CheckoutPage() {
           if (res.data.operatingStatus) {
             setOperatingStatus(res.data.operatingStatus)
           }
-          setIsDistanceShippingEnabled(
-            Boolean(res.data.isDistanceShippingEnabled) || res.data.shippingMode === 'dusun'
-          )
+          setIsDistanceShippingEnabled(Boolean(res.data.isDistanceShippingEnabled))
         }
       })
     }
@@ -108,16 +106,14 @@ export default function CheckoutPage() {
     }
     estimateOrderShipping(
       items.map((i) => i._id),
-      destinationPoint,
-      selectedDusun,
-      formData.address
+      destinationPoint
     ).then((res) => {
       if (res.success && res.data) {
         setEstimatedShippingFee(res.data.shippingFee)
         setEstimatedDistanceKm(res.data.distanceKm)
       }
     })
-  }, [isDistanceShippingEnabled, destinationPoint, selectedDusun, formData.address, items])
+  }, [isDistanceShippingEnabled, destinationPoint, items])
 
   const handleUseGps = () => {
     setGpsNotice(null)
@@ -146,18 +142,6 @@ export default function CheckoutPage() {
     e.preventDefault()
     setCheckoutError(null)
 
-    const detailCheck = validateCustomerDetails(formData)
-    if (!detailCheck.valid) {
-      setCheckoutError(detailCheck.error)
-      return
-    }
-    const cleanFormData: OrderFormData = {
-      ...formData,
-      name: detailCheck.data.name,
-      phone: detailCheck.data.phone,
-      address: detailCheck.data.address,
-    }
-
     if (isDistanceShippingEnabled && !destinationPoint) {
       setCheckoutError(
         'Pilih Dusun tujuan atau aktifkan Lokasi Saya agar ongkos kirim dapat dihitung.'
@@ -168,9 +152,9 @@ export default function CheckoutPage() {
     setLoading(true)
 
     // 1. Get or Create Customer Document
-    const customerRes = await getOrCreateCustomer(cleanFormData)
+    const customerRes = await getOrCreateCustomer(formData)
     if (!customerRes.success || !customerRes.customerId) {
-      setCheckoutError(customerRes.error || 'Data pemesan tidak valid.')
+      alert(customerRes.error)
       setLoading(false)
       return
     }

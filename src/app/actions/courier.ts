@@ -1,15 +1,8 @@
 'use server'
 
-import { createClient } from 'next-sanity'
 import { resolveLocationPoint } from '@/lib/shippingCalculator'
-
-const writeClient = createClient({
-  projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
-  dataset: process.env.NEXT_PUBLIC_SANITY_DATASET,
-  apiVersion: '2026-02-01',
-  useCdn: false,
-  token: process.env.SANITY_API_WRITE_TOKEN,
-})
+import { insertCourierRegistration } from '@/db/orderRepository'
+import { getAppSettings } from '@/db/queries'
 
 export async function registerCourier(formData: {
   name: string
@@ -25,27 +18,18 @@ export async function registerCourier(formData: {
       address: cleanAddress,
     })
 
-    const doc: { _type: string; [key: string]: any } = {
-      _type: 'courier',
+    const courierId = await insertCourierRegistration({
       name: formData.name.trim(),
       phone: formData.phone.trim(),
-      pin: '123456',
-      isActive: false,
-      status: 'inactive', // Default to inactive until verified by admin
-    }
-    if (cleanDusun) doc.dusun = cleanDusun
-    if (cleanAddress) doc.address = cleanAddress
-    if (defaultPoint) {
-      doc.latitude = defaultPoint.lat
-      doc.longitude = defaultPoint.lng
-    }
-
-    const result = await writeClient.create(doc)
+      dusun: cleanDusun || null,
+      address: cleanAddress || null,
+      latitude: defaultPoint ? defaultPoint.lat : null,
+      longitude: defaultPoint ? defaultPoint.lng : null,
+    })
 
     try {
-      const { APP_SETTINGS_QUERY } = await import('@/sanity/lib/queries')
       const { sendWhatsAppNotification } = await import('@/sanity/lib/whatsapp')
-      const settings = await writeClient.fetch(APP_SETTINGS_QUERY, {}, { cache: 'no-store' })
+      const settings = await getAppSettings()
       const adminPhone = settings?.adminPhone || '+62895325586281'
       const areaLine = cleanDusun || cleanAddress ? `\nDomisili : ${[cleanDusun, cleanAddress].filter(Boolean).join(' - ')}` : ''
       await sendWhatsAppNotification(
@@ -56,7 +40,7 @@ export async function registerCourier(formData: {
       console.warn('WA notification for new courier skipped:', waErr)
     }
 
-    return { success: true, courierId: result._id }
+    return { success: true, courierId }
   } catch (error) {
     console.error('Courier registration failed:', error)
     return { success: false, error: 'Gagal mengirim pendaftaran kurir.' }

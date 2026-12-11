@@ -7,10 +7,7 @@ import {
   verifyPortalSessionToken,
 } from '@/lib/actionToken'
 import { updateOrderStatus } from './order'
-import {
-  PortalHistoryPeriod,
-  resolveWibPeriodStartIso,
-} from '@/lib/courierFinanceEngine'
+import { getWibParts, wibDateHourToIso } from '@/lib/courierFinanceEngine'
 
 const writeClient = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
@@ -39,7 +36,6 @@ export async function getVendorByPhone(phone: string, pin: string) {
       longitude,
       ratingAvg,
       ratingCount,
-      "logoUrl": logo.asset->url,
       "slug": slug.current
     }`
     const vendor = await writeClient.fetch(query, { variants }, { cache: 'no-store' })
@@ -75,7 +71,7 @@ export async function resumeVendorSession(vendorId: string, sessionToken: string
     }
     const vendor = await writeClient.fetch(
       `*[_type == "vendor" && _id == $id][0]{
-        _id, name, phone, description, isOpen, closingMessage, businessType, latitude, longitude, ratingAvg, ratingCount, "logoUrl": logo.asset->url, "slug": slug.current
+        _id, name, phone, description, isOpen, closingMessage, businessType, latitude, longitude, ratingAvg, ratingCount, "slug": slug.current
       }`,
       { id: cleanId },
       { cache: 'no-store' }
@@ -98,7 +94,6 @@ export async function updateVendorProfile(
     description?: string
     latitude?: number | null
     longitude?: number | null
-    logoAssetId?: string | null
   }
 ) {
   try {
@@ -116,12 +111,6 @@ export async function updateVendorProfile(
     ) {
       updates.latitude = Number(data.latitude.toFixed(6))
       updates.longitude = Number(data.longitude.toFixed(6))
-    }
-    if (data.logoAssetId && data.logoAssetId.trim()) {
-      updates.logo = {
-        _type: 'image',
-        asset: { _type: 'reference', _ref: data.logoAssetId.trim() },
-      }
     }
     await writeClient.patch(cleanId).set(updates).commit()
 
@@ -145,7 +134,7 @@ function filterOrdersForVendor(rawOrders: any[], cleanVendorId: string) {
       }
 
       const vendorItems = (safeOrd.items || []).filter(
-        (i: any) => !i?.cancelledAt && i?.product?.vendorId?.replace(/^drafts\./, '') === cleanVendorId
+        (i: any) => i?.product?.vendorId?.replace(/^drafts\./, '') === cleanVendorId
       )
       if (vendorItems.length === 0) return null
       return { ...safeOrd, items: vendorItems }
@@ -194,7 +183,6 @@ export async function getVendorOrders(vendorId: string) {
             note,
             productNameSnapshot,
             vendorNameSnapshot,
-            cancelledAt,
             "product": coalesce(
               product->{ _id, name, "vendorId": vendor._ref },
               select(defined(productNameSnapshot) => { "_id": null, "name": productNameSnapshot, "vendorName": vendorNameSnapshot })
@@ -213,20 +201,17 @@ export async function getVendorOrders(vendorId: string) {
 }
 
 /**
- * Mengambil ringkasan transaksi (harian, bulanan, atau tahunan WIB) milik lapak penjual.
+ * Mengambil ringkasan transaksi harian (selesai & batal hari ini WIB) milik lapak penjual.
  */
-export async function getVendorDailyHistory(
-  vendorId: string,
-  period: PortalHistoryPeriod = 'daily',
-  nowMs = Date.now()
-) {
+export async function getVendorDailyHistory(vendorId: string, nowMs = Date.now()) {
   try {
     const cleanVendorId = vendorId.replace(/^drafts\./, '')
-    const { startIso, periodKey } = resolveWibPeriodStartIso(period, nowMs)
+    const wibDateKey = getWibParts(nowMs).dateKey
+    const startOfDayIso = wibDateHourToIso(wibDateKey, 0)
 
     const rawOrders: any[] =
       (await writeClient.fetch(
-        `*[_type == "order" && !(_id in path("drafts.**")) && status in ["completed", "cancelled"] && coalesce(completedAt, _updatedAt, _createdAt) >= $startIso] | order(coalesce(completedAt, _updatedAt, _createdAt) desc) {
+        `*[_type == "order" && !(_id in path("drafts.**")) && status in ["completed", "cancelled"] && coalesce(completedAt, _updatedAt, _createdAt) >= $startOfDayIso] | order(coalesce(completedAt, _updatedAt, _createdAt) desc) {
           _id,
           orderNumber,
           orderCategory,
@@ -251,14 +236,13 @@ export async function getVendorDailyHistory(
             note,
             productNameSnapshot,
             vendorNameSnapshot,
-            cancelledAt,
             "product": coalesce(
               product->{ _id, name, "vendorId": vendor._ref },
               select(defined(productNameSnapshot) => { "_id": null, "name": productNameSnapshot, "vendorName": vendorNameSnapshot })
             )
           }
         }`,
-        { startIso },
+        { startOfDayIso },
         { cache: 'no-store' }
       )) || []
 
@@ -286,9 +270,8 @@ export async function getVendorDailyHistory(
 
     return {
       success: true,
-      dateKey: periodKey,
-      period,
-      data: matched.slice(0, period === 'daily' ? 50 : 15),
+      dateKey: wibDateKey,
+      data: matched,
       summary: {
         completedCount: completedOrders.length,
         cancelledCount: matched.length - completedOrders.length,
@@ -296,8 +279,8 @@ export async function getVendorDailyHistory(
       },
     }
   } catch (error) {
-    console.error('Fetch vendor history failed:', error)
-    return { success: false, error: 'Gagal memuat riwayat transaksi.' }
+    console.error('Fetch vendor daily history failed:', error)
+    return { success: false, error: 'Gagal memuat riwayat transaksi hari ini.' }
   }
 }
 
@@ -306,28 +289,8 @@ export async function getVendorDailyHistory(
  */
 export async function vendorOrderTransition(
   orderNumber: string,
-  nextStatus: 'shipped' | 'delivering' | 'delivered' | 'cancelled',
-  note: string,
-  auth?: { vendorId: string; sessionToken: string }
+  nextStatus: 'shipped' | 'delivering' | 'cancelled',
+  note: string
 ) {
-  if (nextStatus === 'cancelled') {
-    const cleanId = auth?.vendorId ? auth.vendorId.replace(/^drafts\./, '') : ''
-    if (!cleanId || !auth?.sessionToken || !verifyPortalSessionToken(auth.sessionToken, 'vendor', cleanId)) {
-      return { success: false, error: 'Sesi lapak tidak valid. Silakan login ulang.' }
-    }
-    const ord = await writeClient.fetch<{ _id: string } | null>(
-      `*[_type == "order" && orderNumber == $orderNumber][0]{ _id }`,
-      { orderNumber },
-      { cache: 'no-store' }
-    )
-    if (!ord) return { success: false, error: 'Pesanan tidak ditemukan.' }
-    const { cancelVendorItemsInOrder } = await import('@/app/actions/order')
-    return await cancelVendorItemsInOrder({
-      orderId: ord._id,
-      vendorId: cleanId,
-      cancelledBy: 'vendor',
-      reason: note,
-    })
-  }
   return await updateOrderStatus(orderNumber, nextStatus, note)
 }

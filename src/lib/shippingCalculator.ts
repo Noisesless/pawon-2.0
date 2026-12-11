@@ -8,96 +8,36 @@ export interface DusunOption extends GeoPoint {
 }
 
 /**
- * 9 Padukuhan resmi di Kalurahan Pondokrejo (bersumber dari public/geo/pondokrejo-toponimi.geojson)
+ * Titik pusat dusun/pedukuhan di Kalurahan Pondokrejo (bersumber dari public/geo/pondokrejo-toponimi.geojson)
  */
-export const PONDOKREJO_PADUKUHAN: DusunOption[] = [
-  { name: 'Banjarharjo', lat: -7.66388, lng: 110.30827 },
+export const PONDOKREJO_DUSUNS: DusunOption[] = [
+  { name: 'Badalan', lat: -7.66067, lng: 110.31087 },
+  { name: 'Balan', lat: -7.66859, lng: 110.29877 },
+  { name: 'Banjararjo', lat: -7.66388, lng: 110.30827 },
+  { name: 'Cemororejo', lat: -7.6748, lng: 110.30295 },
   { name: 'Dukuh', lat: -7.66588, lng: 110.31646 },
+  { name: 'Gaten', lat: -7.67344, lng: 110.30044 },
   { name: 'Glagahombo', lat: -7.66948, lng: 110.30856 },
+  { name: 'Jenengan', lat: -7.66953, lng: 110.30295 },
+  { name: 'Jetiswonolelo', lat: -7.67266, lng: 110.31427 },
   { name: 'Jlapan', lat: -7.66201, lng: 110.30262 },
   { name: 'Jlopo', lat: -7.65551, lng: 110.30785 },
   { name: 'Karanglo', lat: -7.6658, lng: 110.313 },
+  { name: 'Kragan', lat: -7.65955, lng: 110.31762 },
+  { name: 'Mlesen', lat: -7.6667, lng: 110.2994 },
+  { name: 'Ngemplak', lat: -7.67556, lng: 110.29802 },
   { name: 'Ngentak', lat: -7.65367, lng: 110.31106 },
+  { name: 'Pisangan', lat: -7.67229, lng: 110.30204 },
   { name: 'Plotengan', lat: -7.65564, lng: 110.31236 },
+  { name: 'Plotengan Wetan', lat: -7.659, lng: 110.31486 },
+  { name: 'Rebobong Lor', lat: -7.67396, lng: 110.3093 },
+  { name: 'Tanjung', lat: -7.66939, lng: 110.29751 },
+  { name: 'Tegal', lat: -7.67282, lng: 110.30371 },
+  { name: 'Tegaljetis', lat: -7.67116, lng: 110.31528 },
+  { name: 'Tegalkrasak', lat: -7.6533, lng: 110.31434 },
   { name: 'Watupecah', lat: -7.66813, lng: 110.30292 },
+  { name: 'Wonokerto', lat: -7.65632, lng: 110.31558 },
 ]
-
-/**
- * Alias kompatibilitas untuk komponen/aksi yang sudah mengimpor PONDOKREJO_DUSUNS.
- */
-export const PONDOKREJO_DUSUNS: DusunOption[] = PONDOKREJO_PADUKUHAN
-
-const LEGACY_TOPONYM_POINTS: Record<string, GeoPoint> = {
-  badalan: { lat: -7.66067, lng: 110.31087 },
-  balan: { lat: -7.66859, lng: 110.29877 },
-  banjararjo: { lat: -7.66388, lng: 110.30827 },
-  cemororejo: { lat: -7.6748, lng: 110.30295 },
-  gaten: { lat: -7.67344, lng: 110.30044 },
-  jenengan: { lat: -7.66953, lng: 110.30295 },
-  jetiswonolelo: { lat: -7.67266, lng: 110.31427 },
-  kragan: { lat: -7.65955, lng: 110.31762 },
-  mlesen: { lat: -7.6667, lng: 110.2994 },
-  ngemplak: { lat: -7.67556, lng: 110.29802 },
-  pisangan: { lat: -7.67229, lng: 110.30204 },
-  'plotengan wetan': { lat: -7.659, lng: 110.31486 },
-  'rebobong lor': { lat: -7.67396, lng: 110.3093 },
-  tanjung: { lat: -7.66939, lng: 110.29751 },
-  tegal: { lat: -7.67282, lng: 110.30371 },
-  tegaljetis: { lat: -7.67116, lng: 110.31528 },
-  tegalkrasak: { lat: -7.6533, lng: 110.31434 },
-  wonokerto: { lat: -7.65632, lng: 110.31558 },
-}
-
-export function getPadukuhanCenter(name?: string | null): GeoPoint | null {
-  if (!name) return null
-  const norm = name.trim().toLowerCase()
-  const found = PONDOKREJO_PADUKUHAN.find((d) => d.name.toLowerCase() === norm)
-  return found ? { lat: found.lat, lng: found.lng } : null
-}
-
-export function nearestPadukuhan(point?: GeoPoint | null): string | null {
-  if (!isValidGeoPoint(point)) return null
-  let best: DusunOption | null = null
-  let bestDist = Infinity
-  for (const d of PONDOKREJO_PADUKUHAN) {
-    const dist = haversineKm(point, d)
-    if (dist < bestDist) {
-      bestDist = dist
-      best = d
-    }
-  }
-  return best ? best.name : null
-}
-
-export function normalizePadukuhan(raw?: string | null, fallbackPoint?: GeoPoint | null): string | null {
-  if (raw && typeof raw === 'string') {
-    const cleaned = raw.trim().toLowerCase().replace(/^padukuhan\s+|^dusun\s+/i, '').trim()
-    if (cleaned === 'banjararjo' || cleaned.includes('banjararjo')) return 'Banjarharjo'
-    const exact = PONDOKREJO_PADUKUHAN.find((d) => d.name.toLowerCase() === cleaned)
-    if (exact) return exact.name
-    for (const d of PONDOKREJO_PADUKUHAN) {
-      if (cleaned.includes(d.name.toLowerCase())) return d.name
-    }
-    const legacyPt = LEGACY_TOPONYM_POINTS[cleaned]
-    if (legacyPt) return nearestPadukuhan(legacyPt)
-  }
-  if (isValidGeoPoint(fallbackPoint)) {
-    return nearestPadukuhan(fallbackPoint)
-  }
-  return null
-}
-
-export function resolvePadukuhan(params: {
-  dusun?: string | null
-  address?: string | null
-  location?: GeoPoint | null
-}): string | null {
-  return (
-    normalizePadukuhan(params.dusun, null) ||
-    normalizePadukuhan(params.address, null) ||
-    nearestPadukuhan(params.location)
-  )
-}
 
 export interface DistanceShippingConfig {
   isDistanceShippingEnabled?: boolean
@@ -247,11 +187,6 @@ export function resolveLocationPoint(entity?: {
     haystack = haystack.replace(pattern, replacement)
   }
 
-  for (const [key, pt] of Object.entries(LEGACY_TOPONYM_POINTS)) {
-    if (haystack.includes(key)) {
-      return pt
-    }
-  }
   for (const d of DUSUNS_BY_LENGTH) {
     if (haystack.includes(d.name.toLowerCase())) {
       return { lat: d.lat, lng: d.lng }
@@ -296,69 +231,4 @@ export function computeVendorOriginPoint(
 
 export function estimateVillageRoadKm(a: GeoPoint, b: GeoPoint): number {
   return haversineKm(a, b) * VILLAGE_ROAD_FACTOR
-}
-
-export type ShippingMode = 'dusun' | 'distance' | 'flat'
-
-export function resolveShippingMode(
-  config?: { shippingMode?: string | null; isDistanceShippingEnabled?: boolean | null } | null
-): ShippingMode {
-  if (config?.shippingMode === 'dusun' || config?.shippingMode === 'distance' || config?.shippingMode === 'flat') {
-    return config.shippingMode
-  }
-  if (config?.isDistanceShippingEnabled) return 'distance'
-  return 'dusun'
-}
-
-export interface DusunShippingConfig {
-  defaultShippingFee?: number
-  shippingCrossDusunFee?: number
-  shippingMaxFee?: number
-  kalurahanFeeAmount?: number
-}
-
-export interface DusunShippingResult {
-  shippingFee: number
-  courierCommissionAmount: number
-  kalurahanFeeAmount: number
-  crossDusunCount: number
-  buyerPadukuhan: string | null
-}
-
-export function calculateDusunShipping(params: {
-  vendorDusuns: Array<string | null | undefined>
-  buyerDusun?: string | null
-  config?: DusunShippingConfig | null
-}): DusunShippingResult {
-  const cfg = params.config || {}
-  const baseFee = Math.max(0, Number(cfg.defaultShippingFee ?? 6000))
-  const crossFee = Math.max(0, Number(cfg.shippingCrossDusunFee ?? 2000))
-  const maxFee = Math.max(baseFee, Number(cfg.shippingMaxFee ?? 15000))
-  const baseKalurahan = Math.max(0, Number(cfg.kalurahanFeeAmount ?? 2000))
-
-  const buyerPadukuhan = normalizePadukuhan(params.buyerDusun)
-  const distinctCross = new Set<string>()
-  if (buyerPadukuhan) {
-    for (const vd of params.vendorDusuns || []) {
-      const norm = normalizePadukuhan(vd)
-      if (norm && norm !== buyerPadukuhan) {
-        distinctCross.add(norm)
-      }
-    }
-  }
-
-  const crossDusunCount = distinctCross.size
-  const shippingFee = buyerPadukuhan
-    ? Math.min(maxFee, baseFee + crossDusunCount * crossFee)
-    : baseFee
-  const kalurahanFeeAmount = Math.min(baseKalurahan, shippingFee)
-  const courierCommissionAmount = Math.max(0, shippingFee - kalurahanFeeAmount)
-
-  return {
-    shippingFee,
-    courierCommissionAmount,
-    kalurahanFeeAmount,
-    crossDusunCount,
-    buyerPadukuhan,
-  }
 }

@@ -1,5 +1,4 @@
-import { sanityFetch } from "@/sanity/lib/live";
-import { STOREFRONT_PRODUCTS_QUERY, CATEGORIES_QUERY } from "@/sanity/lib/queries";
+import { getProducts, getCategories } from "@/db/queries";
 import { getActiveProductFilterCategories } from "@/lib/categories";
 import ProductCard from "@/components/ProductCard";
 import { Product, Category } from "@/types";
@@ -19,17 +18,14 @@ export default async function ProductsPage({ searchParams }: Props) {
   const parsedMinPrice = minPrice ? parseInt(minPrice, 10) : NaN;
   const parsedMaxPrice = maxPrice ? parseInt(maxPrice, 10) : NaN;
 
-  const [{ data: products }, { data: categories }] = await Promise.all([
-    sanityFetch({ 
-      query: STOREFRONT_PRODUCTS_QUERY,
-      params: { 
-        search: search || null,
-        category: category || null,
-        minPrice: Number.isFinite(parsedMinPrice) ? parsedMinPrice : null,
-        maxPrice: Number.isFinite(parsedMaxPrice) ? parsedMaxPrice : null
-      } 
-    }) as Promise<{ data: Product[] }>,
-    sanityFetch({ query: CATEGORIES_QUERY }) as Promise<{ data: Category[] }>
+  const [products, categories] = await Promise.all([
+    getProducts({
+      search: search || null,
+      category: category || null,
+      minPrice: Number.isFinite(parsedMinPrice) ? parsedMinPrice : null,
+      maxPrice: Number.isFinite(parsedMaxPrice) ? parsedMaxPrice : null,
+    }) as Promise<Product[]>,
+    getCategories() as Promise<Category[]>,
   ]);
 
   const productCategories = getActiveProductFilterCategories(categories || []);

@@ -1,4 +1,7 @@
-import type { Image, PortableTextBlock } from 'sanity';
+export interface PortableBlock {
+  _type: string
+  [key: string]: any
+}
 
 export interface Vendor {
   _id: string;
@@ -6,8 +9,7 @@ export interface Vendor {
   slug: string;
   phone: string;
   address?: string;
-  dusun?: string;
-  logo?: Image;
+  logo?: string;
   description?: string;
   isVerified?: boolean;
   isOpen?: boolean;
@@ -23,7 +25,7 @@ export interface Category {
   _id: string;
   name: string;
   slug: string;
-  image?: Image;
+  image?: string;
   targetType?: 'product' | 'service' | 'all';
   productCount?: number;
   serviceCount?: number;
@@ -35,7 +37,7 @@ export interface Product {
   slug: string;
   price: number;
   stock: number;
-  image: Image;
+  image: string;
   description?: string;
   vendor: Vendor;
   categories?: Category[];
@@ -47,8 +49,8 @@ export interface Product {
 export interface Banner {
   _id: string;
   title: string;
-  imageDesktop: Image;
-  imageMobile: Image;
+  imageDesktop: string;
+  imageMobile: string;
   link?: string;
 }
 
@@ -60,7 +62,7 @@ export interface Service {
   slug: string;
   price: number;
   priceType: PriceType;
-  image: Image;
+  image: string;
   description?: string;
   vendor: Vendor;
   categories?: Category[];
@@ -82,9 +84,9 @@ export interface Article {
   slug: string;
   publishedAt: string;
   category: 'pelatihan' | 'pengumuman' | 'panduan';
-  image: Image;
+  image: string;
   excerpt?: string;
-  content: PortableTextBlock[];
+  content: PortableBlock[];
 }
 
 export interface IncubatorService {

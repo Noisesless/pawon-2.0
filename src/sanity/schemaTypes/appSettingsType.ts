@@ -132,27 +132,6 @@ export const appSettingsType = defineType({
       description: 'Plafon maksimal ongkir per pesanan agar tetap terjangkau bagi warga.',
     }),
     defineField({
-      name: 'shippingMode',
-      title: 'Mode Perhitungan Ongkir',
-      type: 'string',
-      options: {
-        list: [
-          { title: 'Berbasis Padukuhan (Dusun)', value: 'dusun' },
-          { title: 'Berbasis Jarak (GPS)', value: 'distance' },
-          { title: 'Tarif Flat', value: 'flat' },
-        ],
-        layout: 'radio',
-      },
-      initialValue: 'dusun',
-    }),
-    defineField({
-      name: 'shippingCrossDusunFee',
-      title: 'Tambahan Ongkir Lintas Padukuhan (Rp)',
-      type: 'number',
-      initialValue: 2000,
-      description: 'Tambahan biaya per toko yang berada di padukuhan berbeda dari pembeli (masuk ke upah kurir).',
-    }),
-    defineField({
       name: 'adminPin',
       title: 'PIN Akses Dasbor Admin (/admin)',
       type: 'string',

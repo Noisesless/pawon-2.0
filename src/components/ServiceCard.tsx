@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import Image from 'next/image'
-import { urlFor } from '@/sanity/lib/image'
+import { urlFor } from '@/lib/img'
 import { BadgeCheck, MessageCircle, Star } from 'lucide-react'
 import { useCart } from '@/context/CartContext'
 import { Service } from '@/types'

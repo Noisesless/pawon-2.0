@@ -1,7 +1,6 @@
-import { sanityFetch } from "@/sanity/lib/live";
-import { VENDORS_QUERY } from "@/sanity/lib/queries";
+import { getVendors } from "@/db/queries";
 import { Vendor } from "@/types";
-import { urlFor } from "@/sanity/lib/image";
+import { urlFor } from "@/lib/img";
 import Image from "next/image";
 import Link from "next/link";
 import { BadgeCheck, MapPin, Store, ChevronLeft } from "lucide-react";
@@ -13,7 +12,7 @@ import {
 } from "@/lib/formatDisplay";
 
 export default async function MobileVendorsPage() {
-  const { data: vendors } = await sanityFetch({ query: VENDORS_QUERY }) as { data: Vendor[] };
+  const vendors = (await getVendors()) as Vendor[];
 
   return (
     <div className="flex flex-col min-h-screen bg-white">

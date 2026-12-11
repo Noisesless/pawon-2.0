@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
-import { sanityFetch } from "@/sanity/lib/live";
-import { PRODUCT_BY_SLUG_QUERY } from "@/sanity/lib/queries";
-import { urlFor } from "@/sanity/lib/image";
+import { getProductBySlug } from "@/db/queries";
+import { urlFor } from "@/lib/img";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -23,10 +22,7 @@ interface Props {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug: slugSegments } = await params;
   const slug = normalizeSlugSegments(slugSegments);
-  const { data: product } = (await sanityFetch({
-    query: PRODUCT_BY_SLUG_QUERY,
-    params: { slug },
-  })) as { data: Product | null };
+  const product = (await getProductBySlug(slug)) as Product | null;
 
   if (!product) {
     return { title: "Produk Tidak Ditemukan" };
@@ -64,10 +60,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ProductPage({ params }: Props) {
   const { slug: slugSegments } = await params;
   const slug = normalizeSlugSegments(slugSegments);
-  const { data: product } = (await sanityFetch({
-    query: PRODUCT_BY_SLUG_QUERY,
-    params: { slug },
-  })) as { data: Product | null };
+  const product = (await getProductBySlug(slug)) as Product | null;
 
   if (!product) {
     notFound();

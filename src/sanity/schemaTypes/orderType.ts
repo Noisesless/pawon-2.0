@@ -72,9 +72,6 @@ export const orderType = defineType({
             defineField({ name: 'quantity', type: 'number' }),
             defineField({ name: 'price', type: 'number', title: 'Harga saat dibeli' }),
             defineField({ name: 'note', type: 'string', title: 'Catatan Pembeli per Item' }),
-            defineField({ name: 'cancelledAt', type: 'datetime', title: 'Waktu Dibatalkan' }),
-            defineField({ name: 'cancelledBy', type: 'string', title: 'Dibatalkan Oleh' }),
-            defineField({ name: 'cancelReason', type: 'string', title: 'Alasan Batal Item' }),
           ],
           preview: {
             select: {
@@ -288,11 +285,6 @@ export const orderType = defineType({
       title: 'Koordinat Tujuan Pengantaran',
       type: 'geopoint',
       readOnly: true,
-    }),
-    defineField({
-      name: 'dusun',
-      title: 'Padukuhan Tujuan',
-      type: 'string',
     }),
     defineField({
       name: 'cancellationReason',

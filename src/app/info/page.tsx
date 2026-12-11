@@ -1,11 +1,10 @@
-import { sanityFetch } from "@/sanity/lib/live";
-import { ARTICLES_QUERY } from "@/sanity/lib/queries";
+import { getArticles } from "@/db/queries";
 import { Article } from "@/types";
 import ArticleCard from "@/components/ArticleCard";
 import { Info } from "lucide-react";
 
 export default async function InfoPage() {
-  const { data: articles } = await sanityFetch({ query: ARTICLES_QUERY }) as { data: Article[] };
+  const articles = (await getArticles()) as Article[];
 
   return (
     <div className="container mx-auto px-4 py-12">

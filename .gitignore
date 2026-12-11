@@ -42,6 +42,17 @@ next-env.d.ts
 
 # AI workflow instruments
 app-context.md
+todo.md
+.trae/
 .scratchpad/
 tmp/
 
+# lokal database
+*.sqlite*
+*.db
+
+
+# --- migrasi SQL (data & aset besar) ---
+published.ndjson
+assets/
+public/uploads/

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
-import { sanityFetch } from "@/sanity/lib/live";
-import { SERVICE_BY_SLUG_QUERY } from "@/sanity/lib/queries";
-import { urlFor } from "@/sanity/lib/image";
+import { getServiceBySlug } from "@/db/queries";
+import { urlFor } from "@/lib/img";
 import { Service } from "@/types";
 import Image from "next/image";
 import Link from "next/link";
@@ -20,10 +19,7 @@ interface Props {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const { data: service } = (await sanityFetch({
-    query: SERVICE_BY_SLUG_QUERY,
-    params: { slug },
-  })) as { data: Service | null };
+  const service = (await getServiceBySlug(slug)) as Service | null;
 
   if (!service) {
     return { title: "Jasa Tidak Ditemukan" };
@@ -66,10 +62,7 @@ const priceTypeLabels: Record<string, string> = {
 
 export default async function ServiceDetailPage({ params }: Props) {
   const { slug } = await params;
-  const { data: service } = await sanityFetch({
-    query: SERVICE_BY_SLUG_QUERY,
-    params: { slug },
-  }) as { data: Service | null };
+  const service = (await getServiceBySlug(slug)) as Service | null;
 
   if (!service) {
     notFound();

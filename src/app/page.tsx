@@ -1,8 +1,7 @@
-import { sanityFetch } from "@/sanity/lib/live";
-import { PRODUCTS_QUERY, BANNERS_QUERY, ORDER_PRODUCT_FREQUENCY_QUERY, PROMO_PRODUCTS_QUERY, CATEGORIES_QUERY, SERVICES_QUERY, LATEST_ARTICLES_QUERY } from "@/sanity/lib/queries";
-import { computeDynamicBestSellers, OrderFrequencyRow } from "@/lib/bestSellers";
+import { getProducts, getBanners, getOrderProductFrequency, getPromoProducts, getCategories, getServices, getLatestArticles } from "@/db/queries";
+import { computeDynamicBestSellers } from "@/lib/bestSellers";
 import { getActiveStorefrontCategories, getCategoryStorefrontHref } from "@/lib/categories";
-import { urlFor } from "@/sanity/lib/image";
+import { urlFor } from "@/lib/img";
 import ProductCard from "@/components/ProductCard";
 import ServiceCard from "@/components/ServiceCard";
 import ArticleCard from "@/components/ArticleCard";
@@ -12,7 +11,7 @@ import { Product, Banner, Category, Service, Article } from "@/types";
 import { Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { BadgeCheck, ArrowRight, Rocket, LayoutGrid, Tag, Flame, Wrench, ShieldCheck, Newspaper, Award } from "lucide-react";
+import { BadgeCheck, ArrowRight, Rocket, LayoutGrid, Tag, Flame, Wrench, ShieldCheck, Newspaper } from "lucide-react";
 
 interface Props {
   searchParams: Promise<{ q?: string }>;
@@ -21,27 +20,17 @@ interface Props {
 export default async function Home({ searchParams }: Props) {
   const { q: search } = await searchParams;
   
-  const [{ data: products }, { data: banners }, { data: orderFreqRows }, { data: promoProducts }, { data: categories }, { data: services }, { data: articles }] = await Promise.all([
-    sanityFetch({ 
-      query: PRODUCTS_QUERY,
-      params: { search: search || null } 
-    }) as Promise<{ data: Product[] }>,
-    sanityFetch({ query: BANNERS_QUERY }) as Promise<{ data: Banner[] }>,
-    sanityFetch({ query: ORDER_PRODUCT_FREQUENCY_QUERY }) as Promise<{ data: OrderFrequencyRow[] }>,
-    sanityFetch({ query: PROMO_PRODUCTS_QUERY }) as Promise<{ data: Product[] }>,
-    sanityFetch({ query: CATEGORIES_QUERY }) as Promise<{ data: Category[] }>,
-    sanityFetch({ query: SERVICES_QUERY, params: { search: null } }) as Promise<{ data: Service[] }>,
-    sanityFetch({ query: LATEST_ARTICLES_QUERY }) as Promise<{ data: Article[] }>
+  const [products, banners, orderFreqRows, promoProducts, categories, services, articles] = await Promise.all([
+    getProducts({ search: search || null }),
+    getBanners(),
+    getOrderProductFrequency(),
+    getPromoProducts(),
+    getCategories(),
+    getServices(),
+    getLatestArticles(),
   ]);
 
   const bestSellers = computeDynamicBestSellers(products, orderFreqRows, 8);
-  const khasSlugs = new Set(["khas-pondokrejo", "produk-unggulan", "unggulan"]);
-  const khasProducts = (products || [])
-    .filter((p) => (p.categories || []).some((c) => khasSlugs.has(String(c.slug || "").toLowerCase())))
-    .slice(0, 8);
-  const khasCategorySlug =
-    khasProducts[0]?.categories?.find((c) => khasSlugs.has(String(c.slug || "").toLowerCase()))?.slug ||
-    "khas-pondokrejo";
   const activeCategories = getActiveStorefrontCategories(categories || []);
   const featuredCategories = activeCategories.length > 0 ? activeCategories.slice(0, 5) : categories.slice(0, 5);
 
@@ -157,26 +146,6 @@ export default async function Home({ searchParams }: Props) {
       {banners.length > 0 && (
         <section className="mb-20">
           <PromoBanner banners={banners} />
-        </section>
-      )}
-
-      {/* Khas Pondokrejo / Produk Unggulan Section */}
-      {khasProducts.length > 0 && (
-        <section className="mb-20">
-          <div className="flex items-center justify-between mb-10">
-            <div>
-              <h2 className="text-3xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2.5"><Award className="w-7 h-7 text-green-600 shrink-0" /><span>Khas Pondokrejo</span></h2>
-              <p className="text-slate-500 font-medium">Produk unggulan pilihan Kalurahan Pondokrejo</p>
-            </div>
-            <Link href={`/products?category=${encodeURIComponent(khasCategorySlug)}`} className="text-green-700 font-bold hover:underline underline-offset-8 decoration-2">
-              Lihat Semua &rarr;
-            </Link>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
-            {khasProducts.map((product: Product) => (
-              <ProductCard key={product._id} product={product} />
-            ))}
-          </div>
         </section>
       )}
 

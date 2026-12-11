@@ -56,7 +56,7 @@
 ## 5. Langkah Deployment (Ubuntu VPS + PM2)
 
 ```bash
-cd /home/<user>/htdocs/pawon.pondokrejo.id
+cd ~/htdocs/pawon.pondokrejo.id
 git pull origin main
 npm install --ignore-scripts
 npm run build

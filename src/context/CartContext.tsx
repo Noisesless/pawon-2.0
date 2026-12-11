@@ -2,7 +2,6 @@
 
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react'
 import { Product } from '@/types'
-import type { Image } from 'sanity'
 
 import { MAX_ITEM_NOTE_LENGTH } from '@/lib/orderItemNote'
 
@@ -10,7 +9,7 @@ export interface CartItem {
   _id: string
   name: string
   price: number
-  image: Image
+  image: string
   quantity: number
   vendorName: string
   note?: string

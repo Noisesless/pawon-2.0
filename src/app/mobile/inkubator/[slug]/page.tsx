@@ -1,5 +1,4 @@
-import { sanityFetch } from "@/sanity/lib/live";
-import { INCUBATOR_SERVICE_BY_SLUG_QUERY } from "@/sanity/lib/queries";
+import { getIncubatorServiceBySlug } from "@/db/queries";
 import { IncubatorService } from "@/types";
 import { notFound } from "next/navigation";
 import { 
@@ -34,10 +33,7 @@ const iconMap: Record<string, any> = {
 
 export default async function MobileIncubatorDetailPage({ params }: Props) {
   const { slug } = await params;
-  const { data: service } = await sanityFetch({
-    query: INCUBATOR_SERVICE_BY_SLUG_QUERY,
-    params: { slug },
-  }) as { data: (IncubatorService & { adminPhone?: string }) | null };
+  const service = (await getIncubatorServiceBySlug(slug)) as (IncubatorService & { adminPhone?: string }) | null;
 
   if (!service) {
     notFound();

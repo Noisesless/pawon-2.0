@@ -1,20 +1,19 @@
 'use server'
 
-import { createClient } from 'next-sanity'
+import {
+  findCustomerByPhones,
+  findCustomerByExactPhone,
+  createCustomerFromOrder,
+  findOrderCustomerByPhones,
+  updateCustomerPin,
+  getCustomerById,
+} from '@/db/orderRepository'
 import {
   createPortalSessionToken,
   verifyPortalSessionToken,
   getPhoneLookupVariants,
   normalizePhoneTo62,
 } from '@/lib/actionToken'
-
-const writeClient = createClient({
-  projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
-  dataset: process.env.NEXT_PUBLIC_SANITY_DATASET,
-  apiVersion: '2026-02-01',
-  useCdn: false,
-  token: process.env.SANITY_API_WRITE_TOKEN,
-})
 
 export async function loginBuyer(phone: string, pin: string) {
   try {
@@ -24,42 +23,37 @@ export async function loginBuyer(phone: string, pin: string) {
     }
 
     // Cari customer berdasarkan variasi nomor HP (08 / 628 / +628)
-    const customerQuery = `*[_type == "customer" && phone in $variants][0]{ _id, name, phone, pin }`
-    let customer = await writeClient.fetch(customerQuery, { variants })
+    let customer = await findCustomerByPhones(variants)
 
     // Jika customer belum ada di tabel customer, cek apakah ada order dengan nomor hp ini
     if (!customer) {
-      const orderQuery = `*[_type == "order" && customerPhone in $variants][0]{ customerName, customerPhone }`
-      const order = await writeClient.fetch(orderQuery, { variants })
-      
+      const order = await findOrderCustomerByPhones(variants)
+
       if (!order) {
         return { success: false, error: 'Nomor WhatsApp tidak ditemukan dalam riwayat pesanan manapun.' }
       }
 
-      // Buat data customer baru jika belum ada
-      const newCustomer = {
-        _type: 'customer',
-        name: order.customerName,
-        phone: order.customerPhone,
-        address: '-', // default
-        pin: '123456', // default PIN
+      // Buat data customer baru dari riwayat order (pin default '123456')
+      const newCustomerId = await createCustomerFromOrder(order.customerName, order.customerPhone)
+      customer = await getCustomerById(newCustomerId)
+      if (!customer) {
+        return { success: false, error: 'Gagal memuat data pelanggan baru.' }
       }
-      customer = await writeClient.create(newCustomer)
     }
 
-    const currentPin = customer.pin || '123456'
-    
+    const currentPin = customer?.pin || '123456'
+
     if (currentPin !== pin) {
       return { success: false, error: 'PIN yang Anda masukkan salah.' }
     }
 
     const tokenSubject = normalizePhoneTo62(customer.phone) || customer.phone
-    return { 
-      success: true, 
+    return {
+      success: true,
       data: {
         id: customer._id,
         name: customer.name,
-        phone: customer.phone
+        phone: customer.phone,
       },
       sessionToken: createPortalSessionToken('buyer', tokenSubject),
     }
@@ -78,41 +72,8 @@ export async function verifyBuyerSession(phone: string, sessionToken: string) {
 export async function getBuyerOrders(phone: string) {
   try {
     const variants = getPhoneLookupVariants(phone)
-    if (variants.length === 0) {
-      return { success: true, data: [] }
-    }
-
-    const query = `*[_type == "order" && customerPhone in $variants] | order(_createdAt desc) {
-      _id,
-      orderNumber,
-      orderCategory,
-      _createdAt,
-      totalAmount,
-      status,
-      paymentMethod,
-      paymentStatus,
-      courierOfferedAt,
-      hasSubmittedReview,
-      "courier": select(status != "cancelled" => courier->{
-        name,
-        phone,
-        vehicleInfo,
-        plateNumber
-      }),
-      items[]{
-        quantity,
-        note,
-        "product": coalesce(
-          product->{name},
-          select(defined(productNameSnapshot) => { "name": productNameSnapshot })
-        )
-      },
-      "serviceItem": coalesce(
-        serviceItem->{name},
-        select(defined(serviceNameSnapshot) => { "name": serviceNameSnapshot })
-      )
-    }`
-    const orders = await writeClient.fetch(query, { variants })
+    const { getBuyerOrdersByPhone } = await import('@/db/queries')
+    const orders = await getBuyerOrdersByPhone(variants)
     return { success: true, data: orders }
   } catch (error) {
     console.error('Fetch buyer orders failed:', error)
@@ -122,8 +83,7 @@ export async function getBuyerOrders(phone: string) {
 
 export async function changeBuyerPin(phone: string, oldPin: string, newPin: string) {
   try {
-    const customerQuery = `*[_type == "customer" && phone == $phone][0]{ _id, pin }`
-    const customer = await writeClient.fetch(customerQuery, { phone })
+    const customer = await findCustomerByExactPhone(phone)
 
     if (!customer) {
       return { success: false, error: 'Data pelanggan tidak ditemukan.' }
@@ -134,10 +94,7 @@ export async function changeBuyerPin(phone: string, oldPin: string, newPin: stri
       return { success: false, error: 'PIN lama salah.' }
     }
 
-    await writeClient
-      .patch(customer._id)
-      .set({ pin: newPin })
-      .commit()
+    await updateCustomerPin(customer._id, newPin)
 
     return { success: true }
   } catch (error) {
