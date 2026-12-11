@@ -92,6 +92,32 @@ vi.mock('@/sanity/lib/whatsapp', async () => {
   }
 })
 
+// SECURITY FIX [AUD-001]: mock cookie sesi admin agar server action admin lolos guard.
+// Token di-seed secara lazy (saat cookies() dipanggil) karena factory vi.mock tereksekusi
+// sebelum env .env.local dimuat — secret signing harus sama dengan runtime.
+vi.mock('next/headers', async () => {
+  const store = new Map<string, string>()
+  let seeded = false
+  const seedSession = async () => {
+    if (seeded) return
+    seeded = true
+    const { createPortalSessionToken } = await import('@/lib/actionToken')
+    store.set('pawon_admin_session', createPortalSessionToken('admin', 'admin-root'))
+  }
+  return {
+    cookies: async () => {
+      await seedSession()
+      return {
+        get: (name: string) => (store.has(name) ? { value: store.get(name) } : undefined),
+        set: (name: string, value: string) => {
+          store.set(name, value)
+        },
+      }
+    },
+    headers: async () => new Headers(),
+  }
+})
+
 vi.mock('next-sanity', () => ({
   defineQuery: (q: string) => q,
   createClient: () => ({
@@ -818,9 +844,11 @@ vi.mock('@/db/orderRepository', () => ({
     mockDb.set(String(orderId), doc)
     return { ok: true, conflict: false }
   },
-  fetchOrderNumberById: async (orderId: string | number) => {
+  fetchOrderOwnerById: async (orderId: string | number) => {
     const doc = mockDb.get(String(orderId))
-    return doc?._type === 'order' ? doc.orderNumber : null
+    return doc?._type === 'order'
+      ? { orderNumber: doc.orderNumber, customerPhone: doc.customerPhone }
+      : null
   },
   fetchOrderPaymentStatus: async (orderNumber: string) => {
     const doc = findOrderDoc(orderNumber)
@@ -1112,6 +1140,7 @@ import { registerVendor } from '@/app/actions/vendor'
 import { registerCourier } from '@/app/actions/courier'
 import { completeOrder } from '@/app/actions/buyer-order'
 import { runCourierTimeoutCheck } from '@/lib/orderSopEngine'
+import { createPortalSessionToken, normalizePhoneTo62 } from '@/lib/actionToken'
 
 describe('Factual E2E Simulation: Admin Center, Dynamic QRIS, Courier Sync & WhatsApp Dynamics', () => {
   beforeEach(() => {
@@ -1316,7 +1345,14 @@ describe('Factual E2E Simulation: Admin Center, Dynamic QRIS, Courier Sync & Wha
     waOutbox.length = 0
 
     // 5. Buyer clicks Complete Order on Web Tracking Page -> stock decrements & clean log sent
-    const completeRes = await completeOrder(orderId)
+    // SECURITY FIX [AUD-002]: token sesi pembeli wajib valid & cocok dengan nomor HP pemilik order.
+    const rejectRes = await completeOrder(orderId, 'invalid-token')
+    expect(rejectRes.success).toBe(false)
+    const buyerSessionToken = createPortalSessionToken(
+      'buyer',
+      normalizePhoneTo62('081277778888')
+    )
+    const completeRes = await completeOrder(orderId, buyerSessionToken)
     expect(completeRes.success).toBe(true)
     expect(mockDb.get(orderId).status).toBe('completed')
     expect(mockDb.get('product-1').stock).toBe(24)

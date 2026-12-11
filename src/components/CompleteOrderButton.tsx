@@ -23,7 +23,17 @@ export default function CompleteOrderButton({ orderId, isService }: Props) {
     }
 
     setLoading(true)
-    const res = await completeOrder(orderId)
+    // SECURITY FIX [AUD-002]: kirim token sesi pembeli agar server dapat memverifikasi kepemilikan pesanan.
+    let sessionToken: string | undefined
+    try {
+      const saved = JSON.parse(localStorage.getItem('pawon_buyer_session') || 'null') as
+        | { token?: string }
+        | null
+      sessionToken = saved?.token
+    } catch {
+      sessionToken = undefined
+    }
+    const res = await completeOrder(orderId, sessionToken)
     if (res.success) {
       router.refresh()
     } else {

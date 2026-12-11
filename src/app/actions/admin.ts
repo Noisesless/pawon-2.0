@@ -31,7 +31,32 @@ import {
   verifyPortalSessionToken,
   normalizePhoneTo62,
 } from '@/lib/actionToken'
+import { cookies } from 'next/headers'
 import { recalculateTargetRating } from './reviews'
+
+const ADMIN_SESSION_COOKIE = 'pawon_admin_session'
+
+/** SECURITY FIX [AUD-001]: guard sesi untuk seluruh server action admin (SP-034/SP-024). */
+async function requireAdminSession() {
+  const cookieStore = await cookies()
+  const token = cookieStore.get(ADMIN_SESSION_COOKIE)?.value
+  if (!verifyPortalSessionToken(token, 'admin', 'admin-root')) {
+    throw new Error('Sesi admin tidak valid. Silakan login ulang.')
+  }
+}
+
+async function issueAdminSession(): Promise<{ success: true; sessionToken: string }> {
+  const sessionToken = createPortalSessionToken('admin', 'admin-root')
+  const cookieStore = await cookies()
+  cookieStore.set(ADMIN_SESSION_COOKIE, sessionToken, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    maxAge: 14 * 24 * 60 * 60,
+  })
+  return { success: true, sessionToken }
+}
 
 const writeClient = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
@@ -65,7 +90,9 @@ function toSlug(input: string, withSuffix = false): string {
 /**
  * Verifikasi PIN Login Dasbor Admin (/admin) terhadap Sanity appSettings
  */
-export async function verifyAdminPin(pinInput: string) {
+export async function verifyAdminPin(
+  pinInput: string
+): Promise<{ success: true; sessionToken: string } | { success: false; error: string }> {
   try {
     const settings = await writeClient.fetch(
       `*[_type == "appSettings"] | order(_updatedAt desc)[0]{adminPin}`,
@@ -74,18 +101,12 @@ export async function verifyAdminPin(pinInput: string) {
     )
     const activePin = settings?.adminPin?.trim() || '12341'
     if (pinInput.trim() === activePin) {
-      return {
-        success: true,
-        sessionToken: createPortalSessionToken('admin', 'admin-root'),
-      }
+      return await issueAdminSession()
     }
     return { success: false, error: 'PIN Admin tidak sesuai.' }
   } catch {
     if (pinInput.trim() === '12341') {
-      return {
-        success: true,
-        sessionToken: createPortalSessionToken('admin', 'admin-root'),
-      }
+      return await issueAdminSession()
     }
     return { success: false, error: 'Gagal memverifikasi PIN.' }
   }
@@ -99,6 +120,7 @@ export async function verifyAdminSession(sessionToken: string) {
  * Kompatibilitas mundur untuk fetchAllOrders
  */
 export async function fetchAllOrders() {
+  await requireAdminSession()
   try {
     const query = `*[_type == "order" && !(_id in path("drafts.**"))] | order(_createdAt desc) {
       _id,
@@ -191,6 +213,7 @@ export async function fetchAllOrders() {
  * Memuat seluruh data 6 Tab Pusat Kendali Admin sekaligus (Zero-Cache, Published SSOT)
  */
 export async function fetchAdminDashboardData() {
+  await requireAdminSession()
   try {
     // Auto-heal orphan draft vendors created by legacy registerVendor
     try {
@@ -559,6 +582,7 @@ export async function fetchAdminDashboardData() {
  * Upload file gambar ke Sanity Asset Storage
  */
 export async function uploadAdminImage(formData: FormData) {
+  await requireAdminSession()
   try {
     const file = formData.get('file') as File
     if (!file) return { success: false, error: 'File gambar tidak ditemukan.' }
@@ -687,6 +711,7 @@ async function detachCatalogRefsFromOrders(
  * Jika `force === true`, lepaskan referensi pada order/settlement sambil menyimpan snapshot nama agar histori transaksi tetap utuh.
  */
 export async function adminDeleteDocument(docId: string, options?: { force?: boolean }) {
+  await requireAdminSession()
   try {
     const clean = canonicalId(docId)
     if (!options?.force) {
@@ -851,6 +876,7 @@ export async function saveAppSettings(data: {
   estimatedDeliveryMinutes?: number
 }) {
   try {
+    await requireAdminSession()
     const cleanPayload = data.qrisStaticPayload.trim() || DEFAULT_PAWON_STATIC_QRIS
     if (!validateCRC16(cleanPayload)) {
       return {
@@ -1008,6 +1034,7 @@ export async function adminDirectAssignCourier(params: {
   courierNotes?: string
 }) {
   try {
+    await requireAdminSession()
     const cleanId = canonicalId(params.orderId)
     const cleanCourierId = canonicalId(params.courierId)
     if (!cleanCourierId) {
@@ -1243,6 +1270,7 @@ export async function adminConfirmAndAssignOrder(params: {
   directAssign?: boolean
 }) {
   try {
+    await requireAdminSession()
     if (params.courierId && params.directAssign) {
       return await adminDirectAssignCourier({
         orderId: params.orderId,
@@ -1289,6 +1317,7 @@ export async function adminUpdateOrderDirect(params: {
   courierNotes?: string
 }) {
   try {
+    await requireAdminSession()
     const cleanId = canonicalId(params.orderId)
     const nowIso = new Date().toISOString()
     const updates: any = {
@@ -1338,6 +1367,7 @@ export async function adminRecoverCancelledQrisOrder(params: {
   note?: string
 }) {
   try {
+    await requireAdminSession()
     const cleanId = canonicalId(params.orderId)
     const [order, settings] = await Promise.all([
       writeClient.fetch<any>(
@@ -1587,6 +1617,7 @@ export async function adminMarkOrderRefunded(params: {
   refundNote?: string
 }) {
   try {
+    await requireAdminSession()
     const cleanId = canonicalId(params.orderId)
     const order = await writeClient.fetch<any>(
       `*[_type == "order" && _id == $id][0]{
@@ -1659,6 +1690,7 @@ export async function adminMarkOrderRefunded(params: {
  * Preview & Eksekusi SOP Transaksi Kedaluwarsa dari Dasbor Admin
  */
 export async function previewOrderSopAction() {
+  await requireAdminSession()
   try {
     const res = await runOrderSopEvaluation({ dryRun: true, force: true })
     return { success: true, data: res }
@@ -1671,6 +1703,7 @@ export async function previewOrderSopAction() {
 }
 
 export async function executeOrderSopAction(sendWaForRecent = true) {
+  await requireAdminSession()
   try {
     const res = await runOrderSopEvaluation({
       dryRun: false,
@@ -1694,6 +1727,7 @@ export async function adminQuickOrderTransition(
   newStatus: string,
   note: string
 ) {
+  await requireAdminSession()
   return await updateOrderStatus(orderNumber, newStatus, note)
 }
 
@@ -1701,6 +1735,7 @@ export async function adminQuickOrderTransition(
  * Menjalankan sinkronisasi tutup buku harian jam 16.00 WIB dan batas 2x24 jam secara manual dari Admin
  */
 export async function syncCourierSettlementsAction() {
+  await requireAdminSession()
   try {
     const res = await syncDailyCourierSettlements({ dryRun: false })
     return { success: true, data: res }
@@ -1723,6 +1758,7 @@ export async function confirmCourierSettlementAction(params: {
   notes?: string
 }) {
   try {
+    await requireAdminSession()
     const cleanCourierId = canonicalId(params.courierId)
     const nowIso = new Date().toISOString()
 
@@ -1894,6 +1930,7 @@ export async function confirmCourierSettlementAction(params: {
  * Reset buku kas kurir: menghapus rekap setoran, membuka blokir seluruh kurir, dan menetapkan waktu mulai buku baru
  */
 export async function resetCourierFinanceLedgerAction() {
+  await requireAdminSession()
   try {
     const nowIso = new Date().toISOString()
     const [settlements, couriers, settingsDocs] = await Promise.all([
@@ -1957,6 +1994,7 @@ export async function saveVendor(data: {
   logoAssetId?: string
 }) {
   try {
+    await requireAdminSession()
     const cleanName = cleanStr(data.name)
     const cleanPhone = cleanStr(data.phone)
     if (!cleanName || !cleanPhone) {
@@ -2027,6 +2065,7 @@ export async function updateVendorLocationAction(params: {
   longitude: number
 }) {
   try {
+    await requireAdminSession()
     const cleanId = canonicalId(params.vendorId)
     const lat = Number(params.latitude)
     const lng = Number(params.longitude)
@@ -2076,6 +2115,7 @@ export async function saveCourier(data: {
   photoAssetId?: string
 }) {
   try {
+    await requireAdminSession()
     const cleanName = cleanStr(data.name)
     const cleanPhone = cleanStr(data.phone)
     if (!cleanName || !cleanPhone) {
@@ -2173,6 +2213,7 @@ export async function saveCustomer(data: {
   isVerified: boolean
 }) {
   try {
+    await requireAdminSession()
     const cleanName = cleanStr(data.name)
     const cleanPhone = cleanStr(data.phone)
     if (!cleanName || !cleanPhone) {
@@ -2224,6 +2265,7 @@ export async function saveProduct(data: {
   imageAssetId?: string
 }) {
   try {
+    await requireAdminSession()
     if (!data.name.trim() || !data.vendorId) {
       return { success: false, error: 'Nama Produk dan Penjual (UMKM) wajib dipilih.' }
     }
@@ -2290,6 +2332,7 @@ export async function saveService(data: {
   imageAssetId?: string
 }) {
   try {
+    await requireAdminSession()
     if (!data.name.trim() || !data.vendorId) {
       return { success: false, error: 'Nama Jasa dan Penyedia Jasa wajib dipilih.' }
     }
@@ -2350,6 +2393,7 @@ export async function saveCategory(data: {
   imageAssetId?: string
 }) {
   try {
+    await requireAdminSession()
     const cleanName = cleanStr(data.name)
     if (!cleanName) {
       return { success: false, error: 'Nama Kategori wajib diisi.' }
@@ -2397,6 +2441,7 @@ export async function saveBanner(data: {
   mobileAssetId?: string
 }) {
   try {
+    await requireAdminSession()
     if (!data.title.trim()) {
       return { success: false, error: 'Judul Banner wajib diisi.' }
     }
@@ -2449,6 +2494,7 @@ export async function saveArticle(data: {
   imageAssetId?: string
 }) {
   try {
+    await requireAdminSession()
     if (!data.title.trim()) {
       return { success: false, error: 'Judul Info wajib diisi.' }
     }
@@ -2526,6 +2572,7 @@ export async function saveIncubatorService(data: {
   order: number
 }) {
   try {
+    await requireAdminSession()
     if (!data.title.trim()) {
       return { success: false, error: 'Nama Layanan Inkubator wajib diisi.' }
     }
@@ -2562,6 +2609,7 @@ export async function saveIncubatorSettings(data: {
   heroAssetId?: string
 }) {
   try {
+    await requireAdminSession()
     const existing = await writeClient.fetch(
       `*[_type == "incubatorSettings"]{_id}`,
       {},
@@ -2602,6 +2650,7 @@ export async function saveIncubatorSettings(data: {
  * Saklar cepat 1-klik "Tutup Serentak PAWON" (Maintenance / Out of Service) dari Header Admin.
  */
 export async function adminToggleOutOfService(isClosed: boolean, reason?: string) {
+  await requireAdminSession()
   try {
     const existing = await writeClient.fetch(
       `*[_type == "appSettings"] | order(_updatedAt desc)[0]`,
@@ -2641,6 +2690,7 @@ export async function adminToggleOutOfService(isClosed: boolean, reason?: string
  * Hapus ulasan warga oleh Admin & hitung ulang rating rata-rata toko/kurir.
  */
 export async function adminDeleteReview(reviewId: string) {
+  await requireAdminSession()
   try {
     const cleanId = canonicalId(reviewId)
     const rev = await writeClient.fetch<{

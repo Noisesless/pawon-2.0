@@ -104,7 +104,9 @@ export default async function VendorShopPage({ params }: Props) {
     <div className="container mx-auto px-4 py-12">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(vendorJsonLd) }}
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(vendorJsonLd).replace(/</g, '\\u003c'),
+        }}
       />
       {/* Vendor Header */}
       <header className="bg-white rounded-[3rem] p-8 md:p-14 border border-slate-100 shadow-2xl shadow-slate-200/50 mb-16 relative overflow-hidden">

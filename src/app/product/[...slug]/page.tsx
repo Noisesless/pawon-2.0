@@ -99,7 +99,9 @@ export default async function ProductPage({ params }: Props) {
     <div className="container mx-auto px-4 py-12">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }}
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(productJsonLd).replace(/</g, '\\u003c'),
+        }}
       />
       <Link href="/" className="inline-flex items-center gap-2 text-slate-400 font-bold mb-8 hover:text-green-700 transition-colors group">
         <div className="p-2 rounded-lg bg-white border border-slate-100 group-hover:border-green-100 group-hover:bg-green-50 transition-all">

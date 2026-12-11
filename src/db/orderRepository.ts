@@ -537,17 +537,17 @@ export async function fetchLifecycleOrder(
   }
 }
 
-export async function fetchOrderNumberById(
+export async function fetchOrderOwnerById(
   orderId: string | number
-): Promise<string | null> {
+): Promise<{ orderNumber: string; customerPhone: string } | null> {
   const id = Number(cleanId(String(orderId)))
   if (!Number.isFinite(id)) return null
   const [row] = await db
-    .select({ orderNumber: orders.orderNumber })
+    .select({ orderNumber: orders.orderNumber, customerPhone: orders.customerPhone })
     .from(orders)
     .where(eq(orders.id, id))
     .limit(1)
-  return row?.orderNumber ?? null
+  return row ?? null
 }
 
 export async function fetchOrderPaymentStatus(

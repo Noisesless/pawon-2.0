@@ -1,22 +1,35 @@
 'use server'
 
-import { fetchOrderNumberById } from '@/db/orderRepository'
+import { fetchOrderOwnerById } from '@/db/orderRepository'
 import { updateOrderStatus } from './order'
+import { getPhoneLookupVariants, verifyPortalSessionToken } from '@/lib/actionToken'
 
-export async function completeOrder(orderId: string) {
+export async function completeOrder(orderId: string, sessionToken?: string) {
   try {
     const cleanId = orderId.replace(/^drafts\./, '')
-    const orderNumber = await fetchOrderNumberById(cleanId)
+    const owner = await fetchOrderOwnerById(cleanId)
 
-    if (orderNumber) {
-      return await updateOrderStatus(
-        orderNumber,
-        'completed',
-        'Dikonfirmasi selesai oleh Pembeli melalui halaman Lacak Pesanan'
-      )
+    if (!owner) {
+      return { success: false, error: 'Pesanan tidak ditemukan.' }
     }
 
-    return { success: false, error: 'Pesanan tidak ditemukan.' }
+    // SECURITY FIX [AUD-002]: kepemilikan divalidasi server-side — token sesi pembeli
+    // harus cocok dengan nomor HP pemilik pesanan (IDOR guard, SP-021).
+    if (!sessionToken) {
+      return { success: false, error: 'Sesi pembeli tidak valid. Silakan login ulang.' }
+    }
+    const authorized = getPhoneLookupVariants(owner.customerPhone).some((variant) =>
+      verifyPortalSessionToken(sessionToken, 'buyer', variant)
+    )
+    if (!authorized) {
+      return { success: false, error: 'Sesi pembeli tidak valid. Silakan login ulang.' }
+    }
+
+    return await updateOrderStatus(
+      owner.orderNumber,
+      'completed',
+      'Dikonfirmasi selesai oleh Pembeli melalui halaman Lacak Pesanan'
+    )
   } catch (error: any) {
     console.error('Failed to complete order:', error)
     return { success: false, error: 'Gagal menyelesaikan pesanan.' }
