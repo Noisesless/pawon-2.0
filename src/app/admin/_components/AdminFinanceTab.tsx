@@ -29,6 +29,7 @@ import {
   getDefaultReportSelectors,
 } from '@/lib/financeReport'
 import AdminFinancePrintReport from '@/components/AdminFinancePrintReport'
+import AdminDusunPrintReport from '@/components/AdminDusunPrintReport'
 import {
   syncCourierSettlementsAction,
   confirmCourierSettlementAction,
@@ -904,6 +905,10 @@ export default function AdminFinanceTab({
           </div>
         </div>
       )}
+
+      <div className="pt-4 border-t border-[var(--vibe-border)]">
+        <AdminDusunPrintReport orders={orders} />
+      </div>
     </div>
   )
 }

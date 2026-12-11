@@ -153,12 +153,24 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
   ) => {
     if (
       nextStatus === 'cancelled' &&
-      !confirm(`Batalkan pesanan ${orderNumber} karena stok kosong / kendala?`)
+      !confirm(`Batalkan item toko Anda pada pesanan ${orderNumber}? Item toko lain tetap diproses.`)
     ) {
       return
     }
     setBusyOrder(orderNumber)
-    const res = await vendorOrderTransition(orderNumber, nextStatus, note)
+    let auth: { vendorId: string; sessionToken: string } | undefined
+    try {
+      const raw = localStorage.getItem('pawon_vendor_session_v1')
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (parsed?.token) {
+          auth = { vendorId: initialData._id, sessionToken: parsed.token }
+        }
+      }
+    } catch {
+      // ignore storage error
+    }
+    const res = await vendorOrderTransition(orderNumber, nextStatus, note, auth)
     if (!res.success) {
       alert(res.error || 'Gagal memperbarui status pesanan.')
     }

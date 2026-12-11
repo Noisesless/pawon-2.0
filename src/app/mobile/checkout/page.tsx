@@ -89,7 +89,9 @@ export default function MobileCheckoutPage() {
           if (res.data.operatingStatus) {
             setOperatingStatus(res.data.operatingStatus)
           }
-          setIsDistanceShippingEnabled(Boolean(res.data.isDistanceShippingEnabled))
+          setIsDistanceShippingEnabled(
+            Boolean(res.data.isDistanceShippingEnabled) || res.data.shippingMode === 'dusun'
+          )
         }
       })
     }
@@ -107,14 +109,16 @@ export default function MobileCheckoutPage() {
     }
     estimateOrderShipping(
       items.map((i) => i._id),
-      destinationPoint
+      destinationPoint,
+      selectedDusun,
+      formData.address
     ).then((res) => {
       if (res.success && res.data) {
         setEstimatedShippingFee(res.data.shippingFee)
         setEstimatedDistanceKm(res.data.distanceKm)
       }
     })
-  }, [isDistanceShippingEnabled, destinationPoint, items])
+  }, [isDistanceShippingEnabled, destinationPoint, selectedDusun, formData.address, items])
 
   const handleUseGps = () => {
     setGpsNotice(null)

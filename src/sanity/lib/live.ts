@@ -1,7 +1,7 @@
-import { client } from './client'
+import { cdnClient } from './client'
 
 /**
- * Mengambil data Sanity secara real-time tanpa terjebak Data Cache maupun prerender statis Next.js.
+ * Mengambil data publik Sanity via CDN dengan revalidate 60 detik agar hemat kuota API.
  */
 export async function sanityFetch<T = any>({
   query,
@@ -10,13 +10,7 @@ export async function sanityFetch<T = any>({
   query: string
   params?: Record<string, any>
 }): Promise<{ data: T }> {
-  try {
-    const { connection } = await import('next/server')
-    await connection()
-  } catch {
-    // Aman ketika dipanggil di luar Next.js request context (misal saat unit test)
-  }
-  const data = await client.fetch<T>(query, params, { cache: 'no-store' })
+  const data = await cdnClient.fetch<T>(query, params, { next: { revalidate: 60 } })
   return { data }
 }
 

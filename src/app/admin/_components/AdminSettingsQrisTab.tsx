@@ -39,6 +39,8 @@ interface AdminSettingsQrisTabProps {
     shippingBaseKm?: number
     shippingExtraFeePerKm?: number
     shippingMaxFee?: number
+    shippingMode?: 'dusun' | 'distance' | 'flat'
+    shippingCrossDusunFee?: number
     isQrisEnabled: boolean
     qrisMerchantName: string
     qrisNmid: string
@@ -476,6 +478,54 @@ export default function AdminSettingsQrisTab({
                     />
                     <span>Aktifkan Ongkir &amp; Upah Kurir Berbasis Jarak (Selisih masuk upah kurir)</span>
                   </label>
+                  <div className="pt-2 space-y-2 border-t border-[var(--vibe-border)]">
+                    <div className="text-[11px] font-bold text-[var(--vibe-text-sub)]">
+                      Mode Perhitungan Ongkir Aktif
+                    </div>
+                    <div className="flex flex-wrap gap-3 text-xs font-semibold">
+                      {[
+                        { value: 'dusun', label: 'Berbasis Padukuhan (Dusun)' },
+                        { value: 'distance', label: 'Berbasis Jarak (GPS)' },
+                        { value: 'flat', label: 'Tarif Flat' },
+                      ].map((opt) => (
+                        <label key={opt.value} className="flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="radio"
+                            name="shippingMode"
+                            value={opt.value}
+                            checked={(form.shippingMode || 'dusun') === opt.value}
+                            onChange={() =>
+                              updateForm((prev) => ({
+                                ...prev,
+                                shippingMode: opt.value as 'dusun' | 'distance' | 'flat',
+                              }))
+                            }
+                          />
+                          <span>{opt.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                    {(form.shippingMode || 'dusun') === 'dusun' && (
+                      <div className="max-w-xs">
+                        <label className="block text-[11px] font-bold text-[var(--vibe-text-sub)] mb-1">
+                          Tambahan Lintas Padukuhan / Toko (Rp)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          step={500}
+                          value={form.shippingCrossDusunFee ?? 2000}
+                          onChange={(e) =>
+                            updateForm((prev) => ({
+                              ...prev,
+                              shippingCrossDusunFee: Number(e.target.value),
+                            }))
+                          }
+                          className="w-full p-2.5 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
+                        />
+                      </div>
+                    )}
+                  </div>
                   {form.isDistanceShippingEnabled && (
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pl-6">
                       <div>

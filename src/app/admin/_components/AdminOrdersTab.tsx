@@ -762,7 +762,7 @@ export default function AdminOrdersTab({
           : (o.items || [])
               .map(
                 (i: any) =>
-                  `${i.product?.name || 'Produk'} x${i.quantity} (${i.product?.vendorName || '-'})`
+                  `${i.product?.name || 'Produk'} x${i.quantity ?? 1} (${i.product?.vendorName || '-'})`
               )
               .join('; ')
       return [
@@ -1009,7 +1009,7 @@ export default function AdminOrdersTab({
                     <span className="font-bold text-[var(--vibe-text-main)]">
                       {item.product?.name || 'Produk'}{' '}
                       <span className="text-[var(--vibe-text-sub)]">
-                        x{item.quantity}
+                        x{item.quantity ?? 1}
                       </span>
                       {item.product?.vendorName && (
                         <span className="text-xs text-[var(--vibe-text-sub)] ml-1">
@@ -1815,7 +1815,7 @@ export default function AdminOrdersTab({
                                   : (order.items || [])
                                       .map(
                                         (i: any) =>
-                                          `${i.product?.name || 'Produk'} x${i.quantity}${i.note ? ` (${i.note})` : ''}`
+                                          `${i.product?.name || 'Produk'} x${i.quantity ?? 1}${i.note ? ` (${i.note})` : ''}`
                                       )
                                       .join(', ')
 

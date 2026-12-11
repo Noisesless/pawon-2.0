@@ -3,6 +3,7 @@
 import { createClient } from 'next-sanity'
 import { getPhoneLookupVariants } from '@/lib/actionToken'
 import { validateCustomerDetails } from '@/lib/formatDisplay'
+import { resolvePadukuhan } from '@/lib/shippingCalculator'
 
 const writeClient = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
@@ -12,13 +13,14 @@ const writeClient = createClient({
   token: process.env.SANITY_API_WRITE_TOKEN,
 })
 
-export async function getOrCreateCustomer(formData: { name: string, phone: string, address: string }) {
+export async function getOrCreateCustomer(formData: { name: string, phone: string, address: string, dusun?: string }) {
   try {
     const check = validateCustomerDetails(formData)
     if (!check.valid) {
       return { success: false, error: check.error }
     }
     const clean = check.data
+    const resolvedDusun = resolvePadukuhan({ dusun: formData.dusun, address: clean.address })
     const variants = getPhoneLookupVariants(clean.phone)
 
     // 1. Search for existing customer by phone number (08/628/+628 variants)
@@ -29,12 +31,14 @@ export async function getOrCreateCustomer(formData: { name: string, phone: strin
 
     if (existing) {
       // Update address if it changed (non-blocking agar tidak menggagalkan checkout jika write token terbatas)
-      if (existing.address !== clean.address || existing.name !== clean.name) {
+      if (existing.address !== clean.address || existing.name !== clean.name || (resolvedDusun && !existing.dusun)) {
         try {
-          await writeClient.patch(existing._id).set({
+          const patch = writeClient.patch(existing._id).set({
             name: clean.name,
-            address: clean.address
-          }).commit()
+            address: clean.address,
+          })
+          if (resolvedDusun) patch.setIfMissing({ dusun: resolvedDusun })
+          await patch.commit()
         } catch (patchErr) {
           console.warn('[Customer] Gagal memperbarui data alamat/nama customer lama (melanjutkan dengan data eksis):', patchErr)
         }
@@ -56,6 +60,7 @@ export async function getOrCreateCustomer(formData: { name: string, phone: strin
       name: clean.name,
       phone: clean.phone,
       address: clean.address,
+      ...(resolvedDusun ? { dusun: resolvedDusun } : {}),
       isVerified: false,
       successfulOrders: 0,
       failedOrders: 0,

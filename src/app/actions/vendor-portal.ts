@@ -145,7 +145,7 @@ function filterOrdersForVendor(rawOrders: any[], cleanVendorId: string) {
       }
 
       const vendorItems = (safeOrd.items || []).filter(
-        (i: any) => i?.product?.vendorId?.replace(/^drafts\./, '') === cleanVendorId
+        (i: any) => !i?.cancelledAt && i?.product?.vendorId?.replace(/^drafts\./, '') === cleanVendorId
       )
       if (vendorItems.length === 0) return null
       return { ...safeOrd, items: vendorItems }
@@ -194,6 +194,7 @@ export async function getVendorOrders(vendorId: string) {
             note,
             productNameSnapshot,
             vendorNameSnapshot,
+            cancelledAt,
             "product": coalesce(
               product->{ _id, name, "vendorId": vendor._ref },
               select(defined(productNameSnapshot) => { "_id": null, "name": productNameSnapshot, "vendorName": vendorNameSnapshot })
@@ -250,6 +251,7 @@ export async function getVendorDailyHistory(
             note,
             productNameSnapshot,
             vendorNameSnapshot,
+            cancelledAt,
             "product": coalesce(
               product->{ _id, name, "vendorId": vendor._ref },
               select(defined(productNameSnapshot) => { "_id": null, "name": productNameSnapshot, "vendorName": vendorNameSnapshot })
@@ -305,7 +307,27 @@ export async function getVendorDailyHistory(
 export async function vendorOrderTransition(
   orderNumber: string,
   nextStatus: 'shipped' | 'delivering' | 'delivered' | 'cancelled',
-  note: string
+  note: string,
+  auth?: { vendorId: string; sessionToken: string }
 ) {
+  if (nextStatus === 'cancelled') {
+    const cleanId = auth?.vendorId ? auth.vendorId.replace(/^drafts\./, '') : ''
+    if (!cleanId || !auth?.sessionToken || !verifyPortalSessionToken(auth.sessionToken, 'vendor', cleanId)) {
+      return { success: false, error: 'Sesi lapak tidak valid. Silakan login ulang.' }
+    }
+    const ord = await writeClient.fetch<{ _id: string } | null>(
+      `*[_type == "order" && orderNumber == $orderNumber][0]{ _id }`,
+      { orderNumber },
+      { cache: 'no-store' }
+    )
+    if (!ord) return { success: false, error: 'Pesanan tidak ditemukan.' }
+    const { cancelVendorItemsInOrder } = await import('@/app/actions/order')
+    return await cancelVendorItemsInOrder({
+      orderId: ord._id,
+      vendorId: cleanId,
+      cancelledBy: 'vendor',
+      reason: note,
+    })
+  }
   return await updateOrderStatus(orderNumber, nextStatus, note)
 }

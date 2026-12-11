@@ -32,7 +32,14 @@ import {
   computeOrderFinanceSnapshot,
 } from '@/lib/courierFinanceEngine'
 import { getStoreOperatingStatus } from '@/lib/operatingHours'
-import { calculateDistanceShipping, GeoPoint } from '@/lib/shippingCalculator'
+import { computePartialCancel } from '@/lib/orderPartialCancel'
+import {
+  calculateDistanceShipping,
+  calculateDusunShipping,
+  resolveShippingMode,
+  resolvePadukuhan,
+  GeoPoint,
+} from '@/lib/shippingCalculator'
 import { validateCustomerDetails } from '@/lib/formatDisplay'
 import { computeOrderEtaInfo } from '@/lib/orderEta'
 import { sanitizeItemNote, formatWaItemNoteSuffix } from '@/lib/orderItemNote'
@@ -94,6 +101,7 @@ export async function getPublicPaymentSettings() {
         defaultShippingFee: settings?.defaultShippingFee ?? 6000,
         operatingStatus: opStatus,
         isDistanceShippingEnabled: Boolean(settings?.isDistanceShippingEnabled),
+        shippingMode: resolveShippingMode(settings),
         shippingBaseKm: settings?.shippingBaseKm ?? 2,
         shippingExtraFeePerKm: settings?.shippingExtraFeePerKm ?? 2000,
         shippingMaxFee: settings?.shippingMaxFee ?? 15000,
@@ -113,6 +121,7 @@ export async function getPublicPaymentSettings() {
         defaultShippingFee: 6000,
         operatingStatus: { isOpen: true, reason: null, openHour: 7, closeHour: 16 },
         isDistanceShippingEnabled: false,
+        shippingMode: 'dusun' as const,
         shippingBaseKm: 2,
         shippingExtraFeePerKm: 2000,
         shippingMaxFee: 15000,
@@ -124,20 +133,58 @@ export async function getPublicPaymentSettings() {
 
 export async function estimateOrderShipping(
   productIds: string[],
-  destinationPoint?: GeoPoint | null
+  destinationPoint?: GeoPoint | null,
+  buyerDusun?: string | null,
+  buyerAddress?: string | null
 ) {
   try {
     const settings = await writeClient.fetch(APP_SETTINGS_QUERY, {}, { cache: 'no-store' })
+    const mode = resolveShippingMode(settings)
     const cleanIds = productIds.map((id) => id.replace(/^drafts\./, ''))
     const vendors =
-      (await writeClient.fetch<Array<{ lat?: number; lng?: number }>>(
+      (await writeClient.fetch<Array<{ lat?: number; lng?: number; dusun?: string; address?: string }>>(
         `*[_type == "product" && _id in $ids]{
           "lat": vendor->latitude,
-          "lng": vendor->longitude
+          "lng": vendor->longitude,
+          "dusun": vendor->dusun,
+          "address": vendor->address
         }`,
         { ids: cleanIds },
         { cache: 'no-store' }
       )) || []
+
+    if (mode === 'dusun') {
+      const vendorDusuns = vendors.map((v) =>
+        resolvePadukuhan({
+          dusun: v.dusun,
+          address: v.address,
+          location: typeof v.lat === 'number' && typeof v.lng === 'number' ? { lat: v.lat, lng: v.lng } : null,
+        })
+      )
+      const resolvedBuyer = resolvePadukuhan({
+        dusun: buyerDusun,
+        address: buyerAddress,
+        location: destinationPoint,
+      })
+      const calc = calculateDusunShipping({
+        vendorDusuns,
+        buyerDusun: resolvedBuyer,
+        config: settings,
+      })
+      return {
+        success: true,
+        data: {
+          shippingFee: calc.shippingFee,
+          courierCommissionAmount: calc.courierCommissionAmount,
+          kalurahanFeeAmount: calc.kalurahanFeeAmount,
+          distanceKm: null,
+          isDistanceBased: false,
+          shippingMode: 'dusun' as const,
+          crossDusunCount: calc.crossDusunCount,
+          buyerPadukuhan: calc.buyerPadukuhan,
+        },
+      }
+    }
 
     const vendorPoints = vendors
       .filter((v) => typeof v.lat === 'number' && typeof v.lng === 'number')
@@ -146,14 +193,17 @@ export async function estimateOrderShipping(
     const calc = calculateDistanceShipping({
       vendorPoints,
       destinationPoint,
-      config: settings,
+      config: mode === 'flat' ? { ...settings, isDistanceShippingEnabled: false } : settings,
     })
 
-    return { success: true, data: calc }
+    return { success: true, data: { ...calc, shippingMode: mode } }
   } catch {
     return {
       success: true,
-      data: calculateDistanceShipping({ vendorPoints: [], destinationPoint: null, config: null }),
+      data: {
+        ...calculateDistanceShipping({ vendorPoints: [], destinationPoint: null, config: null }),
+        shippingMode: 'flat' as const,
+      },
     }
   }
 }
@@ -196,7 +246,7 @@ export async function createOrder(
           _id,
           name,
           stock,
-          "vendor": vendor->{_id, name, phone, address, isOpen, closingMessage, latitude, longitude}
+          "vendor": vendor->{_id, name, phone, address, dusun, isOpen, closingMessage, latitude, longitude}
         }`,
         { productIds },
         { cache: 'no-store' }
@@ -271,11 +321,44 @@ export async function createOrder(
         lng: p.vendor.longitude as number,
       }))
 
-    const distCalc = calculateDistanceShipping({
-      vendorPoints,
-      destinationPoint: destinationCoords,
-      config: settings,
+    const shippingMode = resolveShippingMode(settings)
+    const resolvedBuyerDusun = resolvePadukuhan({
+      dusun: (formData as any).dusun,
+      address: formData.address,
+      location: destinationCoords,
     })
+
+    const distCalc =
+      shippingMode === 'dusun'
+        ? (() => {
+            const vendorDusuns = productsWithVendorStatus.map((p: any) =>
+              resolvePadukuhan({
+                dusun: p.vendor?.dusun,
+                address: p.vendor?.address,
+                location:
+                  typeof p.vendor?.latitude === 'number' && typeof p.vendor?.longitude === 'number'
+                    ? { lat: p.vendor.latitude, lng: p.vendor.longitude }
+                    : null,
+              })
+            )
+            const dCalc = calculateDusunShipping({
+              vendorDusuns,
+              buyerDusun: resolvedBuyerDusun,
+              config: settings,
+            })
+            return {
+              shippingFee: dCalc.shippingFee,
+              courierCommissionAmount: dCalc.courierCommissionAmount,
+              kalurahanFeeAmount: dCalc.kalurahanFeeAmount,
+              distanceKm: null as number | null,
+              isDistanceBased: true,
+            }
+          })()
+        : calculateDistanceShipping({
+            vendorPoints,
+            destinationPoint: destinationCoords,
+            config: shippingMode === 'flat' ? { ...settings, isDistanceShippingEnabled: false } : settings,
+          })
 
     const effectiveShippingFee = distCalc.isDistanceBased ? distCalc.shippingFee : shippingFee
     const computedProductSubtotal = resolvedItems.reduce(
@@ -310,6 +393,7 @@ export async function createOrder(
       customerName: formData.name,
       customerPhone: formData.phone,
       deliveryAddress: formData.address,
+      ...(resolvedBuyerDusun ? { dusun: resolvedBuyerDusun } : {}),
       totalAmount: effectiveTotalAmount,
       shippingFee: effectiveShippingFee,
       productSubtotal: finSnap.productSubtotal,
@@ -320,7 +404,8 @@ export async function createOrder(
       paymentStatus: 'unpaid',
       status: isQris ? 'pending' : 'processing',
       shippingDistanceKm: typeof distCalc.distanceKm === 'number' ? distCalc.distanceKm : null,
-      isDistanceBasedShipping: Boolean(distCalc.isDistanceBased),
+      isDistanceBasedShipping: shippingMode !== 'dusun' && Boolean(distCalc.isDistanceBased),
+      shippingMode,
       ...(destinationCoords &&
       typeof destinationCoords.lat === 'number' &&
       typeof destinationCoords.lng === 'number'
@@ -1419,5 +1504,101 @@ export async function getOrderPickupDetails(orderNumber: string) {
     }
   } catch {
     return { success: false }
+  }
+}
+
+export async function cancelVendorItemsInOrder(params: {
+  orderId: string
+  vendorId: string
+  cancelledBy: 'vendor' | 'admin'
+  reason?: string
+}) {
+  try {
+    const cleanOrderId = params.orderId.replace(/^drafts\./, '')
+    const cleanVendorId = params.vendorId.replace(/^drafts\./, '')
+    const reason = (params.reason || 'Dibatalkan oleh toko').trim()
+
+    const [order, settings] = await Promise.all([
+      writeClient.fetch<any>(
+        `*[_type == "order" && _id == $id][0]{
+          _id,
+          _rev,
+          orderNumber,
+          status,
+          shippingFee,
+          dusun,
+          deliveryAddress,
+          items[]{
+            ...,
+            "vendorId": product->vendor->_id,
+            "vendorDusun": product->vendor->dusun,
+            "vendorAddress": product->vendor->address
+          }
+        }`,
+        { id: cleanOrderId },
+        { cache: 'no-store' }
+      ),
+      writeClient.fetch(APP_SETTINGS_QUERY, {}, { cache: 'no-store' }),
+    ])
+
+    if (!order) return { success: false, error: 'Pesanan tidak ditemukan.' }
+    if (['completed', 'cancelled'].includes(order.status)) {
+      return { success: false, error: 'Pesanan sudah selesai atau dibatalkan.' }
+    }
+
+    const mappedItems = (order.items || []).map((it: any) => ({
+      ...it,
+      vendorId: it.vendorId ? String(it.vendorId).replace(/^drafts\./, '') : null,
+      vendorDusun: resolvePadukuhan({ dusun: it.vendorDusun, address: it.vendorAddress }),
+    }))
+
+    const res = computePartialCancel({
+      items: mappedItems,
+      targetVendorId: cleanVendorId,
+      buyerDusun: resolvePadukuhan({ dusun: order.dusun, address: order.deliveryAddress }),
+      oldShippingFee: Number(order.shippingFee || 0),
+      shippingMode: resolveShippingMode(settings),
+      config: settings,
+      cancelledBy: params.cancelledBy,
+      reason,
+    })
+
+    if (res.cancelledCount === 0) {
+      return { success: false, error: 'Tidak ada item aktif dari toko ini pada pesanan tersebut.' }
+    }
+
+    const cleanItems = res.nextItems.map((it) => {
+      const { vendorId: _v, vendorDusun: _vd, vendorAddress: _va, ...rest } = it
+      return rest
+    })
+
+    const patch = writeClient.patch(order._id).ifRevisionId(order._rev)
+    if (res.allCancelled) {
+      patch.set({
+        items: cleanItems,
+        status: 'cancelled',
+        cancellationReason: reason,
+      })
+    } else {
+      patch.set({
+        items: cleanItems,
+        productSubtotal: res.newProductSubtotal,
+        shippingFee: res.newShippingFee,
+        totalAmount: res.newTotalAmount,
+        courierCommissionAmount: res.newCourierCommissionAmount,
+        kalurahanFeeAmount: res.newKalurahanFeeAmount,
+      })
+    }
+
+    await patch.commit()
+    return {
+      success: true,
+      allCancelled: res.allCancelled,
+      newTotalAmount: res.newTotalAmount,
+      newShippingFee: res.newShippingFee,
+    }
+  } catch (err: any) {
+    console.error('cancelVendorItemsInOrder error:', err)
+    return { success: false, error: err?.message || 'Gagal membatalkan item toko.' }
   }
 }

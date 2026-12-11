@@ -6,6 +6,7 @@ export interface Vendor {
   slug: string;
   phone: string;
   address?: string;
+  dusun?: string;
   logo?: Image;
   description?: string;
   isVerified?: boolean;

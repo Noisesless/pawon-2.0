@@ -92,6 +92,12 @@ export const vendorType = defineType({
       description: 'Garis bujur lokasi lapak di wilayah Pondokrejo (contoh: 110.3059).',
     }),
     defineField({
+      name: 'dusun',
+      title: 'Padukuhan',
+      type: 'string',
+      description: 'Padukuhan resmi lokasi lapak di Kalurahan Pondokrejo.',
+    }),
+    defineField({
       name: 'ratingAvg',
       title: 'Rata-Rata Bintang Toko',
       type: 'number',

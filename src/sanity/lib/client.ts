@@ -6,3 +6,10 @@ export const client = createClient({
   apiVersion: '2026-02-01',
   useCdn: false, // Set to false to ensure instant data updates after publishing
 })
+
+export const cdnClient = createClient({
+  projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
+  dataset: process.env.NEXT_PUBLIC_SANITY_DATASET,
+  apiVersion: '2026-02-01',
+  useCdn: true,
+})
