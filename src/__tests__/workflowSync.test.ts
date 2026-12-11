@@ -646,6 +646,144 @@ vi.mock('@/db/orderRepository', () => ({
     mockDb.set(String(orderId), doc)
     return { ok: true }
   },
+  // ---- Fase 3: fungsi SOP engine (worker) di atas mockDb ----
+  fetchSopOpenOrders: async () =>
+    Array.from(mockDb.values())
+      .filter(
+        (d: any) =>
+          d._type === 'order' &&
+          !d._id.startsWith('drafts.') &&
+          ['pending', 'accepted', 'processing', 'shipped', 'delivering', 'delivered'].includes(d.status)
+      )
+      .map((d: any) => ({
+        _id: d._id,
+        orderNumber: d.orderNumber,
+        customerName: d.customerName,
+        customerPhone: d.customerPhone,
+        customerId: d.customer?._ref ?? null,
+        paymentMethod: d.paymentMethod,
+        paymentStatus: d.paymentStatus,
+        totalAmount: Number(d.totalAmount || 0),
+        status: d.status,
+        _createdAt: d._createdAt,
+        _updatedAt: d._updatedAt || d._createdAt,
+      })),
+  fetchPendingQrisOrders: async () =>
+    Array.from(mockDb.values())
+      .filter(
+        (d: any) =>
+          d._type === 'order' &&
+          !d._id.startsWith('drafts.') &&
+          d.status === 'pending' &&
+          d.paymentMethod === 'qris' &&
+          d.paymentStatus !== 'paid'
+      )
+      .map((d: any) => ({
+        _id: d._id,
+        orderNumber: d.orderNumber,
+        customerName: d.customerName,
+        customerPhone: d.customerPhone,
+        customerId: d.customer?._ref ?? null,
+        paymentMethod: d.paymentMethod,
+        paymentStatus: d.paymentStatus,
+        totalAmount: Number(d.totalAmount || 0),
+        status: d.status,
+        _createdAt: d._createdAt,
+        _updatedAt: d._updatedAt || d._createdAt,
+      })),
+  fetchOfferedCourierOrders: async () =>
+    Array.from(mockDb.values())
+      .filter(
+        (d: any) =>
+          d._type === 'order' &&
+          !d._id.startsWith('drafts.') &&
+          (d.status === 'processing' || d.status === 'shipped') &&
+          Boolean(d.courierOfferedAt)
+      )
+      .map((ord: any) => {
+        const c = ord.courier?._ref ? mockDb.get(ord.courier._ref) : null
+        return {
+          _id: ord._id,
+          orderNumber: ord.orderNumber,
+          customerName: ord.customerName,
+          deliveryAddress: ord.deliveryAddress,
+          paymentMethod: ord.paymentMethod,
+          paymentStatus: ord.paymentStatus,
+          totalAmount: Number(ord.totalAmount || 0),
+          productSubtotal: ord.productSubtotal ?? null,
+          courierOfferedAt: ord.courierOfferedAt,
+          rejectedCourierIds: ord.rejectedCourierIds || [],
+          courier: c ? { _id: c._id, name: c.name, phone: c.phone } : null,
+          items: (ord.items || []).map((it: any) => {
+            const prod = it.product?._ref ? mockDb.get(it.product._ref) : null
+            const vend = prod?.vendor?._ref ? mockDb.get(prod.vendor._ref) : null
+            return {
+              quantity: it.quantity,
+              price: Number(it.price || 0),
+              note: it.note ?? null,
+              product: prod
+                ? {
+                    name: prod.name,
+                    vendor: vend
+                      ? {
+                          name: vend.name,
+                          address: vend.address ?? null,
+                          phone: vend.phone || '',
+                          latitude: typeof vend.latitude === 'number' ? vend.latitude : null,
+                          longitude: typeof vend.longitude === 'number' ? vend.longitude : null,
+                        }
+                      : null,
+                  }
+                : null,
+            }
+          }),
+        }
+      }),
+  claimCourierTimeoutSkip: async (
+    orderId: string | number,
+    nextCourierId: string | number | null,
+    nextOfferedAt: Date | null,
+    rejectedCourierIds: string[],
+    expectedOfferedAt: Date
+  ) => {
+    const doc = mockDb.get(String(orderId))
+    if (!doc || doc._type !== 'order') return { ok: false }
+    const expectedMs = new Date(expectedOfferedAt).getTime()
+    const actualMs = doc.courierOfferedAt ? new Date(doc.courierOfferedAt).getTime() : NaN
+    if (Number.isNaN(actualMs) || actualMs !== expectedMs) {
+      return { ok: false, conflict: true }
+    }
+    doc.courier =
+      nextCourierId != null
+        ? { _type: 'reference', _ref: String(nextCourierId) }
+        : undefined
+    doc.courierOfferedAt = nextOfferedAt ? new Date(nextOfferedAt).toISOString() : null
+    doc.rejectedCourierIds = rejectedCourierIds
+    doc._rev = `rev-${++simRevSeq}`
+    mockDb.set(String(orderId), doc)
+    return { ok: true }
+  },
+  cancelPendingQrisOrder: async (orderId: string | number, reason: string) => {
+    const doc = mockDb.get(String(orderId))
+    if (!doc || doc._type !== 'order') return { ok: false }
+    if (doc.status !== 'pending' || doc.paymentMethod !== 'qris' || doc.paymentStatus === 'paid') {
+      return { ok: false, conflict: true }
+    }
+    doc.status = 'cancelled'
+    doc.autoResolutionReason = reason
+    doc.courierOfferedAt = null
+    doc._rev = `rev-${++simRevSeq}`
+    mockDb.set(String(orderId), doc)
+    return { ok: true }
+  },
+  incrementCustomerSuccessfulOrders: async (customerId: string | number) => {
+    const cust = mockDb.get(String(customerId))
+    if (cust && cust._type === 'customer') {
+      cust.successfulOrders = (cust.successfulOrders || 0) + 1
+      mockDb.set(String(customerId), cust)
+    }
+  },
+  updateSopLastRunAt: async () => {},
   finalizeCompletedOrderTx: async (
     orderId: string | number,
     updates: Record<string, any>,
@@ -937,7 +1075,7 @@ vi.mock('@/db/queries', async () => {
         shippingBaseKm: Number(s?.shippingBaseKm ?? 0),
         shippingExtraFeePerKm: Number(s?.shippingExtraFeePerKm ?? 0),
         shippingMaxFee: Number(s?.shippingMaxFee ?? 0),
-        isSopAutoEnabled: !!s?.isSopAutoEnabled,
+        isSopAutoEnabled: s?.isSopAutoEnabled !== false,
         sopPendingCancelHours: Number(s?.sopPendingCancelHours ?? 0),
         sopStuckWarningHours: Number(s?.sopStuckWarningHours ?? 0),
         sopDeliveredCompleteHours: Number(s?.sopDeliveredCompleteHours ?? 0),

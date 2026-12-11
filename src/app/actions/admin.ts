@@ -9,9 +9,9 @@ import {
   computeCourierLedgerSummary,
   assignOrderSettlementPeriodKey,
   wibDateHourToIso,
-  syncDailyCourierSettlements,
   isOrderEligibleForCashLedger,
 } from '@/lib/courierFinanceEngine'
+import { syncDailyCourierSettlements } from '@/lib/courierSettlementSync'
 import {
   sendWhatsAppNotification,
   buildBuyerStatusMessage,

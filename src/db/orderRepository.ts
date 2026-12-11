@@ -21,6 +21,8 @@ import {
   products,
   services,
   reviews,
+  courierSettlements,
+  appSettings,
 } from '@/db/schema'
 import { getAppSettings } from '@/db/queries'
 import { getWibParts, wibDateHourToIso } from '@/lib/courierFinanceEngine'
@@ -850,10 +852,36 @@ export async function pickNextRoundRobinCourierSql(
   }
 
   const nowIso = new Date(nowMs).toISOString()
-  await db
-    .update(couriers)
-    .set({ lastAssignedAt: new Date(nowMs) })
-    .where(eq(couriers.id, chosen.id))
+  // Klaim atomik (CAS last_assigned_at): hanya menang bila tidak ada worker lain
+  // yang menugaskan kurir yang sama di antara pembacaan & penulisan.
+  const claimDate = new Date(nowMs)
+  let claimed = false
+  for (let attempt = 0; attempt < 3 && !claimed; attempt++) {
+    const fresh = await db
+      .select({ lastAssignedAt: couriers.lastAssignedAt })
+      .from(couriers)
+      .where(eq(couriers.id, chosen.id))
+      .limit(1)
+    const expected = fresh[0]?.lastAssignedAt ?? null
+    const claimResult: any = expected
+      ? await db.execute(
+          sql`UPDATE couriers SET last_assigned_at = ${claimDate}
+              WHERE id = ${chosen.id} AND last_assigned_at = ${expected}`
+        )
+      : await db.execute(
+          sql`UPDATE couriers SET last_assigned_at = ${claimDate}
+              WHERE id = ${chosen.id} AND last_assigned_at IS NULL`
+        )
+    const affected = claimResult?.affectedRows ?? claimResult?.[0]?.affectedRows ?? 0
+    if (affected > 0) claimed = true
+  }
+  if (!claimed) {
+    // Sangat jarang: 3 CAS gagal beruntun — paksa klaim agar penugasan tidak gagal
+    await db
+      .update(couriers)
+      .set({ lastAssignedAt: claimDate })
+      .where(eq(couriers.id, chosen.id))
+  }
 
   const chosenDist = distanceByCourier.get(String(chosen.id))
   return {
@@ -1236,4 +1264,578 @@ export async function fetchServiceForOrder(serviceId: string | number) {
       phone: row.vendorPhone,
     },
   }
+}
+
+// ---------------------------------------------------------------------------
+// Fase 3: Worker SOP — data access untuk orderSopEngine & courierFinanceEngine.
+// Pengganti client.fetch Sanity; guard konkurensi memakai CAS kolom (bukan _rev).
+// ---------------------------------------------------------------------------
+
+export interface SopOrderRow {
+  _id: string
+  orderNumber: string
+  customerName: string
+  customerPhone: string | null
+  customerId: string | null
+  paymentMethod: string
+  paymentStatus: string
+  totalAmount: number
+  status: string
+  _createdAt: string
+  _updatedAt: string
+}
+
+function mapSopOrderRow(r: {
+  id: number
+  orderNumber: string
+  customerName: string
+  customerPhone: string | null
+  customerId: number | null
+  paymentMethod: string
+  paymentStatus: string
+  totalAmount: string | null
+  status: string
+  createdAt: Date | null
+  updatedAt: Date | null
+}): SopOrderRow {
+  return {
+    _id: String(r.id),
+    orderNumber: r.orderNumber,
+    customerName: r.customerName,
+    customerPhone: r.customerPhone,
+    customerId: r.customerId != null ? String(r.customerId) : null,
+    paymentMethod: r.paymentMethod,
+    paymentStatus: r.paymentStatus,
+    totalAmount: n(r.totalAmount) ?? 0,
+    status: r.status,
+    _createdAt: iso(r.createdAt) ?? new Date().toISOString(),
+    _updatedAt: iso(r.updatedAt) ?? iso(r.createdAt) ?? new Date().toISOString(),
+  }
+}
+
+const SOP_ORDER_COLUMNS = {
+  id: orders.id,
+  orderNumber: orders.orderNumber,
+  customerName: orders.customerName,
+  customerPhone: orders.customerPhone,
+  customerId: orders.customerId,
+  paymentMethod: orders.paymentMethod,
+  paymentStatus: orders.paymentStatus,
+  totalAmount: orders.totalAmount,
+  status: orders.status,
+  createdAt: orders.createdAt,
+  updatedAt: orders.updatedAt,
+}
+
+/** Pesanan berstatus terbuka untuk evaluasi SLA SOP. */
+export async function fetchSopOpenOrders(): Promise<SopOrderRow[]> {
+  const rows = await db
+    .select(SOP_ORDER_COLUMNS)
+    .from(orders)
+    .where(
+      sql`status IN ('pending','accepted','processing','shipped','delivering','delivered')`
+    )
+  return rows.map(mapSopOrderRow)
+}
+
+/** Pesanan QRIS pending yang belum dibayar (untuk auto-cancel tepat waktu). */
+export async function fetchPendingQrisOrders(): Promise<SopOrderRow[]> {
+  const rows = await db
+    .select(SOP_ORDER_COLUMNS)
+    .from(orders)
+    .where(
+      sql`status = 'pending' AND payment_method = 'qris' AND payment_status != 'paid'`
+    )
+  return rows.map(mapSopOrderRow)
+}
+
+export interface OfferedCourierOrder {
+  _id: string
+  orderNumber: string
+  customerName: string
+  deliveryAddress: string
+  paymentMethod: string
+  paymentStatus: string
+  totalAmount: number
+  productSubtotal: number | null
+  courierOfferedAt: string | null
+  rejectedCourierIds: string[]
+  courier: { _id: string; name: string; phone: string } | null
+  items: Array<{
+    quantity: number
+    price: number
+    note: string | null
+    product: {
+      name: string
+      vendor: {
+        name: string
+        address: string | null
+        phone: string
+        latitude: number | null
+        longitude: number | null
+      } | null
+    } | null
+  }>
+}
+
+/** Pesanan dengan penawaran kurir aktif (processing/shipped + courierOfferedAt terisi). */
+export async function fetchOfferedCourierOrders(): Promise<OfferedCourierOrder[]> {
+  const orderRows = await db
+    .select({
+      id: orders.id,
+      orderNumber: orders.orderNumber,
+      customerName: orders.customerName,
+      deliveryAddress: orders.deliveryAddress,
+      paymentMethod: orders.paymentMethod,
+      paymentStatus: orders.paymentStatus,
+      totalAmount: orders.totalAmount,
+      productSubtotal: orders.productSubtotal,
+      courierOfferedAt: orders.courierOfferedAt,
+      rejectedCourierIds: orders.rejectedCourierIds,
+      courierId: orders.courierId,
+      courierName: couriers.name,
+      courierPhone: couriers.phone,
+    })
+    .from(orders)
+    .leftJoin(couriers, eq(orders.courierId, couriers.id))
+    .where(sql`status IN ('processing','shipped') AND courier_offered_at IS NOT NULL`)
+
+  if (orderRows.length === 0) return []
+
+  const itemRows = await db
+    .select({
+      orderId: orderItems.orderId,
+      quantity: orderItems.quantity,
+      price: orderItems.price,
+      note: orderItems.note,
+      productName: products.name,
+      vendorName: vendors.name,
+      vendorAddress: vendors.address,
+      vendorPhone: vendors.phone,
+      vendorLat: vendors.latitude,
+      vendorLng: vendors.longitude,
+    })
+    .from(orderItems)
+    .leftJoin(products, eq(orderItems.productId, products.id))
+    .leftJoin(vendors, eq(products.vendorId, vendors.id))
+    .where(inArray(orderItems.orderId, orderRows.map((r) => r.id)))
+
+  const itemsByOrder = new Map<number, OfferedCourierOrder['items']>()
+  for (const it of itemRows) {
+    const list = itemsByOrder.get(it.orderId) || []
+    list.push({
+      quantity: it.quantity,
+      price: Number(it.price || 0),
+      note: it.note,
+      product: it.productName
+        ? {
+            name: it.productName,
+            vendor: it.vendorName
+              ? {
+                  name: it.vendorName,
+                  address: it.vendorAddress ?? null,
+                  phone: it.vendorPhone ?? '',
+                  latitude: n(it.vendorLat),
+                  longitude: n(it.vendorLng),
+                }
+              : null,
+          }
+        : null,
+    })
+    itemsByOrder.set(it.orderId, list)
+  }
+
+  return orderRows.map((r) => {
+    let rejected: string[] = []
+    if (Array.isArray(r.rejectedCourierIds)) {
+      rejected = r.rejectedCourierIds.map((v: unknown) => String(v))
+    } else if (typeof r.rejectedCourierIds === 'string') {
+      try {
+        const parsed = JSON.parse(r.rejectedCourierIds)
+        if (Array.isArray(parsed)) rejected = parsed.map((v: unknown) => String(v))
+      } catch {
+        rejected = []
+      }
+    }
+    return {
+      _id: String(r.id),
+      orderNumber: r.orderNumber,
+      customerName: r.customerName,
+      deliveryAddress: r.deliveryAddress,
+      paymentMethod: r.paymentMethod,
+      paymentStatus: r.paymentStatus,
+      totalAmount: n(r.totalAmount) ?? 0,
+      productSubtotal: n(r.productSubtotal),
+      courierOfferedAt: iso(r.courierOfferedAt),
+      rejectedCourierIds: rejected,
+      courier:
+        r.courierId != null
+          ? { _id: String(r.courierId), name: r.courierName || 'Kurir', phone: r.courierPhone || '' }
+          : null,
+      items: itemsByOrder.get(r.id) || [],
+    }
+  })
+}
+
+/**
+ * Klaim atomik auto-skip kurir (pengganti _rev CAS): hanya menang bila
+ * `courier_offered_at` masih persis sama dengan nilai yang dibaca worker.
+ */
+export async function claimCourierTimeoutSkip(
+  orderId: string | number,
+  nextCourierId: string | number | null,
+  nextOfferedAt: Date | null,
+  rejectedCourierIds: string[],
+  expectedOfferedAt: Date
+): Promise<{ ok: boolean; conflict?: boolean }> {
+  const id = Number(cleanId(String(orderId)))
+  if (!Number.isFinite(id)) return { ok: false }
+  const nextCourierNum =
+    nextCourierId != null && nextCourierId !== '' ? Number(nextCourierId) : null
+  const result: any = await db.execute(
+    sql`UPDATE orders SET
+      courier_id = ${nextCourierNum != null && Number.isFinite(nextCourierNum) ? nextCourierNum : null},
+      courier_offered_at = ${nextOfferedAt},
+      rejected_courier_ids = ${JSON.stringify(rejectedCourierIds)},
+      updated_at = NOW()
+      WHERE id = ${id} AND courier_offered_at = ${expectedOfferedAt}`
+  )
+  const affected = result?.affectedRows ?? result?.[0]?.affectedRows ?? 0
+  if (affected === 0) return { ok: false, conflict: true }
+  return { ok: true }
+}
+
+/** Batal otomatis pesanan QRIS pending (CAS: hanya bila masih pending & belum dibayar). */
+export async function cancelPendingQrisOrder(
+  orderId: string | number,
+  reason: string
+): Promise<{ ok: boolean; conflict?: boolean }> {
+  const id = Number(cleanId(String(orderId)))
+  if (!Number.isFinite(id)) return { ok: false }
+  const result: any = await db.execute(
+    sql`UPDATE orders SET
+      status = 'cancelled',
+      auto_resolution_reason = ${reason},
+      courier_offered_at = NULL,
+      updated_at = NOW()
+      WHERE id = ${id} AND status = 'pending' AND payment_method = 'qris' AND payment_status != 'paid'`
+  )
+  const affected = result?.affectedRows ?? result?.[0]?.affectedRows ?? 0
+  if (affected === 0) return { ok: false, conflict: true }
+  return { ok: true }
+}
+
+/** Inkrementasi rekor transaksi pembeli (auto-complete SOP). */
+export async function incrementCustomerSuccessfulOrders(
+  customerId: string | number
+): Promise<void> {
+  const id = Number(cleanId(String(customerId)))
+  if (!Number.isFinite(id)) return
+  await db
+    .update(customers)
+    .set({ successfulOrders: sql`successful_orders + 1` })
+    .where(eq(customers.id, id))
+}
+
+/** Catat waktu terakhir SOP berjalan (distribusi lock 9 menit antar worker). */
+export async function updateSopLastRunAt(ranAt: Date): Promise<void> {
+  await db
+    .update(appSettings)
+    .set({ sopLastRunAt: ranAt })
+    .where(eq(appSettings.id, 1))
+}
+
+// ---------------------------------------------------------------------------
+// Fase 3: Settlement kas kurir harian
+// ---------------------------------------------------------------------------
+
+export interface SettlementCourierRow {
+  _id: string
+  name: string
+  phone: string
+  isActive: boolean
+  status: string
+  customFloatCash: number | null
+  isSettlementBlocked: boolean
+}
+
+export async function fetchSettlementCouriers(): Promise<SettlementCourierRow[]> {
+  const rows = await db
+    .select({
+      id: couriers.id,
+      name: couriers.name,
+      phone: couriers.phone,
+      isActive: couriers.isActive,
+      status: couriers.status,
+      customFloatCash: couriers.customFloatCash,
+      isSettlementBlocked: couriers.isSettlementBlocked,
+    })
+    .from(couriers)
+  return rows.map((r) => ({
+    _id: String(r.id),
+    name: r.name,
+    phone: r.phone,
+    isActive: b(r.isActive),
+    status: r.status,
+    customFloatCash: n(r.customFloatCash),
+    isSettlementBlocked: b(r.isSettlementBlocked),
+  }))
+}
+
+export interface UnsettledCompletedOrder {
+  _id: string
+  orderNumber: string
+  orderCategory: string
+  paymentMethod: string
+  totalAmount: number
+  shippingFee: number | null
+  productSubtotal: number | null
+  courierCommissionAmount: number | null
+  kalurahanFeeAmount: number | null
+  exceededFloatCash: boolean
+  completedAt: string | null
+  _updatedAt: string | null
+  _createdAt: string | null
+  courierId: string
+  items: Array<{ price: number; quantity: number }>
+}
+
+/** Order completed yang belum masuk buku settlement (belum punya settlement_id). */
+export async function fetchUnsettledCompletedOrders(): Promise<UnsettledCompletedOrder[]> {
+  const orderRows = await db
+    .select({
+      id: orders.id,
+      orderNumber: orders.orderNumber,
+      orderCategory: orders.orderCategory,
+      paymentMethod: orders.paymentMethod,
+      totalAmount: orders.totalAmount,
+      shippingFee: orders.shippingFee,
+      productSubtotal: orders.productSubtotal,
+      courierCommissionAmount: orders.courierCommissionAmount,
+      kalurahanFeeAmount: orders.kalurahanFeeAmount,
+      exceededFloatCash: orders.exceededFloatCash,
+      completedAt: orders.completedAt,
+      updatedAt: orders.updatedAt,
+      createdAt: orders.createdAt,
+      courierId: orders.courierId,
+    })
+    .from(orders)
+    .where(
+      sql`status = 'completed' AND order_category != 'service' AND settlement_id IS NULL AND courier_id IS NOT NULL`
+    )
+
+  if (orderRows.length === 0) return []
+
+  const itemRows = await db
+    .select({
+      orderId: orderItems.orderId,
+      price: orderItems.price,
+      quantity: orderItems.quantity,
+    })
+    .from(orderItems)
+    .where(inArray(orderItems.orderId, orderRows.map((r) => r.id)))
+
+  const itemsByOrder = new Map<number, UnsettledCompletedOrder['items']>()
+  for (const it of itemRows) {
+    const list = itemsByOrder.get(it.orderId) || []
+    list.push({ price: Number(it.price || 0), quantity: it.quantity })
+    itemsByOrder.set(it.orderId, list)
+  }
+
+  return orderRows.map((r) => ({
+    _id: String(r.id),
+    orderNumber: r.orderNumber,
+    orderCategory: r.orderCategory,
+    paymentMethod: r.paymentMethod,
+    totalAmount: n(r.totalAmount) ?? 0,
+    shippingFee: n(r.shippingFee),
+    productSubtotal: n(r.productSubtotal),
+    courierCommissionAmount: n(r.courierCommissionAmount),
+    kalurahanFeeAmount: n(r.kalurahanFeeAmount),
+    exceededFloatCash: b(r.exceededFloatCash),
+    completedAt: iso(r.completedAt),
+    _updatedAt: iso(r.updatedAt),
+    _createdAt: iso(r.createdAt),
+    courierId: String(r.courierId),
+    items: itemsByOrder.get(r.id) || [],
+  }))
+}
+
+export interface ActiveSettlementRow {
+  _id: string
+  legacyId: string | null
+  periodKey: string
+  courierId: string | null
+  courierName: string | null
+  courierPhone: string | null
+  cutoffAt: string | null
+  dueAt: string | null
+  openingFloatCash: number | null
+  orderCount: number
+  orderNumbers: string[]
+  codOrderTotal: number | null
+  qrisOrderTotal: number | null
+  sellerCashPaid: number | null
+  courierCommissionTotal: number | null
+  kalurahanFeeTotal: number | null
+  endingCashInHand: number | null
+  kurirOutOfPocket: number | null
+  netContinueNextDay: number | null
+  netFullClose: number | null
+  status: string
+  warning24SentAt: string | null
+  blocked48SentAt: string | null
+}
+
+function mapSettlementRow(r: typeof courierSettlements.$inferSelect): ActiveSettlementRow {
+  let orderNumbers: string[] = []
+  if (Array.isArray(r.orderNumbers)) {
+    orderNumbers = r.orderNumbers.map((v: unknown) => String(v))
+  } else if (typeof r.orderNumbers === 'string') {
+    try {
+      const parsed = JSON.parse(r.orderNumbers)
+      if (Array.isArray(parsed)) orderNumbers = parsed.map((v: unknown) => String(v))
+    } catch {
+      orderNumbers = []
+    }
+  }
+  return {
+    _id: String(r.id),
+    legacyId: r.legacyId ?? null,
+    periodKey: r.periodKey,
+    courierId: r.courierId != null ? String(r.courierId) : null,
+    courierName: r.courierName,
+    courierPhone: r.courierPhone,
+    cutoffAt: iso(r.cutoffAt),
+    dueAt: iso(r.dueAt),
+    openingFloatCash: n(r.openingFloatCash),
+    orderCount: r.orderCount,
+    orderNumbers,
+    codOrderTotal: n(r.codOrderTotal),
+    qrisOrderTotal: n(r.qrisOrderTotal),
+    sellerCashPaid: n(r.sellerCashPaid),
+    courierCommissionTotal: n(r.courierCommissionTotal),
+    kalurahanFeeTotal: n(r.kalurahanFeeTotal),
+    endingCashInHand: n(r.endingCashInHand),
+    kurirOutOfPocket: n(r.kurirOutOfPocket),
+    netContinueNextDay: n(r.netContinueNextDay),
+    netFullClose: n(r.netFullClose),
+    status: r.status,
+    warning24SentAt: iso(r.warning24SentAt),
+    blocked48SentAt: iso(r.blocked48SentAt),
+  }
+}
+
+/** Settlement aktif (belum 'settled') untuk pemantauan 24j/48j. */
+export async function fetchActiveSettlements(): Promise<ActiveSettlementRow[]> {
+  const rows = await db
+    .select()
+    .from(courierSettlements)
+    .where(sql`status != 'settled'`)
+  return rows.map(mapSettlementRow)
+}
+
+export interface InsertSettlementInput {
+  legacyId: string
+  periodKey: string
+  courierId: number
+  courierName: string
+  courierPhone: string
+  cutoffAt: Date
+  dueAt: Date
+  openingFloatCash: number
+  orderCount: number
+  orderNumbers: string[]
+  codOrderTotal: number
+  qrisOrderTotal: number
+  sellerCashPaid: number
+  courierCommissionTotal: number
+  kalurahanFeeTotal: number
+  endingCashInHand: number
+  kurirOutOfPocket: number
+  netContinueNextDay: number
+  netFullClose: number
+  status: string
+}
+
+export async function insertCourierSettlement(
+  input: InsertSettlementInput
+): Promise<string> {
+  const insRes: any = await db.insert(courierSettlements).values({
+    legacyId: input.legacyId,
+    periodKey: input.periodKey,
+    courierId: input.courierId,
+    courierName: input.courierName,
+    courierPhone: input.courierPhone,
+    cutoffAt: input.cutoffAt,
+    dueAt: input.dueAt,
+    openingFloatCash: String(input.openingFloatCash),
+    orderCount: input.orderCount,
+    orderNumbers: JSON.stringify(input.orderNumbers),
+    codOrderTotal: String(input.codOrderTotal),
+    qrisOrderTotal: String(input.qrisOrderTotal),
+    sellerCashPaid: String(input.sellerCashPaid),
+    courierCommissionTotal: String(input.courierCommissionTotal),
+    kalurahanFeeTotal: String(input.kalurahanFeeTotal),
+    endingCashInHand: String(input.endingCashInHand),
+    kurirOutOfPocket: String(input.kurirOutOfPocket),
+    netContinueNextDay: String(input.netContinueNextDay),
+    netFullClose: String(input.netFullClose),
+    status: input.status,
+    createdAt: new Date(),
+  })
+  const id = Number(insRes?.insertId ?? insRes?.[0]?.insertId)
+  if (!Number.isFinite(id)) {
+    throw new Error('Gagal membuat settlement: insertId tidak valid')
+  }
+  return String(id)
+}
+
+/** Tandai order yang sudah masuk buku settlement tertentu. */
+export async function attachSettlementToOrders(
+  settlementId: string,
+  orderIds: Array<string | number>
+): Promise<void> {
+  const ids = orderIds.map((v) => Number(v)).filter((v) => Number.isFinite(v))
+  if (ids.length === 0) return
+  await db
+    .update(orders)
+    .set({ settlementId })
+    .where(inArray(orders.id, ids))
+}
+
+/** Update status/timestamp peringatan settlement (CAS ringan tanpa guard). */
+export async function updateSettlementFields(
+  settlementDbId: string | number,
+  fields: {
+    status?: string
+    warning24SentAt?: Date | null
+    blocked48SentAt?: Date | null
+  }
+): Promise<void> {
+  const id = Number(settlementDbId)
+  if (!Number.isFinite(id)) return
+  const updates: Record<string, unknown> = {}
+  if (fields.status !== undefined) updates.status = fields.status
+  if ('warning24SentAt' in fields) updates.warning24SentAt = fields.warning24SentAt ?? null
+  if ('blocked48SentAt' in fields) updates.blocked48SentAt = fields.blocked48SentAt ?? null
+  if (Object.keys(updates).length === 0) return
+  await db.update(courierSettlements).set(updates).where(eq(courierSettlements.id, id))
+}
+
+/** Blokir/buka blokir antrean kurir akibat tunggakan kas > 48 jam. */
+export async function setCourierSettlementBlocked(
+  courierId: string | number,
+  blocked: boolean,
+  reason: string
+): Promise<void> {
+  const id = Number(cleanId(String(courierId)))
+  if (!Number.isFinite(id)) return
+  await db
+    .update(couriers)
+    .set({
+      isSettlementBlocked: blocked,
+      settlementBlockedReason: blocked ? reason : '',
+    })
+    .where(eq(couriers.id, id))
 }

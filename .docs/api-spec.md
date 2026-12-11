@@ -1,7 +1,7 @@
 # Spesifikasi API & Server Actions PAWON
 
 **Pasar Warga Pondokrejo — Integrasi Endpoint, Engine, & Logika Server**
-*Terakhir disinkronkan: 2026-12-09*
+*Terakhir disinkronkan: 2026-12-11 (Fase 3 — worker & keuangan SQL)*
 
 Aplikasi PAWON mengombinasikan **REST Route Handlers** (diagnostik & cron worker), **Core Library Engines** (`src/lib/*`), dan **Next.js Server Actions** (`'use server'`).
 
@@ -24,8 +24,10 @@ Aplikasi PAWON mengombinasikan **REST Route Handlers** (diagnostik & cron worker
 | `src/lib/qrisEngine.ts` | `calculateCRC16`, `validateCRC16`, `parseTLVString`, `parseQRIS`, `DEFAULT_PAWON_STATIC_QRIS`, `generateDynamicQRIS` | Parser EMVCo QRIS, injeksi nominal Tag `54`, dan hitung ulang CRC-16 Tag `63`. |
 | `src/lib/actionToken.ts` | `createOrderActionToken`, `verifyOrderActionToken`, `buildOrderActionUrl`, `createPortalSessionToken`, `verifyPortalSessionToken`, `normalizePhoneTo62`, `getPhoneLookupVariants` | Token HMAC untuk tautan aksi WA (`?k=...`) & sesi portal 14 hari + normalisasi nomor telepon (`08`/`628`/`+628`). |
 | `src/lib/courierAssigner.ts` | `pickNextRoundRobinCourier`, `isCourierConfirmedForOrder`, `isOrderLockingCourier` | Antrean kurir zona dekat (`1.5 km`) berbasis pemerataan order harian + tie-break `lastAssignedAt`, kunci 1 order aktif hingga `delivered`, serta guard visibilitas kurir sebelum `Terima Order`. |
-| `src/lib/orderSopEngine.ts` | `classifyOrderForSop`, `runCourierTimeoutCheck`, `runQrisTimeoutCheck`, `runOrderSopEvaluation` | Pembatalan QRIS belum bayar dinamis (`sopQrisTimeoutMinutes`, default `20` menit), auto-skip kurir (`sopCourierTimeoutMinutes`), penutupan SLA order (`pending`/`delivered`/macet), & pemicu tutup buku kas. |
-| `src/lib/courierFinanceEngine.ts` | `resolveFinanceConfig`, `assignOrderSettlementPeriodKey`, `isOrderEligibleForCashLedger`, `computeOrderFinanceSnapshot`, `computeCourierLedgerSummary`, `syncDailyCourierSettlements` | Hitung kas awal kurir (`Rp100.000`), split ongkir (`4000:2000`), dana talangan, cutoff `16:00 WIB`, peringatan `24 jam`, dan blokir `48 jam`. |
+| `src/lib/orderSopEngine.ts` | `runCourierTimeoutCheck`, `runQrisTimeoutCheck`, `runOrderSopEvaluation` (re-export tipe `SopConfig`, `SopCandidate`, `SopEvaluationResult`) | Pembatalan QRIS belum bayar dinamis (`sopQrisTimeoutMinutes`, default `20` menit — guard CAS `cancelPendingQrisOrder`), auto-skip kurir (`sopCourierTimeoutMinutes` — klaim CAS `courier_offered_at`), penutupan SLA order (`pending`/`delivered`/macet via `patchOrder`), & pemicu tutup buku kas. |
+| `src/lib/sopClassifier.ts` | `classifyOrderForSop`, `getHumanActionSummary`, `DEFAULT_SOP`, tipe `SopConfig`/`SopCandidate`/`SopEvaluationResult` | Classifier SLA **murni** (tanpa DB) — aman dipakai Client Component (`AdminOrdersTab`) & test. |
+| `src/lib/courierFinanceEngine.ts` | `resolveFinanceConfig`, `assignOrderSettlementPeriodKey`, `isOrderEligibleForCashLedger`, `computeOrderFinanceSnapshot`, `computeCourierLedgerSummary`, `getWibParts`, `wibDateHourToIso` | Helper finance **murni**: kas awal kurir (`Rp100.000`), split ongkir (`4000:2000`), dana talangan, cutoff `16:00 WIB`, filter `financeLedgerStartedAt`. |
+| `src/lib/courierSettlementSync.ts` | `syncDailyCourierSettlements` | Sinkronisasi SQL buku kas harian: tutup buku `16:00 WIB`, peringatan `24 jam`, blokir `48 jam`, & flag `is_settlement_blocked` kurir. |
 | `src/lib/shippingCalculator.ts` | `PONDOKREJO_DUSUNS`, `calculateDistanceShipping` | Kalkulasi ongkir berbasis jarak GPS/Dusun pembeli ke titik koordinat lapak penjual. |
 | `src/lib/operatingHours.ts` | `getStoreOperatingStatus` | Validasi jam operasional PAWON (mode pemeliharaan & jam buka-tutup WIB). |
 | `src/lib/orderEta.ts` | `computeOrderEtaInfo`, `formatWibTime` | Menghitung estimasi waktu selesai penyiapan & pengiriman dalam zona waktu WIB (`Asia/Jakarta`). |
@@ -37,7 +39,7 @@ Aplikasi PAWON mengombinasikan **REST Route Handlers** (diagnostik & cron worker
 
 ## 3. Katalog Server Actions (`src/app/actions/*`)
 
-Semua mutasi menulis langsung ke dokumen *published* Sanity via `SANITY_API_WRITE_TOKEN`.
+Mutasi transaksional (checkout, status order, registrasi, buyer login, worker) menulis ke **MariaDB/MySQL via Drizzle** (Fase 1–3). Mutasi Admin Center & Portal Penjual/Kurir masih menulis ke dokumen *published* Sanity via `SANITY_API_WRITE_TOKEN` sampai Fase 4/cutover.
 
 ### A. Pesanan Barang & Konfigurasi Pembayaran (`order.ts`)
 | Fungsi | Parameter | Deskripsi |

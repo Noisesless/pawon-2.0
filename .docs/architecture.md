@@ -1,7 +1,7 @@
 # Arsitektur Sistem PAWON
 
 **Pasar Warga Pondokrejo — Platform Marketplace & Layanan Kalurahan**
-*Terakhir disinkronkan: 2026-12-09*
+*Terakhir disinkronkan: 2026-12-11 (Fase 3 — worker & keuangan SQL)*
 
 Dokumen ini mendokumentasikan arsitektur teknis aplikasi **PAWON**, mencakup aliran data makro, alur pembayaran Dynamic QRIS EMVCo beserta timeout otomatis, automasi SOP pesanan (`instrumentation.ts` & cron), strategi multi-device (Desktop vs Mobile `/mobile/*` + PWA), integrasi WhatsApp Fonnte, serta sesi autentikasi 14 hari.
 
@@ -33,9 +33,10 @@ graph TD
     end
 
     subgraph Backend ["Tier 3: Data & External Services"]
-        Sanity[(Sanity.io Headless CMS — Published Zero-Draft)]
+        MySQL[(MariaDB/MySQL — Drizzle ORM)]
+        Sanity[(Sanity.io — legacy, sisa Fase 4/cutover)]
         Fonnte[Fonnte API - WhatsApp Gateway]
-        CDN[Sanity Global Asset CDN]
+        Uploads[/public/uploads — aset self-host/]
     end
 
     Desktop --> MW
@@ -45,34 +46,36 @@ graph TD
     MW -->|Rewrite to /mobile/*| AppRouter
     AppRouter --> ServerActions
     AppRouter --> QrisEngine
-    ServerActions -->|GROQ & Write Mutations| Sanity
+    ServerActions -->|Drizzle SQL (Fase 1–3)| MySQL
+    ServerActions -->|Mutasi legacy (Fase 4)| Sanity
     ServerActions -->|Dispatch Notifikasi| Fonnte
+    ServerActions -->|Upload gambar| Uploads
     Worker -->|1m: Courier Skip & QRIS 20m Timeout| SopEngine
     Worker -->|5m: Cutoff 16.00 WIB & 48h Block| FinanceEngine
-    FinanceEngine -->|Rekap Setoran & Blokir Kurir| Sanity
-    SopEngine -->|Auto-Cancel / Auto-Complete| Sanity
+    FinanceEngine -->|Rekap Setoran & Blokir Kurir| MySQL
+    SopEngine -->|Auto-Cancel / Auto-Complete (CAS)| MySQL
     SopEngine -->|Notifikasi Perubahan SLA| Fonnte
-    Sanity --> CDN
 ```
 
 ### Penjelasan Lapisan:
 1. **Presentation Layer (Next.js 16)**:
-   - **Server-First Components** untuk beranda, katalog, kabar kalurahan, dan detail pesanan (`/track/[orderNumber]`, `/mobile/track/[orderNumber]`) menggunakan `sanityFetch()` berbasis `connection()` + `cache: 'no-store'`.
+   - **Server-First Components** untuk beranda, katalog, kabar kalurahan, dan detail pesanan (`/track/[orderNumber]`, `/mobile/track/[orderNumber]`) membaca lewat helper Drizzle (`src/db/queries.ts`) sejak Fase 1; `sanityFetch()` (Legacy) hanya tersisa untuk jalur admin/portal yang belum dimigrasi.
    - **Client Components** terisolasi untuk keranjang (`CartContext`), banner/toast tutup (`OutOfServiceBanner`), kartu QRIS dinamis (`DynamicQrisCard`, `TrackQrisPaymentBox`), bintang/ulasan (`OrderReviewForm`, `RatingBadge`), notifikasi instalasi (`PwaInstallToast`), 8 tab `/admin`, `/lapak`, dan `/kurir`.
 2. **Business Logic, Payment & Automation Layer**:
-   - **Server Actions (`src/app/actions/*`)**: Pusat mutasi Sanity memakai `SANITY_API_WRITE_TOKEN` (termasuk Zero-Draft Admin Center & Portal Penjual/Kurir/Pembeli).
+   - **Server Actions (`src/app/actions/*`)**: Mutasi transaksional (checkout, status order, registrasi, buyer login, worker) berjalan di **MariaDB/MySQL via Drizzle** (Fase 1–3, `src/db/orderRepository.ts`). Mutasi Sanity (`SANITY_API_WRITE_TOKEN`) masih tersisa di Admin Center & Portal Penjual/Kurir (Fase 4).
    - **Alur Hybrid COD vs Dynamic QRIS (`order.ts`, `checkout`, `track`)**:
      - **COD**: Pesanan langsung berstatus `processing`, otomatis memilih kurir zona terdekat (`1.5 km`) dengan pemerataan order harian + `lastAssignedAt` dan penguncian 1 tugas aktif hingga `delivered` (`courierAssigner.ts`), serta dukungan penunjukan langsung Admin (`adminDirectAssignCourier`) dengan `_rev` lock. Memuat catatan per-item di WA ke penjual & kurir, alamat lapak, serta tautan Google Maps.
      - **QRIS Dinamis (`qrisEngine.ts`)**: QRIS hanya dirender setelah tombol **Buat Pesanan** diklik (`status: 'pending'`, `paymentStatus: 'unpaid'`). Pembeli tidak dapat melanjutkan sampai Admin mengonfirmasi pembayaran lunas (`paid`). Kartu QRIS, countdown real berbasis `_createdAt + sopQrisTimeoutMinutes`, tombol **Cek Status**, dan auto-poll 4 detik tersedia baik di halaman Checkout maupun langsung saat membuka link WA di `/track/[orderNumber]` dan `/mobile/track/[orderNumber]`.
    - **Courier Finance Engine (`src/lib/courierFinanceEngine.ts`)**: Menghitung *snapshot* tarif ongkir (default `Rp6.000` = `Rp4.000` upah kurir + `Rp2.000` kas Kalurahan, atau berbasis jarak via `shippingCalculator.ts`), modal kas awal kurir (`Rp100.000`), dana talangan, pembukuan `16:00 WIB`, peringatan `> 24 jam`, pembekuan `> 48 jam`, dan filter `financeLedgerStartedAt`.
    - **Order SOP & Timeout Worker (`src/lib/orderSopEngine.ts`, `src/instrumentation.ts`)**:
-     - **Interval 1 menit (`production`)**: `runCourierTimeoutCheck()` (alihkan tawaran kurir tidak merespons melewati `sopCourierTimeoutMinutes`) + `runQrisTimeoutCheck()` (batalkan otomatis pesanan QRIS belum dibayar melewati `sopQrisTimeoutMinutes`, default **20 menit**, dapat diubah via `/admin`, dengan atomic `_rev` lock & WA pemberitahuan ke pembeli).
-     - **Interval 5 menit**: `syncDailyCourierSettlements()` (rekap `16:00 WIB` & blokir `48 jam`).
-     - **Interval 10 menit**: `runOrderSopEvaluation()` (tutup pesanan kedaluwarsa `pending` 24 jam / `delivered` 24 jam / macet 48 jam).
+     - **Interval 1 menit (`production`)**: `runCourierTimeoutCheck()` (alihkan tawaran kurir tidak merespons melewati `sopCourierTimeoutMinutes`, klaim atomik CAS `courier_offered_at` via `claimCourierTimeoutSkip`) + `runQrisTimeoutCheck()` (batalkan otomatis pesanan QRIS belum dibayar melewati `sopQrisTimeoutMinutes`, default **20 menit**, dapat diubah via `/admin`, dengan guard CAS `cancelPendingQrisOrder` & WA pemberitahuan ke pembeli).
+     - **Interval 5 menit**: `syncDailyCourierSettlements()` (`src/lib/courierSettlementSync.ts` — rekap `16:00 WIB` & blokir `48 jam` lewat SQL).
+     - **Interval 10 menit**: `runOrderSopEvaluation()` (tutup pesanan kedaluwarsa `pending` 24 jam / `delivered` 24 jam / macet 48 jam; `patchOrder` dengan guard status sebagai pengganti CAS `_rev`).
+     - **Pemisahan modul bundle**: `sopClassifier.ts` & `courierFinanceEngine.ts` murni (tanpa DB) agar aman diimpor Client Component; `orderSopEngine.ts` & `courierSettlementSync.ts` ber-DB (mysql2 tidak boleh masuk bundle klien).
      - Worker nonaktif otomatis di mode pengembangan (`NODE_ENV !== 'production'`).
-3. **Database & Snapshot Arsip (Sanity.io Zero-Draft)**:
-   - Seluruh perubahan ditulis langsung ke dokumen *published* (mempublikasikan & membersihkan `drafts.*`).
-   - Penghapusan produk, jasa, UMKM, kurir, atau warga dengan `force: true` (`adminDeleteDocument`, `deleteVendorProduct`, `deleteVendorService`) melepaskan referensi sambil menyimpan `productNameSnapshot`, `serviceNameSnapshot`, `vendorNameSnapshot`, dan `courierNameSnapshot` agar riwayat transaksi tidak rusak.
+3. **Database (MariaDB/MySQL + Drizzle — Fase 0–3)**:
+   - Sumber kebenaran order, keuangan kurir, kurir, katalog publik, dan pengaturan aplikasi: `src/db/schema.ts` (17 tabel), `src/db/queries.ts` (read path), `src/db/orderRepository.ts` (write path & kas). Data awal dari snapshot `published.ndjson` (`scripts/import-published.mjs`); gambar self-host di `public/uploads/`.
+   - Mutasi Sanity (Zero-Draft) masih tersisa di Admin Center & portal sampai Fase 4; penghapusan paksa dengan `*NameSnapshot` dijaga lewat snapshot nama di baris order SQL.
 4. **Sesi Portal 14 Hari, Gateway WhatsApp, & Perlindungan Operasional**:
    - Token sesi HMAC (`createPortalSessionToken`, TTL 14 hari) tersimpan di `localStorage` untuk Admin (`/admin`), Penjual (`/lapak`), Kurir (`/kurir`), dan Pembeli (`pawon_buyer_session`, otomatis dibuat saat checkout).
    - Gateway Fonnte mengirim pesan teks bersih (0 emoji UI) dengan parameter jeda acak `delay: '2-5'` detik (anti-ban WhatsApp) dan tautan aksi bertanda tangan HMAC (`?k=...`).

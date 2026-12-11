@@ -1,7 +1,7 @@
 # Graf Dependensi & Analisis Dampak
 
 **Pasar Warga Pondokrejo — Peta Ketergantungan Modul & Komponen**
-*Terakhir disinkronkan: 2026-12-09*
+*Terakhir disinkronkan: 2026-12-11 (Fase 3 — worker & keuangan SQL)*
 
 ---
 
@@ -10,11 +10,14 @@
 | File Path | Tipe Modul | Dampak Jika Berubah |
 |---|---|---|
 | `src/types/index.ts` | TypeScript Core Contracts | Mengubah `Product`, `Vendor`, `Service`, atau `Order` memengaruhi halaman, admin tabs, dan server actions. |
-| `src/sanity/lib/client.ts` & `live.ts` | Sanity Client & No-Store Fetch | Koneksi read/query real-time ke dataset Sanity (`production`). |
-| `src/sanity/lib/queries.ts` | GROQ Query Library | Proyeksi field yang dikonsumsi Server Components, `/track/[orderNumber]`, portal, & admin. |
+| `src/db/schema.ts` | Drizzle Schema (17 tabel) | Perubahan kolom memengaruhi seluruh query Drizzle, `db/init.sql`, dan seeder. |
+| `src/db/orderRepository.ts` | Write-path SQL + CAS | Semua mutasi order, kurir, settlement, dan worker bergantung pada guard status/claim atomik di sini. |
+| `src/db/queries.ts` | Read-path SQL (`getAppSettings`, katalog) | Konfigurasi aplikasi & etalase publik dikonsumsi oleh halaman dan server actions. |
+| `src/sanity/lib/client.ts` & `live.ts` | Sanity Client & No-Store Fetch (legacy) | Koneksi read/query sisa Admin Center & portal (Fase 4). |
+| `src/sanity/lib/queries.ts` | GROQ Query Library (legacy) | Proyeksi field yang dikonsumsi jalur Sanity yang belum dimigrasi. |
 | `src/sanity/lib/whatsapp.ts` | Notification Formatter & Fonnte Client | Format pesan WA multi-channel bebas emoji & alamat jemput penjual ke `https://api.fonnte.com/send`. |
 | `src/context/CartContext.tsx` | Global State Management | State keranjang (`localStorage`), guard hidrasi, dan estimasi ongkir. |
-| `src/sanity/lib/image.ts` | Sanity Image Asset Builder | Generator URL CDN gambar responsif untuk kartu produk/jasa dan profil. |
+| `src/sanity/lib/image.ts` | Sanity Image Asset Builder | Generator URL CDN gambar responsif (legacy; aset kini self-host `public/uploads/`). |
 
 ---
 
@@ -29,8 +32,10 @@
 | `src/lib/qrisEngine.ts` | Pure TS | `DynamicQrisCard.tsx`, `order.ts`, `admin.ts`, `appSettingsType.ts` | **Tinggi** | Parser TLV EMVCo, validasi CRC-16, injeksi Tag 54 nominal terkunci. |
 | `src/lib/actionToken.ts` | Node `crypto` | `whatsapp.ts`, `order.ts`, `service-order.ts`, `buyer.ts`, `vendor-portal.ts`, `courier-portal.ts`, `courierAssigner.ts`, `admin.ts` | **Tinggi** | HMAC `?k=...`, sesi portal 14 hari, & normalisasi telepon `08`/`628`/`+628`. |
 | `src/lib/courierAssigner.ts` | `actionToken.ts`, `shippingCalculator.ts` | `order.ts`, `orderSopEngine.ts`, `admin.ts`, `/track`, `/mobile/track`, `VendorDashboard.tsx`, `CourierDashboard.tsx` | **Tinggi** | Zona dekat `1.5 km` + fairness harian + `lastAssignedAt`, lock 1 order aktif hingga `delivered`, & guard `isCourierConfirmedForOrder`. |
-| `src/lib/orderSopEngine.ts` | `next-sanity`, `whatsapp.ts`, `courierAssigner.ts`, `courierFinanceEngine.ts` | `instrumentation.ts`, `/api/cron/order-sop`, `admin.ts` | **Tinggi** | Evaluasi SLA order, auto-skip kurir (`sopCourierTimeoutMinutes`), & pembatalan QRIS (`sopQrisTimeoutMinutes` default 20m) via `_rev` lock. |
-| `src/instrumentation.ts` | `orderSopEngine.ts`, `courierFinanceEngine.ts` | Next.js Runtime Startup | **Sedang** | Interval `1m` (skip kurir & QRIS 20m timeout), `5m` (setoran `16:00 WIB`), `10m` (SOP umum) pada `NODE_ENV=production`. |
+| `src/lib/orderSopEngine.ts` | `sopClassifier.ts`, `courierSettlementSync.ts`, `orderRepository.ts`, `queries.ts`, `whatsapp.ts` | `instrumentation.ts`, `/api/cron/order-sop`, `admin.ts` | **Tinggi** | Evaluasi SLA order, auto-skip kurir (`sopCourierTimeoutMinutes`, CAS `courier_offered_at`), & pembatalan QRIS (`sopQrisTimeoutMinutes` default 20m) via guard CAS SQL. |
+| `src/lib/sopClassifier.ts` | Pure TS (tanpa DB) | `orderSopEngine.ts`, `AdminOrdersTab.tsx`, test | **Sedang** | Klasifikasi SLA & tipe SOP — client-safe (tidak menarik mysql2). |
+| `src/lib/courierSettlementSync.ts` | `courierFinanceEngine.ts`, `orderRepository.ts`, `queries.ts`, `whatsapp.ts` | `orderSopEngine.ts`, `instrumentation.ts`, `admin.ts` | **Tinggi** | Tutup buku `16:00 WIB`, peringatan `24 jam`, blokir `48 jam`, & flag blokir kurir via SQL. |
+| `src/instrumentation.ts` | `orderSopEngine.ts`, `courierSettlementSync.ts` | Next.js Runtime Startup | **Sedang** | Interval `1m` (skip kurir & QRIS 20m timeout), `5m` (setoran `16:00 WIB`), `10m` (SOP umum) pada `NODE_ENV=production`. |
 | `src/components/DynamicQrisCard.tsx` | `qrisEngine.ts`, `qrcode.react` | `/checkout`, `/mobile/checkout`, `TrackQrisPaymentBox.tsx` | **Sedang** | Render QRIS dinamis, countdown `expiresAt` server-accurate, & ekspor kartu PNG. |
 | `src/components/TrackQrisPaymentBox.tsx` | `DynamicQrisCard.tsx`, `order.ts` | `/track/[orderNumber]`, `/mobile/track/[orderNumber]` | **Sedang** | Menampilkan QRIS belum bayar pada link WA + auto-poll 4 detik & `router.refresh()`. |
 | `src/components/PwaInstallToast.tsx` | Browser PWA Events | `src/app/layout.tsx` | **Rendah** | Toast pasang aplikasi HP dengan preview `/pwa-toast.png`. |
@@ -47,4 +52,4 @@
 - `src/app/api/version/route.ts`, `src/app/api/debug-couriers/route.ts`
 - `src/app/manual/{admin,kurir,pembeli,penjual}/page.tsx`
 - `src/app/info/page.tsx` & `[slug]/page.tsx`
-- `src/__tests__/*.test.ts` & `src/app/actions/order.test.ts` (14 berkas, 52 unit/contract test Vitest)
+- `src/__tests__/*.test.ts` & `src/app/actions/order.test.ts` (15 berkas, 55 unit/contract test Vitest)

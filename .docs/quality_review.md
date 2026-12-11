@@ -1,7 +1,7 @@
 # Tinjauan Kualitas Kode & Analisis Deprecation
 
 **Pasar Warga Pondokrejo — Evaluasi Arsitektur Next.js 16, Testing, & Sanity**
-*Terakhir disinkronkan: 2026-12-09*
+*Terakhir disinkronkan: 2026-12-11 (Fase 3 — worker & keuangan SQL)*
 
 ---
 
@@ -13,7 +13,7 @@
 | **Server-First Architecture** | Baik | Pemisahan tegas antara Server Components, Client Components, dan Server Actions (`src/app/actions/*`). |
 | **Admin & Vendor Zero-Draft** | Baik | CRUD Admin (`/admin`) dan hapus katalog Penjual (`/lapak`) menjaga integritas transaksi lewat `*NameSnapshot`. |
 | **Dynamic QRIS, Shipping & SOP** | Teruji | Logika TLV EMVCo (`qrisEngine.ts`), klasifikasi SLA & QRIS timeout (`orderSopEngine.ts`), serta `shippingCalculator.ts` dipisahkan sebagai pure functions. |
-| **Automated Testing (Vitest)** | Baik | **14 file test** (**52 test case**: `bestSellers`, `cart`, `courierFinance`, `financeReport`, `formatDisplay`, `operatingAndShipping`, `orderEta`, `orderItemNote`, `orderSopEngine`, `productionBugFixes`, `qrisEngine`, `workflowSync`, `order.test`, `AddToCartButton.test`) lulus 100%. |
+| **Automated Testing (Vitest)** | Baik | **15 file test** (**55 test case**: `bestSellers`, `cart`, `categories`, `courierFinance`, `financeReport`, `formatDisplay`, `operatingAndShipping`, `orderEta`, `orderItemNote`, `orderSopEngine`, `productionBugFixes`, `qrisEngine`, `workflowSync`, `order.test`, `AddToCartButton.test`) lulus 100%. |
 | **UI Anti-Slop & Zero-Emoji UI** | Bersih | Pemindaian `src/` mengonfirmasi `0` raw Unicode UI emoji; seluruh ikon memakai `lucide-react`. |
 | **Next.js 16 Conventions** | Pantau | Peringatan deprecation non-blocking (`middleware.ts` ➜ `proxy.ts`, `@sanity/image-url` default export, `defineLive` log dev). |
 
@@ -34,4 +34,5 @@
 - **Anti-Spam Ulasan**: Penilaian bintang & ulasan (`reviews.ts`) hanya diperbolehkan 1 kali per order berstatus `completed` (`hasSubmittedReview`), dilengkapi moderasi Admin (`adminDeleteReview`).
 - **HMAC Magic Link & Sesi 14 Hari**: Seluruh link aksi WA (`?k=`) dan token sesi 14 hari (`/admin`, `/lapak`, `/kurir`, `/track`) diverifikasi di server tanpa menyimpan PIN mentah di `localStorage`.
 - **Pengamanan Endpoint Diagnostik & Sanitasi Input**: `GET /api/debug-couriers` diblokir (`404`) pada `NODE_ENV=production` dan dijaga `CRON_SECRET`; marker popup Leaflet disanitasi via `escapeHtml()`; mutasi order/admin memakai `SANITY_API_WRITE_TOKEN` server-only; QRIS Statis tervalidasi checksum CRC-16; normalisasi link `wa.me` lewat `formatWhatsAppNumber()` diterapkan konsisten termasuk di `CourierDashboard` & halaman publik.
-- **Kunci Atomik Worker (`_rev`)**: `runCourierTimeoutCheck()` dan `runQrisTimeoutCheck()` memakai `ifRevisionId(ord._rev)` untuk mencegah eksekusi ganda / dobel notifikasi WA.
+- **Kunci Atomik Worker (CAS SQL)**: `runCourierTimeoutCheck()` memakai `claimCourierTimeoutSkip` (CAS `courier_offered_at`) dan `runQrisTimeoutCheck()` memakai `cancelPendingQrisOrder` (guard `status='pending'` + belum dibayar) untuk mencegah eksekusi ganda / dobel notifikasi WA — pengganti `_rev` Sanity (Fase 3).
+- **Guard Bundle Turbopack**: driver `mysql2` (modul `fs`/`net`) hanya boleh tertarik dari sisi server. Helper murni dipisah ke `sopClassifier.ts` & `courierFinanceEngine.ts` agar Client Component (`AdminOrdersTab`, `AdminFinanceTab`) tidak menarik layer DB ke bundle klien (`verify-gate` memverifikasi build).

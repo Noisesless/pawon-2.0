@@ -1,8 +1,6 @@
-import {
-  sendWhatsAppNotification,
-  buildSettlementNotificationMessage,
-} from '@/sanity/lib/whatsapp'
-import { APP_SETTINGS_QUERY } from '@/sanity/lib/queries'
+// Helper finance kas kurir — MURNI (tanpa DB/network) agar aman dipakai
+// komponen client (AdminFinanceTab). Fungsi sinkronisasi SQL ada di
+// src/lib/courierSettlementSync.ts.
 
 export interface FinanceConfig {
   defaultShippingFee: number
@@ -28,7 +26,11 @@ export const DEFAULT_FINANCE_CONFIG: FinanceConfig = {
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000
 
 export function isOrderEligibleForCashLedger(
-  order: { completedAt?: string; _updatedAt?: string; _createdAt?: string },
+  order: {
+    completedAt?: string | null
+    _updatedAt?: string | null
+    _createdAt?: string | null
+  },
   ledgerStartedAt?: string | null
 ): boolean {
   if (!ledgerStartedAt) return true
@@ -117,14 +119,14 @@ export function wibDateHourToIso(dateKey: string, hourWib: number): string {
 
 /**
  * Menentukan periode buku harian (WIB) untuk pesanan selesai.
- * Pesanan selesai sebelum jam cutoff (default 16:00 WIB) masuk periode hari itu;
+ * Pesanan selesai sebelum jam cutoff (default 16.00 WIB) masuk periode hari itu;
  * pesanan >= 16:00 WIB otomatis masuk buku periode esok hari.
  */
 export function assignOrderSettlementPeriodKey(
-  completedIso: string,
+  completedIso: string | null | undefined,
   cutoffHourWib = 16
 ): string {
-  const ts = new Date(completedIso).getTime()
+  const ts = new Date(completedIso ?? '').getTime()
   const safeMs = Number.isNaN(ts) ? Date.now() : ts
   const wib = getWibParts(safeMs)
   if (wib.hour >= cutoffHourWib) {
@@ -287,329 +289,4 @@ export function computeCourierLedgerSummary(
     netFullClose,
     hasTalanganOrder,
   }
-}
-
-function getWriteClient() {
-  const { createClient } = require('next-sanity')
-  return createClient({
-    projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
-    dataset: process.env.NEXT_PUBLIC_SANITY_DATASET,
-    apiVersion: '2026-02-01',
-    useCdn: false,
-    token: process.env.SANITY_API_WRITE_TOKEN,
-  })
-}
-
-export interface SettlementSyncResult {
-  createdCount: number
-  warnedCount: number
-  blockedCount: number
-  unblockedCount: number
-}
-
-/**
- * Menjalankan sinkronisasi buku setoran harian jam 16.00 WIB & pengawasan batas 2x24 jam:
- * 1. Membentuk tagihan/refill periode yang sudah melewati jam cutoff (16:00 WIB) dari order `completed` belum masuk buku.
- * 2. Mengirim pengingat > 24 jam & membekukan antrean kurir bila tertunda > 48 jam (2x24 jam).
- */
-export async function syncDailyCourierSettlements(options?: {
-  nowMs?: number
-  dryRun?: boolean
-  clientOverride?: any
-}): Promise<SettlementSyncResult> {
-  const nowMs = options?.nowMs ?? Date.now()
-  const dryRun = options?.dryRun ?? false
-  const client = options?.clientOverride ?? getWriteClient()
-
-  const [rawSettings, couriers, unsettledCompletedOrders, existingSettlements] =
-    await Promise.all([
-      client.fetch(APP_SETTINGS_QUERY, {}, { cache: 'no-store' }),
-      client.fetch(
-        `*[_type == "courier" && !(_id in path("drafts.**"))]{
-          _id, name, phone, isActive, status, customFloatCash, isSettlementBlocked
-        }`,
-        {},
-        { cache: 'no-store' }
-      ),
-      client.fetch(
-        `*[_type == "order" && !(_id in path("drafts.**")) && status == "completed" && orderCategory != "service" && !defined(settlementId) && defined(courier)]{
-          _id, orderNumber, paymentMethod, totalAmount, shippingFee,
-          productSubtotal, courierCommissionAmount, kalurahanFeeAmount, exceededFloatCash,
-          completedAt, _updatedAt, _createdAt,
-          "courierId": courier._ref,
-          items[]{ quantity, price }
-        }`,
-        {},
-        { cache: 'no-store' }
-      ),
-      client.fetch(
-        `*[_type == "courierSettlement" && !(_id in path("drafts.**")) && status != "settled"]{
-          _id, periodKey, courierName, courierPhone, cutoffAt, dueAt,
-          openingFloatCash, orderCount, orderNumbers, codOrderTotal, qrisOrderTotal,
-          sellerCashPaid, courierCommissionTotal, kalurahanFeeTotal, endingCashInHand,
-          kurirOutOfPocket, netContinueNextDay, netFullClose, status,
-          warning24SentAt, blocked48SentAt,
-          "courierId": courier._ref
-        }`,
-        {},
-        { cache: 'no-store' }
-      ),
-    ])
-
-  const config = resolveFinanceConfig(rawSettings)
-  const adminPhone = config.adminPhone || '+62895325586281'
-  const courierMap = new Map<string, any>()
-  for (const c of couriers || []) {
-    if (c?._id) courierMap.set(String(c._id).replace(/^drafts\./, ''), c)
-  }
-
-  // 1. Kelompokkan order selesai yang belum dibukukan berdasarkan (courierId, periodKey)
-  const grouped = new Map<string, { courierId: string; periodKey: string; orders: any[] }>()
-  for (const ord of unsettledCompletedOrders || []) {
-    const cleanCourierId = String(ord.courierId || '').replace(/^drafts\./, '')
-    if (!cleanCourierId || !courierMap.has(cleanCourierId)) continue
-    if (!isOrderEligibleForCashLedger(ord, config.financeLedgerStartedAt)) continue
-    const completedIso = ord.completedAt || ord._updatedAt || ord._createdAt
-    const periodKey = assignOrderSettlementPeriodKey(
-      completedIso,
-      config.dailySettlementCutoffHour
-    )
-    if (!isCutoffPassedForPeriod(periodKey, nowMs, config.dailySettlementCutoffHour)) {
-      continue
-    }
-    const key = `${cleanCourierId}::${periodKey}`
-    if (!grouped.has(key)) {
-      grouped.set(key, { courierId: cleanCourierId, periodKey, orders: [] })
-    }
-    grouped.get(key)!.orders.push(ord)
-  }
-
-  let createdCount = 0
-  let warnedCount = 0
-  let blockedCount = 0
-  let unblockedCount = 0
-  const nowIso = new Date(nowMs).toISOString()
-
-  const activeSettlements: any[] = [...(existingSettlements || [])]
-
-  for (const bucket of grouped.values()) {
-    const courier = courierMap.get(bucket.courierId)
-    if (!courier) continue
-    const settlementId = `settlement-${bucket.courierId}-${bucket.periodKey}`
-    const alreadyExists = activeSettlements.some((s) => s._id === settlementId)
-    if (alreadyExists) {
-      // Hanya kaitkan order bila dokumen sudah terbentuk sebelumnya
-      if (!dryRun) {
-        for (const ord of bucket.orders) {
-          await client
-            .patch(String(ord._id).replace(/^drafts\./, ''))
-            .set({ settlementId })
-            .commit()
-            .catch(() => {})
-        }
-      }
-      continue
-    }
-
-    const openingFloat =
-      typeof courier.customFloatCash === 'number'
-        ? Math.max(0, courier.customFloatCash)
-        : config.defaultCourierFloatCash
-
-    const summary = computeCourierLedgerSummary(bucket.orders, openingFloat, config)
-    const cutoffAt = wibDateHourToIso(bucket.periodKey, config.dailySettlementCutoffHour)
-    const dueAt = new Date(
-      new Date(cutoffAt).getTime() + config.maxSettlementDelayHours * 3600000
-    ).toISOString()
-
-    const doc = {
-      _id: settlementId,
-      _type: 'courierSettlement',
-      periodKey: bucket.periodKey,
-      courier: { _type: 'reference', _ref: bucket.courierId },
-      courierName: courier.name || 'Kurir PAWON',
-      courierPhone: courier.phone || '',
-      cutoffAt,
-      dueAt,
-      openingFloatCash: summary.openingFloatCash,
-      orderCount: summary.orderCount,
-      orderNumbers: summary.orderNumbers,
-      codOrderTotal: summary.codOrderTotal,
-      qrisOrderTotal: summary.qrisOrderTotal,
-      sellerCashPaid: summary.sellerCashPaid,
-      courierCommissionTotal: summary.courierCommissionTotal,
-      kalurahanFeeTotal: summary.kalurahanFeeTotal,
-      endingCashInHand: summary.endingCashInHand,
-      kurirOutOfPocket: summary.kurirOutOfPocket,
-      netContinueNextDay: summary.netContinueNextDay,
-      netFullClose: summary.netFullClose,
-      status: 'waiting_settlement',
-    }
-
-    if (!dryRun) {
-      await client.createIfNotExists(doc)
-      for (const ord of bucket.orders) {
-        await client
-          .patch(String(ord._id).replace(/^drafts\./, ''))
-          .set({ settlementId })
-          .commit()
-          .catch(() => {})
-      }
-
-      if (courier.phone) {
-        const msg = buildSettlementNotificationMessage({
-          kind: 'daily_cutoff',
-          courierName: doc.courierName,
-          periodKey: doc.periodKey,
-          orderCount: doc.orderCount,
-          codOrderTotal: doc.codOrderTotal,
-          qrisOrderTotal: doc.qrisOrderTotal,
-          sellerCashPaid: doc.sellerCashPaid,
-          courierCommissionTotal: doc.courierCommissionTotal,
-          netContinueNextDay: doc.netContinueNextDay,
-          netFullClose: doc.netFullClose,
-          maxDelayHours: config.maxSettlementDelayHours,
-        })
-        await sendWhatsAppNotification(courier.phone, msg).catch(() => {})
-      }
-
-      await sendWhatsAppNotification(
-        adminPhone,
-        buildSettlementNotificationMessage({
-          kind: 'admin_daily_summary',
-          courierName: doc.courierName,
-          periodKey: doc.periodKey,
-          orderCount: doc.orderCount,
-          codOrderTotal: doc.codOrderTotal,
-          qrisOrderTotal: doc.qrisOrderTotal,
-          sellerCashPaid: doc.sellerCashPaid,
-          courierCommissionTotal: doc.courierCommissionTotal,
-          netContinueNextDay: doc.netContinueNextDay,
-          netFullClose: doc.netFullClose,
-          maxDelayHours: config.maxSettlementDelayHours,
-        })
-      ).catch(() => {})
-    }
-
-    activeSettlements.push({ ...doc, courierId: bucket.courierId })
-    createdCount++
-  }
-
-  // 2. Periksa tenggat 24 jam & 48 jam (2x24 jam) pada seluruh laporan belum lunas
-  const blockedCourierIds = new Set<string>()
-  for (const st of activeSettlements) {
-    if (st.status === 'settled') continue
-    const cutoffMs = new Date(st.cutoffAt).getTime()
-    if (Number.isNaN(cutoffMs)) continue
-    const hoursPastCutoff = (nowMs - cutoffMs) / 3600000
-    const cleanCourierId = String(st.courierId || '').replace(/^drafts\./, '')
-
-    if (hoursPastCutoff >= config.maxSettlementDelayHours) {
-      if (cleanCourierId) blockedCourierIds.add(cleanCourierId)
-      if (st.status !== 'blocked_overdue') {
-        if (!dryRun) {
-          await client
-            .patch(st._id)
-            .set({ status: 'blocked_overdue', blocked48SentAt: nowIso })
-            .commit()
-            .catch(() => {})
-
-          if (st.courierPhone) {
-            await sendWhatsAppNotification(
-              st.courierPhone,
-              buildSettlementNotificationMessage({
-                kind: 'blocked_48h',
-                courierName: st.courierName,
-                periodKey: st.periodKey,
-                orderCount: st.orderCount || 0,
-                codOrderTotal: st.codOrderTotal || 0,
-                qrisOrderTotal: st.qrisOrderTotal || 0,
-                sellerCashPaid: st.sellerCashPaid || 0,
-                courierCommissionTotal: st.courierCommissionTotal || 0,
-                netContinueNextDay: st.netContinueNextDay || 0,
-                netFullClose: st.netFullClose || 0,
-                maxDelayHours: config.maxSettlementDelayHours,
-              })
-            ).catch(() => {})
-          }
-
-          await sendWhatsAppNotification(
-            adminPhone,
-            buildSettlementNotificationMessage({
-              kind: 'admin_blocked_48h',
-              courierName: st.courierName,
-              periodKey: st.periodKey,
-              orderCount: st.orderCount || 0,
-              codOrderTotal: st.codOrderTotal || 0,
-              qrisOrderTotal: st.qrisOrderTotal || 0,
-              sellerCashPaid: st.sellerCashPaid || 0,
-              courierCommissionTotal: st.courierCommissionTotal || 0,
-              netContinueNextDay: st.netContinueNextDay || 0,
-              netFullClose: st.netFullClose || 0,
-              maxDelayHours: config.maxSettlementDelayHours,
-            })
-          ).catch(() => {})
-        }
-        blockedCount++
-      }
-    } else if (hoursPastCutoff >= 24 && st.status === 'waiting_settlement') {
-      if (!dryRun) {
-        await client
-          .patch(st._id)
-          .set({ status: 'overdue_warning', warning24SentAt: nowIso })
-          .commit()
-          .catch(() => {})
-
-        if (st.courierPhone) {
-          await sendWhatsAppNotification(
-            st.courierPhone,
-            buildSettlementNotificationMessage({
-              kind: 'warning_24h',
-              courierName: st.courierName,
-              periodKey: st.periodKey,
-              orderCount: st.orderCount || 0,
-              codOrderTotal: st.codOrderTotal || 0,
-              qrisOrderTotal: st.qrisOrderTotal || 0,
-              sellerCashPaid: st.sellerCashPaid || 0,
-              courierCommissionTotal: st.courierCommissionTotal || 0,
-              netContinueNextDay: st.netContinueNextDay || 0,
-              netFullClose: st.netFullClose || 0,
-              maxDelayHours: config.maxSettlementDelayHours,
-            })
-          ).catch(() => {})
-        }
-      }
-      warnedCount++
-    }
-  }
-
-  // 3. Sinkronkan flag isSettlementBlocked di dokumen kurir (blokir / buka blokir otomatis)
-  if (!dryRun) {
-    for (const [cid, courier] of courierMap.entries()) {
-      const shouldBlock = blockedCourierIds.has(cid)
-      const currentlyBlocked = Boolean(courier.isSettlementBlocked)
-      if (shouldBlock && !currentlyBlocked) {
-        await client
-          .patch(cid)
-          .set({
-            isSettlementBlocked: true,
-            settlementBlockedReason: `Laporan kas harian tertunda melebihi ${config.maxSettlementDelayHours} jam.`,
-          })
-          .commit()
-          .catch(() => {})
-      } else if (!shouldBlock && currentlyBlocked) {
-        await client
-          .patch(cid)
-          .set({
-            isSettlementBlocked: false,
-            settlementBlockedReason: '',
-          })
-          .commit()
-          .catch(() => {})
-        unblockedCount++
-      }
-    }
-  }
-
-  return { createdCount, warnedCount, blockedCount, unblockedCount }
 }

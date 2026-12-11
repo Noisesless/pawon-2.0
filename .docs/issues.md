@@ -1,7 +1,7 @@
 # Pelacak Isu & Catatan Teknis (Issues Tracker)
 
 **Pasar Warga Pondokrejo — Pelacakan Masalah, Bug, & Riwayat Penyelesaian**
-*Terakhir disinkronkan: 2026-12-09*
+*Terakhir disinkronkan: 2026-12-11 (Fase 3 — worker & keuangan SQL)*
 
 ---
 
@@ -30,6 +30,12 @@
 ---
 
 ## RESOLVED ISSUES (Terbaru — FIFO Ringkas)
+
+### [ISS-029] Regresi Bundle Turbopack: `mysql2` Tertarik ke Bundle Client Component
+- **Status**: RESOLVED (2026-12-11)
+- **Komponen**: `src/lib/orderSopEngine.ts`, `src/lib/courierFinanceEngine.ts`, `src/lib/sopClassifier.ts`, `src/lib/courierSettlementSync.ts`, `AdminOrdersTab.tsx`, `instrumentation.ts`, `admin.ts`
+- **Deskripsi**: Setelah Fase 3, `npm run build` gagal dengan 7 error `Can't resolve 'fs'/'net'` — driver `mysql2` ikut ter-bundle ke klien melalui `AdminOrdersTab` (Client Component) yang mengimpor `classifyOrderForSop` dari `orderSopEngine` (kini mengimpor `@/db/orderRepository` → mysql2).
+- **Solusi**: Pisahkan kode murni dari kode ber-DB — `sopClassifier.ts` (classifier + tipe SOP, tanpa DB) dan `courierFinanceEngine.ts` (helper finance murni); fungsi SQL `syncDailyCourierSettlements` pindah ke `courierSettlementSync.ts`. `orderSopEngine` me-re-export tipe agar API publik tetap. Verifikasi: build lulus + `verify-gate --fix --smoke` PASSED (55/55 test).
 
 ### [ISS-028] Perapian Tampilan Publik, Hero Backdrop Login, Format Title/Alamat, & Keamanan `/api/debug-couriers`
 - **Status**: RESOLVED (2026-12-09)

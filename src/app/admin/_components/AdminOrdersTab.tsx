@@ -41,7 +41,7 @@ import {
   previewOrderSopAction,
   executeOrderSopAction,
 } from '@/app/actions/admin'
-import { classifyOrderForSop, SopConfig, SopEvaluationResult } from '@/lib/orderSopEngine'
+import { classifyOrderForSop, SopConfig, SopEvaluationResult } from '@/lib/sopClassifier'
 
 interface AdminOrdersTabProps {
   orders: any[]

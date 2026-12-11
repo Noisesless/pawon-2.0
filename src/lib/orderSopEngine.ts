@@ -1,4 +1,3 @@
-import { createClient } from 'next-sanity'
 import {
   sendWhatsAppNotification,
   buildAdminProgressLogMessage,
@@ -6,188 +5,29 @@ import {
   buildCourierOfferMessage,
   buildBuyerStatusMessage,
 } from '@/sanity/lib/whatsapp'
-import { pickNextRoundRobinCourier } from '@/lib/courierAssigner'
-import { syncDailyCourierSettlements } from '@/lib/courierFinanceEngine'
+import { getAppSettings } from '@/db/queries'
+import {
+  fetchOfferedCourierOrders,
+  fetchPendingQrisOrders,
+  fetchSopOpenOrders,
+  claimCourierTimeoutSkip,
+  cancelPendingQrisOrder,
+  incrementCustomerSuccessfulOrders,
+  updateSopLastRunAt,
+  pickNextRoundRobinCourierSql,
+  patchOrder,
+} from '@/db/orderRepository'
+import { syncDailyCourierSettlements } from '@/lib/courierSettlementSync'
+import {
+  classifyOrderForSop,
+  getHumanActionSummary,
+  DEFAULT_SOP,
+} from '@/lib/sopClassifier'
+import type { SopConfig, SopCandidate, SopEvaluationResult } from '@/lib/sopClassifier'
 
-export interface SopConfig {
-  isSopAutoEnabled: boolean
-  sopPendingCancelHours: number
-  sopStuckWarningHours: number
-  sopDeliveredCompleteHours: number
-  sopProcessingCancelHours: number
-  sopCourierTimeoutMinutes: number
-  sopQrisTimeoutMinutes?: number
-  sopLastRunAt?: string | null
-  adminPhone?: string
-}
-
-export interface SopCandidate {
-  _id: string
-  orderNumber: string
-  customerName: string
-  customerPhone?: string
-  customerId?: string
-  paymentMethod?: string
-  paymentStatus?: string
-  totalAmount?: number
-  status: string
-  ageHours: number
-  isLegacySilent: boolean
-  action: 'auto_cancel_pending' | 'auto_complete_delivered' | 'auto_cancel_stuck'
-  reason: string
-}
-
-export interface SopEvaluationResult {
-  skipped?: boolean
-  skipReason?: string
-  dryRun: boolean
-  evaluatedAt: string
-  config: SopConfig
-  candidates: SopCandidate[]
-  courierSkippedCount?: number
-  counts: {
-    cancelPending: number
-    completeDelivered: number
-    cancelStuck: number
-    totalAffected: number
-    waSent: number
-  }
-}
-
-const DEFAULT_SOP: SopConfig = {
-  isSopAutoEnabled: true,
-  sopPendingCancelHours: 24,
-  sopStuckWarningHours: 4,
-  sopDeliveredCompleteHours: 24,
-  sopProcessingCancelHours: 48,
-  sopCourierTimeoutMinutes: 5,
-  sopQrisTimeoutMinutes: 20,
-}
-
-function getWriteClient() {
-  return createClient({
-    projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
-    dataset: process.env.NEXT_PUBLIC_SANITY_DATASET,
-    apiVersion: '2026-02-01',
-    useCdn: false,
-    token: process.env.SANITY_API_WRITE_TOKEN,
-  })
-}
-
-function getHumanActionSummary(candidate: SopCandidate): string {
-  if (candidate.action === 'auto_cancel_pending') {
-    return `Batal otomatis (belum dikonfirmasi melebihi ${candidate.ageHours} jam)`
-  }
-  if (candidate.action === 'auto_complete_delivered') {
-    return `Selesai otomatis (barang sudah diserahkan > ${candidate.ageHours} jam)`
-  }
-  return `Tutup otomatis (proses melewati batas waktu ${candidate.ageHours} jam)`
-}
-
-export function classifyOrderForSop(
-  order: any,
-  config: SopConfig,
-  nowMs: number = Date.now()
-): SopCandidate | null {
-  const createdMs = new Date(order._createdAt).getTime()
-  const updatedMs = new Date(order._updatedAt || order._createdAt).getTime()
-  if (Number.isNaN(createdMs)) return null
-
-  const ageSinceCreatedHours = (nowMs - createdMs) / 3600000
-  const ageSinceUpdatedHours = (nowMs - updatedMs) / 3600000
-  const isLegacySilent = ageSinceCreatedHours > 168
-
-  if (order.status === 'pending') {
-    if (order.paymentMethod === 'qris' && order.paymentStatus !== 'paid') {
-      const qrisTimeoutMinutes = Math.max(
-        1,
-        Number(config.sopQrisTimeoutMinutes) || DEFAULT_SOP.sopQrisTimeoutMinutes || 20
-      )
-      const ageMinutes = (nowMs - createdMs) / 60000
-      if (ageMinutes >= qrisTimeoutMinutes) {
-        return {
-          _id: order._id,
-          orderNumber: order.orderNumber,
-          customerName: order.customerName || 'Warga',
-          customerPhone: order.customerPhone,
-          customerId: order.customerId,
-          paymentMethod: order.paymentMethod,
-          paymentStatus: order.paymentStatus,
-          totalAmount: Number(order.totalAmount) || 0,
-          status: order.status,
-          ageHours: Math.max(1, Math.round(ageMinutes / 60)),
-          isLegacySilent,
-          action: 'auto_cancel_pending',
-          reason: `Batal otomatis: Pembayaran QRIS tidak diselesaikan melewati batas ${qrisTimeoutMinutes} menit`,
-        }
-      }
-      return null
-    }
-
-    if (ageSinceCreatedHours >= config.sopPendingCancelHours) {
-      const labelMethod = order.paymentMethod === 'qris' ? 'QRIS' : 'COD'
-      return {
-        _id: order._id,
-        orderNumber: order.orderNumber,
-        customerName: order.customerName || 'Warga',
-        customerPhone: order.customerPhone,
-        customerId: order.customerId,
-        paymentMethod: order.paymentMethod,
-        paymentStatus: order.paymentStatus,
-        totalAmount: Number(order.totalAmount) || 0,
-        status: order.status,
-        ageHours: Math.round(ageSinceCreatedHours),
-        isLegacySilent,
-        action: 'auto_cancel_pending',
-        reason: `Batal otomatis: Pesanan ${labelMethod} belum dikonfirmasi melebihi ${config.sopPendingCancelHours} jam`,
-      }
-    }
-    return null
-  }
-
-  if (order.status === 'delivered') {
-    if (ageSinceUpdatedHours >= config.sopDeliveredCompleteHours) {
-      return {
-        _id: order._id,
-        orderNumber: order.orderNumber,
-        customerName: order.customerName || 'Warga',
-        customerPhone: order.customerPhone,
-        customerId: order.customerId,
-        paymentMethod: order.paymentMethod,
-        paymentStatus: order.paymentStatus,
-        totalAmount: Number(order.totalAmount) || 0,
-        status: order.status,
-        ageHours: Math.round(ageSinceUpdatedHours),
-        isLegacySilent,
-        action: 'auto_complete_delivered',
-        reason: `Selesai otomatis: Pesanan sudah diserahkan lebih dari ${config.sopDeliveredCompleteHours} jam`,
-      }
-    }
-    return null
-  }
-
-  if (['accepted', 'processing', 'shipped', 'delivering'].includes(order.status)) {
-    if (ageSinceUpdatedHours >= config.sopProcessingCancelHours) {
-      return {
-        _id: order._id,
-        orderNumber: order.orderNumber,
-        customerName: order.customerName || 'Warga',
-        customerPhone: order.customerPhone,
-        customerId: order.customerId,
-        paymentMethod: order.paymentMethod,
-        paymentStatus: order.paymentStatus,
-        totalAmount: Number(order.totalAmount) || 0,
-        status: order.status,
-        ageHours: Math.round(ageSinceUpdatedHours),
-        isLegacySilent,
-        action: 'auto_cancel_stuck',
-        reason: `Tutup otomatis: Pesanan tidak dilanjutkan melebihi ${config.sopProcessingCancelHours} jam`,
-      }
-    }
-  }
-
-  return null
-}
+// Fase 3 (ADR-008): tipe & classifier murni dipisah ke sopClassifier agar
+// konsumen client (AdminOrdersTab) tidak menarik layer SQL (mysql2) ke bundle.
+export type { SopConfig, SopCandidate, SopEvaluationResult } from '@/lib/sopClassifier'
 
 /**
  * Mengevaluasi batas waktu respons kurir (Auto-Skip Round-Robin).
@@ -199,53 +39,27 @@ export async function runCourierTimeoutCheck(options: {
   nowMs?: number
 } = {}): Promise<{ skippedCount: number; alerts: string[] }> {
   const { dryRun = false, nowMs = Date.now() } = options
-  const client = getWriteClient()
   const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://pawon.pondokrejo.id'
 
-  const rawSettings = await client.fetch(
-    `*[_type == "appSettings"] | order(_updatedAt desc)[0]{ adminPhone, isSopAutoEnabled, sopCourierTimeoutMinutes }`,
-    {},
-    { cache: 'no-store' }
-  )
+  const rawSettings = await getAppSettings()
 
-  if (rawSettings?.isSopAutoEnabled === false) {
+  if (rawSettings.isSopAutoEnabled === false) {
     return { skippedCount: 0, alerts: [] }
   }
 
   const timeoutMinutes = Math.max(
     1,
-    Number(rawSettings?.sopCourierTimeoutMinutes) || DEFAULT_SOP.sopCourierTimeoutMinutes
+    Number(rawSettings.sopCourierTimeoutMinutes) || DEFAULT_SOP.sopCourierTimeoutMinutes
   )
-  const adminPhone = rawSettings?.adminPhone || '+62895325586281'
+  const adminPhone = rawSettings.adminPhone || '+62895325586281'
 
-  const offeredOrders: any[] =
-    (await client.fetch(
-      `*[_type == "order" && !(_id in path("drafts.**")) && status in ["processing", "shipped"] && defined(courierOfferedAt)]{
-        _id,
-        _rev,
-        status,
-        orderNumber,
-        customerName,
-        deliveryAddress,
-        paymentMethod,
-        paymentStatus,
-        totalAmount,
-        productSubtotal,
-        courierOfferedAt,
-        rejectedCourierIds,
-        courier->{_id, name, phone},
-        items[]{ quantity, price, note, product->{name, vendor->{name, address, phone, latitude, longitude}} }
-      }`,
-      {},
-      { cache: 'no-store' }
-    )) || []
+  const offeredOrders = await fetchOfferedCourierOrders()
 
   let skippedCount = 0
   const alerts: string[] = []
-  const nowIso = new Date(nowMs).toISOString()
 
   for (const ord of offeredOrders) {
-    const offeredMs = new Date(ord.courierOfferedAt).getTime()
+    const offeredMs = new Date(ord.courierOfferedAt as string).getTime()
     if (Number.isNaN(offeredMs)) continue
     const elapsedMinutes = (nowMs - offeredMs) / 60000
     if (elapsedMinutes < timeoutMinutes) continue
@@ -255,7 +69,6 @@ export async function runCourierTimeoutCheck(options: {
       continue
     }
 
-    const cleanOrderId = String(ord._id).replace(/^drafts\./, '')
     const currentCourierId = ord.courier?._id
     const currentCourierName = ord.courier?.name || 'Kurir sebelumnya'
     const currentCourierPhone = ord.courier?.phone
@@ -267,36 +80,22 @@ export async function runCourierTimeoutCheck(options: {
       : prevRejected
 
     const vendorOrigins = (ord.items || [])
-      .map((i: any) => i.product?.vendor)
+      .map((i) => i.product?.vendor)
       .filter(Boolean)
-    const rrNext = await pickNextRoundRobinCourier(client, nextRejected, undefined, {
+    const rrNext = await pickNextRoundRobinCourierSql(nextRejected, undefined, {
       vendorPoints: vendorOrigins,
+      nowMs,
     })
 
-    // Kunci atomik via _rev agar beberapa proses server tidak mengirim WA ganda
-    try {
-      let lockPatch = client.patch(cleanOrderId)
-      if (ord._rev && typeof lockPatch.ifRevisionId === 'function') {
-        lockPatch = lockPatch.ifRevisionId(ord._rev)
-      }
-      if (rrNext.courier) {
-        await lockPatch
-          .set({
-            courier: { _type: 'reference', _ref: rrNext.courier._id },
-            courierOfferedAt: nowIso,
-            rejectedCourierIds: nextRejected,
-          })
-          .commit()
-      } else {
-        await lockPatch
-          .set({
-            courierOfferedAt: null,
-            rejectedCourierIds: nextRejected,
-          })
-          .unset(['courier'])
-          .commit()
-      }
-    } catch {
+    // Kunci atomik via CAS courier_offered_at agar beberapa worker tidak mengirim WA ganda
+    const claim = await claimCourierTimeoutSkip(
+      ord._id,
+      rrNext.courier ? rrNext.courier._id : null,
+      rrNext.courier ? new Date(nowMs) : null,
+      nextRejected,
+      new Date(ord.courierOfferedAt as string)
+    )
+    if (!claim.ok) {
       // Sudah diproses oleh worker/proses server lain
       continue
     }
@@ -380,41 +179,20 @@ export async function runQrisTimeoutCheck(options: {
   nowMs?: number
 } = {}): Promise<{ cancelledCount: number }> {
   const { dryRun = false, nowMs = Date.now() } = options
-  const client = getWriteClient()
   const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://pawon.pondokrejo.id'
 
-  const rawSettings = await client.fetch(
-    `*[_type == "appSettings"] | order(_updatedAt desc)[0]{ isSopAutoEnabled, sopQrisTimeoutMinutes }`,
-    {},
-    { cache: 'no-store' }
-  )
+  const rawSettings = await getAppSettings()
 
-  if (rawSettings?.isSopAutoEnabled === false) {
+  if (rawSettings.isSopAutoEnabled === false) {
     return { cancelledCount: 0 }
   }
 
   const qrisTimeoutMinutes = Math.max(
     1,
-    Number(rawSettings?.sopQrisTimeoutMinutes) || DEFAULT_SOP.sopQrisTimeoutMinutes || 20
+    Number(rawSettings.sopQrisTimeoutMinutes) || DEFAULT_SOP.sopQrisTimeoutMinutes || 20
   )
 
-  const pendingQrisOrders: any[] =
-    (await client.fetch(
-      `*[_type == "order" && !(_id in path("drafts.**")) && status == "pending" && paymentMethod == "qris" && paymentStatus != "paid"]{
-        _id,
-        _rev,
-        orderNumber,
-        customerName,
-        customerPhone,
-        paymentMethod,
-        paymentStatus,
-        status,
-        _createdAt,
-        _updatedAt
-      }`,
-      {},
-      { cache: 'no-store' }
-    )) || []
+  const pendingQrisOrders = await fetchPendingQrisOrders()
 
   let cancelledCount = 0
   const checkConfig: SopConfig = {
@@ -431,35 +209,25 @@ export async function runQrisTimeoutCheck(options: {
       continue
     }
 
-    const cleanId = String(ord._id).replace(/^drafts\./, '')
-    try {
-      let patch = client.patch(cleanId)
-      if (ord._rev && typeof patch.ifRevisionId === 'function') {
-        patch = patch.ifRevisionId(ord._rev)
-      }
-      await patch
-        .set({
-          status: 'cancelled',
-          autoResolutionReason: candidate.reason,
-          courierOfferedAt: null,
-        })
-        .commit()
+    // CAS: hanya batal bila masih pending & belum dibayar
+    const res = await cancelPendingQrisOrder(ord._id, candidate.reason)
+    if (!res.ok) {
+      // Sudah diproses worker lain / status berubah
+      continue
+    }
 
-      cancelledCount++
-      if (!candidate.isLegacySilent && ord.customerPhone) {
-        await sendWhatsAppNotification(
-          ord.customerPhone,
-          buildBuyerStatusMessage({
-            baseUrl,
-            orderNumber: ord.orderNumber,
-            customerName: ord.customerName || 'Warga',
-            headline: 'PESANAN QRIS DIBATALKAN OTOMATIS',
-            body: `Pesanan QRIS Anda dibatalkan otomatis karena belum dibayar atau terverifikasi dalam batas waktu ${qrisTimeoutMinutes} menit. Silakan buat pesanan kembali bila masih dibutuhkan.`,
-          })
-        )
-      }
-    } catch {
-      // Sudah diproses worker lain (_rev berubah)
+    cancelledCount++
+    if (!candidate.isLegacySilent && ord.customerPhone) {
+      await sendWhatsAppNotification(
+        ord.customerPhone,
+        buildBuyerStatusMessage({
+          baseUrl,
+          orderNumber: ord.orderNumber,
+          customerName: ord.customerName || 'Warga',
+          headline: 'PESANAN QRIS DIBATALKAN OTOMATIS',
+          body: `Pesanan QRIS Anda dibatalkan otomatis karena belum dibayar atau terverifikasi dalam batas waktu ${qrisTimeoutMinutes} menit. Silakan buat pesanan kembali bila masih dibutuhkan.`,
+        })
+      )
     }
   }
 
@@ -482,48 +250,32 @@ export async function runOrderSopEvaluation(options: {
     nowMs = Date.now(),
   } = options
 
-  const client = getWriteClient()
   const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://pawon.pondokrejo.id'
   const evaluatedAt = new Date(nowMs).toISOString()
 
-  const rawSettings = await client.fetch(
-    `*[_type == "appSettings"] | order(_updatedAt desc)[0]{
-      _id,
-      adminPhone,
-      isSopAutoEnabled,
-      sopPendingCancelHours,
-      sopStuckWarningHours,
-      sopDeliveredCompleteHours,
-      sopProcessingCancelHours,
-      sopCourierTimeoutMinutes,
-      sopQrisTimeoutMinutes,
-      sopLastRunAt
-    }`,
-    {},
-    { cache: 'no-store' }
-  )
+  const rawSettings = await getAppSettings()
 
   const config: SopConfig = {
-    isSopAutoEnabled: rawSettings?.isSopAutoEnabled !== false,
+    isSopAutoEnabled: rawSettings.isSopAutoEnabled !== false,
     sopPendingCancelHours:
-      Number(rawSettings?.sopPendingCancelHours) || DEFAULT_SOP.sopPendingCancelHours,
+      Number(rawSettings.sopPendingCancelHours) || DEFAULT_SOP.sopPendingCancelHours,
     sopStuckWarningHours:
-      Number(rawSettings?.sopStuckWarningHours) || DEFAULT_SOP.sopStuckWarningHours,
+      Number(rawSettings.sopStuckWarningHours) || DEFAULT_SOP.sopStuckWarningHours,
     sopDeliveredCompleteHours:
-      Number(rawSettings?.sopDeliveredCompleteHours) ||
+      Number(rawSettings.sopDeliveredCompleteHours) ||
       DEFAULT_SOP.sopDeliveredCompleteHours,
     sopProcessingCancelHours:
-      Number(rawSettings?.sopProcessingCancelHours) ||
+      Number(rawSettings.sopProcessingCancelHours) ||
       DEFAULT_SOP.sopProcessingCancelHours,
     sopCourierTimeoutMinutes:
-      Number(rawSettings?.sopCourierTimeoutMinutes) ||
+      Number(rawSettings.sopCourierTimeoutMinutes) ||
       DEFAULT_SOP.sopCourierTimeoutMinutes,
     sopQrisTimeoutMinutes:
-      Number(rawSettings?.sopQrisTimeoutMinutes) ||
+      Number(rawSettings.sopQrisTimeoutMinutes) ||
       DEFAULT_SOP.sopQrisTimeoutMinutes ||
       20,
-    sopLastRunAt: rawSettings?.sopLastRunAt || null,
-    adminPhone: rawSettings?.adminPhone || '+62895325586281',
+    sopLastRunAt: rawSettings.sopLastRunAt || null,
+    adminPhone: rawSettings.adminPhone || '+62895325586281',
   }
 
   if (!config.isSopAutoEnabled && !force) {
@@ -573,43 +325,21 @@ export async function runOrderSopEvaluation(options: {
   const courierSkipRes = await runCourierTimeoutCheck({ dryRun, nowMs })
 
   // 2. Cek pesanan yang melewati batas waktu jam penyelesaian/pembatalan
-  const openOrders = await client.fetch(
-    `*[_type == "order" && !(_id in path("drafts.**")) && status in ["pending", "accepted", "processing", "shipped", "delivering", "delivered"]]{
-      _id,
-      orderNumber,
-      customerName,
-      customerPhone,
-      "customerId": customer._ref,
-      paymentMethod,
-      paymentStatus,
-      totalAmount,
-      status,
-      _createdAt,
-      _updatedAt
-    }`,
-    {},
-    { cache: 'no-store' }
-  )
+  const openOrders = await fetchSopOpenOrders()
 
   const candidates: SopCandidate[] = []
-  for (const ord of openOrders || []) {
+  for (const ord of openOrders) {
     const c = classifyOrderForSop(ord, config, nowMs)
     if (c) candidates.push(c)
   }
 
   let waSent = 0
   if (!dryRun) {
-    const settingsId = rawSettings?._id?.replace(/^drafts\./, '') || 'appSettings'
-    await client
-      .patch(settingsId)
-      .set({ sopLastRunAt: evaluatedAt })
-      .commit()
-      .catch(() => {})
+    await updateSopLastRunAt(new Date(evaluatedAt)).catch(() => {})
 
     for (const item of candidates) {
-      const cleanId = item._id.replace(/^drafts\./, '')
       if (item.action === 'auto_complete_delivered') {
-        const updates: Record<string, any> = {
+        const updates: Record<string, unknown> = {
           status: 'completed',
           completedAt: evaluatedAt,
           autoResolutionReason: item.reason,
@@ -618,15 +348,11 @@ export async function runOrderSopEvaluation(options: {
         if (item.paymentMethod !== 'qris') {
           updates.paymentStatus = 'paid'
         }
-        await client.patch(cleanId).set(updates).commit()
+        const res = await patchOrder(item._id, updates, item.status)
+        if (!res.ok) continue
 
         if (item.customerId) {
-          await client
-            .patch(item.customerId.replace(/^drafts\./, ''))
-            .setIfMissing({ successfulOrders: 0 })
-            .inc({ successfulOrders: 1 })
-            .commit()
-            .catch(() => {})
+          await incrementCustomerSuccessfulOrders(item.customerId).catch(() => {})
         }
 
         if (sendWaForRecent && !item.isLegacySilent && item.customerPhone) {
@@ -656,7 +382,8 @@ export async function runOrderSopEvaluation(options: {
           cancelUpdates.refundRequestedAt = evaluatedAt
         }
 
-        await client.patch(cleanId).set(cancelUpdates).commit()
+        const res = await patchOrder(item._id, cancelUpdates, item.status)
+        if (!res.ok) continue
 
         if (sendWaForRecent && !item.isLegacySilent && item.customerPhone) {
           await sendWhatsAppNotification(

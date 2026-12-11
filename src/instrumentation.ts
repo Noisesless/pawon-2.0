@@ -5,7 +5,7 @@ export async function register() {
   const isExplicitDevWorker = process.env.ENABLE_ORDER_SOP_WORKER === 'true'
 
   // Pengaman Dev vs Production: di Local Dev (npm run dev), worker background NONAKTIF secara default
-  // agar tidak menabrak dataset Sanity production atau mengirim WA ganda bersama server VPS.
+  // agar tidak menabrak database produksi atau mengirim WA ganda bersama server VPS.
   if (!isProd && !isExplicitDevWorker) {
     return
   }
@@ -21,7 +21,7 @@ export async function register() {
   const { runOrderSopEvaluation, runCourierTimeoutCheck, runQrisTimeoutCheck } = await import(
     '@/lib/orderSopEngine'
   )
-  const { syncDailyCourierSettlements } = await import('@/lib/courierFinanceEngine')
+  const { syncDailyCourierSettlements } = await import('@/lib/courierSettlementSync')
 
   const executeSopTick = async () => {
     try {

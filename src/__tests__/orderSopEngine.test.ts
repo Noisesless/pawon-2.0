@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { classifyOrderForSop, SopConfig } from '@/lib/orderSopEngine'
+import { classifyOrderForSop, SopConfig } from '@/lib/sopClassifier'
 
 const baseConfig: SopConfig = {
   isSopAutoEnabled: true,

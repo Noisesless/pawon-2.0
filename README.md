@@ -30,7 +30,8 @@
 ## Tech Stack
 
 - **Framework**: [Next.js 16](https://nextjs.org/) (App Router + Turbopack, TypeScript 5)
-- **Headless CMS & Database**: [Sanity.io v5](https://www.sanity.io/) (`next-sanity` Zero-Draft)
+- **Database**: MariaDB/MySQL + [Drizzle ORM](https://orm.drizzle.team/) + `mysql2` (`src/db/schema.ts`, 17 tabel) — migrasi bertahap dari Sanity (ADR-008, Fase 0–3 selesai: katalog, checkout, worker SOP & keuangan)
+- **CMS Legacy**: Sanity.io v5 (masih dipakai Admin Center & portal sampai Fase 4/cutover)
 - **Styling**: [Tailwind CSS v4](https://tailwindcss.com/) (`--vibe-*` tokens & Android 3M `--bp-android-*`)
 - **UI, Peta & QR**: [Lucide React](https://lucide.dev/) (0 raw emoji UI), [Leaflet](https://leafletjs.com/), [`qrcode.react`](https://www.npmjs.com/package/qrcode.react)
 - **Testing**: [Vitest v4](https://vitest.dev/) & React Testing Library
@@ -44,9 +45,9 @@
 1. [Arsitektur Sistem](.docs/architecture.md) — Aliran data makro, hybrid COD/QRIS, worker timeout, & PWA.
 2. [Inventaris Tech Stack](.docs/tech-stack.md) — Paket produksi/dev `package.json`, SHA-256 lockfile, & inline engines.
 3. [Spesifikasi API & Server Actions](.docs/api-spec.md) — Endpoint `/api/*`, library engines, & seluruh Server Actions.
-4. [Skema Database Sanity](.docs/database.md) — ERD dokumen, skema `order` snapshot, `appSettings`, & GROQ queries.
+4. [Skema Database](.docs/database.md) — Skema MySQL/Drizzle (17 tabel) & ERD dokumen Sanity legacy.
 5. [Peta Rute & Middleware](.docs/routes.md) — Rute desktop, subpath `/mobile/*`, cron endpoint, & `instrumentation.ts`.
-6. [Tinjauan Kualitas Kode](.docs/quality_review.md) — Hasil `tsc`, Vitest (13 berkas / 49 uji), pengamanan endpoint, & catatan modernisasi Next.js 16.
+6. [Tinjauan Kualitas Kode](.docs/quality_review.md) — Hasil `tsc`, Vitest (15 berkas / 55 uji), pengamanan endpoint, & catatan modernisasi Next.js 16.
 7. [Graf Dependensi](.docs/dependency-graph.md) — Modul inti dan peta keterikatan komponen.
 8. [Panduan Deployment](.docs/deployment.md) — Mapping env public-safe, worker SOP produksi, & prosedur rollback.
 9. [Pelacak Isu Teknis](.docs/issues.md) — Isu terbuka (`ISS-*`) & riwayat penyelesaian terkini.
@@ -67,6 +68,11 @@
 
 2. **Konfigurasi `.env.local`** *(jangan pernah commit berkas `.env*`)*:
    ```env
+   # Database (WAJIB — Fase 0+)
+   DATABASE_URL="mysql://<USER>:<PASSWORD>@<HOST>:3306/pawon"
+   # atau variabel terpisah: DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME
+
+   # Sanity (legacy — masih dibutuhkan sampai Fase 4/cutover)
    NEXT_PUBLIC_SANITY_PROJECT_ID="<SANITY_PROJECT_ID>"
    NEXT_PUBLIC_SANITY_DATASET="production"
    SANITY_API_WRITE_TOKEN="<SANITY_WRITE_TOKEN>"
@@ -75,6 +81,7 @@
    CRON_SECRET="<CRON_SECRET_OPSIONAL>"
    ENABLE_ORDER_SOP_WORKER="false"
    ```
+   Skema DB dibuat via `db/init.sql` + data awal dari `scripts/import-published.mjs` (snapshot `published.ndjson`).
 
 3. **Jalankan Server Pengembangan (Port `3333`)**:
    ```bash

@@ -1,7 +1,7 @@
 # Peta Rute & Middleware PAWON
 
 **Pasar Warga Pondokrejo — Navigasi Halaman, API, & Device Routing**
-*Terakhir disinkronkan: 2026-12-09*
+*Terakhir disinkronkan: 2026-12-11 (Fase 3 — worker & keuangan SQL)*
 
 ---
 
@@ -24,7 +24,7 @@
 | `/products`, `/product/[slug]` | `src/app/product...` | Katalog & detail produk UMKM | Publik | STABLE |
 | `/register-courier`, `/register-vendor` | `src/app/register-...` | Registrasi mitra kurir & lapak UMKM baru | Publik | STABLE |
 | `/services`, `/service/[slug]` | `src/app/service...` | Katalog & detail layanan jasa warga | Publik | STABLE |
-| `/studio/[[...tool]]` | `src/app/studio/[[...tool]]/page.tsx` | Embedded Sanity Studio CMS | Admin Kalurahan | STABLE |
+| `/studio/[[...tool]]` | `src/app/studio/[[...tool]]/page.tsx` | Embedded Sanity Studio CMS (akan dihapus Fase 4.3) | Admin Kalurahan | STABLE |
 | `/track` | `src/app/track/page.tsx` | Lacak ID order + Dasbor Riwayat Pembeli (auto-login 14 hari dari checkout atau WA + PIN), tombol **Beranda** | Publik / Warga | STABLE |
 | `/track/[orderNumber]` | `src/app/track/[orderNumber]/page.tsx` | Detail, estimasi waktu WIB (`OrderEtaBanner`), kartu QRIS (`TrackQrisPaymentBox`), info & bintang kurir, & form ulasan | Publik | STABLE |
 | `/vendors`, `/vendor/[slug]` | `src/app/vendor...` | Direktori toko buka, profil UMKM, rating bintang, & daftar ulasan warga | Publik | STABLE |
@@ -53,7 +53,7 @@
 | `GET` | `/api/version` (`src/app/api/version/route.ts`) | Publik | Versi runtime & timestamp server |
 | `GET` | `/api/debug-couriers` (`src/app/api/debug-couriers/route.ts`) | Dev-only + `CRON_SECRET` (`404` di prod) | Diagnostik kurir aktif di lingkungan dev (terkunci di production) |
 | `GET` | `/api/cron/order-sop` (`src/app/api/cron/order-sop/route.ts`) | `CRON_SECRET` | Trigger eksternal `runOrderSopEvaluation()` |
-| `register()` | `src/instrumentation.ts` | Startup Worker (`production`) | Worker otomatis: `1m` (`runCourierTimeoutCheck` + `runQrisTimeoutCheck` 20m), `5m` (`syncDailyCourierSettlements`), `10m` (`runOrderSopEvaluation`) |
+| `register()` | `src/instrumentation.ts` | Startup Worker (`production`) | Worker otomatis: `1m` (`runCourierTimeoutCheck` + `runQrisTimeoutCheck` 20m — CAS SQL), `5m` (`syncDailyCourierSettlements` via `courierSettlementSync.ts`), `10m` (`runOrderSopEvaluation`) |
 
 ---
 

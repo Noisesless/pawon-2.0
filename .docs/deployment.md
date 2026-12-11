@@ -1,7 +1,7 @@
 # Panduan & Strategi Deployment PAWON
 
 **Pasar Warga Pondokrejo — Target Server, Environment, Worker SOP & Prosedur Rollback**
-*Terakhir disinkronkan: 2026-12-09*
+*Terakhir disinkronkan: 2026-12-11 (Fase 3 — worker & keuangan SQL)*
 
 ---
 
@@ -18,9 +18,11 @@
 
 | Variable Name | Development (`.env.local`) | Production (CloudPanel / Server Env) | Tingkat Sensitivitas |
 |---|---|---|---|
-| `NEXT_PUBLIC_SANITY_PROJECT_ID` | `<SANITY_PROJECT_ID>` | `<SANITY_PROJECT_ID>` | Publik |
-| `NEXT_PUBLIC_SANITY_DATASET` | `production` | `production` | Publik |
-| `SANITY_API_WRITE_TOKEN` | `<SANITY_WRITE_TOKEN>` | `<SANITY_WRITE_TOKEN>` | **Rahasia Server** |
+| `DATABASE_URL` | `mysql://<USER>:<PW>@localhost:3306/pawon` | `mysql://<USER>:<PW>@localhost:3306/pawon` (MariaDB CloudPanel) | **Rahasia Server** |
+| `DB_HOST` / `DB_PORT` / `DB_USER` / `DB_PASSWORD` / `DB_NAME` | Alternatif variabel terpisah | Sama | **Rahasia Server** |
+| `NEXT_PUBLIC_SANITY_PROJECT_ID` | `<SANITY_PROJECT_ID>` | `<SANITY_PROJECT_ID>` | Publik (legacy — hapus pasca cutover) |
+| `NEXT_PUBLIC_SANITY_DATASET` | `production` | `production` | Publik (legacy) |
+| `SANITY_API_WRITE_TOKEN` | `<SANITY_WRITE_TOKEN>` | `<SANITY_WRITE_TOKEN>` | **Rahasia Server** (legacy — hapus pasca cutover) |
 | `NEXT_PUBLIC_BASE_URL` | `http://localhost:3333` | `https://pawon.pondokrejo.id` | Publik (pembentukan link WA) |
 | `FONNTE_TOKEN` | `<FONNTE_TOKEN>` | `<FONNTE_TOKEN>` | **Rahasia Server** |
 | `CRON_SECRET` | *(Opsional di Dev)* | `<RANDOM_STRONG_SECRET>` | **Rahasia Operasional** |
@@ -45,9 +47,10 @@
 
 ## 4. Checklist Pra-Deployment
 
-- [ ] Seluruh env rahasia (`SANITY_API_WRITE_TOKEN`, `FONNTE_TOKEN`, `CRON_SECRET`) terpasang aman di server dan `.env*` tidak ter-track Git.
+- [ ] Seluruh env rahasia (`DATABASE_URL`, `SANITY_API_WRITE_TOKEN`, `FONNTE_TOKEN`, `CRON_SECRET`) terpasang aman di server dan `.env*` tidak ter-track Git.
+- [ ] Database MySQL/MariaDB tersedia dan skema ter-apply (`db/init.sql`); data awal dari snapshot `published.ndjson` (re-export + re-import terbaru sebelum cutover).
 - [ ] Hanya 1 instance PM2 (`pawon-app`) aktif agar worker tidak mengirim WA ganda.
-- [ ] `npx tsc --noEmit`, `npx vitest run` (13 files / 49 tests), dan `npm run build` lulus 100%.
+- [ ] `npx tsc --noEmit`, `npx vitest run` (15 files / 55 tests), dan `npm run build` lulus 100%.
 - [ ] Jangan pernah menimpa atau menjalankan skrip reset data pada dataset Sanity `production` yang sedang berjalan.
 - [ ] Di `/admin` tab **Pengaturan & QRIS**, pastikan **Timeout QRIS (Menit)** (`20`), **Respons Kurir (Menit)**, **Estimasi Penyiapan/Pengiriman (Menit)** (`15`/`20`), tarif ongkir, dan **QRIS Statis resmi** sudah sesuai kebutuhan operasional. Gunakan tombol header **Tutup Serentak PAWON** bila ingin menghentikan sementara order baru.
 

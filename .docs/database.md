@@ -1,13 +1,42 @@
-# Skema Database & Model Konten Sanity
+# Skema Database: MySQL/Drizzle (SSOT) & Dokumen Sanity (Legacy)
 
-**Pasar Warga Pondokrejo — Desain Skema Dokumen & GROQ Queries**
-*Terakhir disinkronkan: 2026-12-09*
+**Pasar Warga Pondokrejo — Desain Skema Relasional & Dokumen**
+*Terakhir disinkronkan: 2026-12-11 (Fase 3 — worker & keuangan SQL)*
 
-Aplikasi PAWON menggunakan **Sanity.io** sebagai *headless document store* (`projectId: i5mr5ihx`, `dataset: production`). Seluruh entitas ditulis dalam mode **Published (Zero-Draft)** untuk memastikan sinkronisasi langsung antara `/admin`, `/lapak`, `/kurir`, `/track`, dan etalase warga.
+Mulai Fase 0 (ADR-008), **MariaDB/MySQL + Drizzle ORM** adalah sumber kebenaran untuk order, keuangan, kurir, katalog publik, dan pengaturan aplikasi. Skema didefinisikan di `src/db/schema.ts` (17 tabel), inisialisasi via `db/init.sql`, dan data awal dari snapshot `published.ndjson` (`scripts/import-published.mjs`). **Sanity.io** tetap tersimpan sebagai CMS legacy untuk Admin Center & portal sampai Fase 4/cutover.
 
 ---
 
-## 1. Diagram Relasi Dokumen (Document ERD)
+## 0. Skema MySQL/Drizzle (SSOT — `src/db/schema.ts`)
+
+| Tabel | Drizzle Export | Isi Utama |
+|---|---|---|
+| `vendors` | `vendors` | UMKM: nama, slug, phone, address, pin, latitude/longitude, isVerified, isOpen, ratingAvg/ratingCount |
+| `categories` | `categories` | Kategori produk/jasa |
+| `products` | `products` | Katalog produk + snapshot harga/stok, FK vendor & kategori (via `product_categories`) |
+| `product_categories` | `productCategories` | Many-to-many produk↔kategori |
+| `services` | `services` | Jasa warga (priceType fixed/starting_from/hourly/negotiable) |
+| `service_categories` | `serviceCategories` | Many-to-many jasa↔kategori |
+| `couriers` | `couriers` | Kurir: pin, dusun, koordinat domisili, `last_assigned_at` (CAS round-robin), `custom_float_cash`, `is_settlement_blocked` |
+| `customers` | `customers` | Warga: pin, alamat, successfulOrders/failedOrders |
+| `orders` | `orders` | Order lengkap: snapshot finansial, status, payment_method/status, `courier_offered_at`, `rejected_courier_ids` (array JSON), timestamp tahapan, ETA, `*NameSnapshot` |
+| `order_items` | `orderItems` | Item order + snapshot nama produk/toko + catatan per item |
+| `reviews` | `reviews` | Ulasan bintang 1–5 per order selesai (vendor/kurir) |
+| `courier_settlements` | `courierSettlements` | Buku kas harian kurir: `period_key`, `legacy_id` (`settlement-<courierId>-<date>`), cutoff/due, rincian kas, status (`waiting_settlement`/`overdue_warning`/`blocked_overdue`/`settled`) |
+| `banners` | `banners` | Banner beranda |
+| `articles` | `articles` | Kabar kalurahan |
+| `incubator_services` | `incubatorServices` | Layanan inkubator UMKM |
+| `incubator_settings` | `incubatorSettings` | Singleton pengaturan inkubator |
+| `app_settings` | `appSettings` | Singleton: tarif, keuangan kurir, QRIS, SOP (`sop_*`), jam operasional, `admin_pin`, `is_maintenance` |
+
+**Konvensi write-path (`src/db/orderRepository.ts`)**:
+- Pengganti CAS `_rev` Sanity: guard `WHERE status = <expected>` (`patchOrder`) dan klaim atomik CAS (`claimCourierTimeoutSkip` pada `courier_offered_at`, `cancelPendingQrisOrder`, `pickNextRoundRobinCourierSql` pada `last_assigned_at`).
+- Kolom `decimal` dipetakan sebagai string; affected rows dibaca dari `result.affectedRows`.
+- Semua mutasi multi-write dibungkus transaksi SQL (ACID).
+
+---
+
+## 1. Diagram Relasi Dokumen (Sanity Legacy — Fase 0–2 reference)
 
 ```mermaid
 erDiagram
