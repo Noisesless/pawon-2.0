@@ -8,13 +8,13 @@ import {
   computeCourierLedgerSummary,
 } from '@/lib/courierFinanceEngine'
 import { syncDailyCourierSettlements } from '@/lib/courierSettlementSync'
-import { buildCourierNextStepMessage } from '@/sanity/lib/whatsapp'
+import { buildCourierNextStepMessage } from '@/lib/whatsapp'
 import { pickNextRoundRobinCourier } from '@/lib/courierAssigner'
 
 const mockOutbox: Array<{ target: string; message: string }> = []
 
-vi.mock('@/sanity/lib/whatsapp', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/sanity/lib/whatsapp')>()
+vi.mock('@/lib/whatsapp', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/whatsapp')>()
   return {
     ...actual,
     sendWhatsAppNotification: vi.fn(async (target: string, message: string) => {

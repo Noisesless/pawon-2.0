@@ -10,7 +10,7 @@ export default function Navbar() {
   const { totalItems } = useCart()
   const pathname = usePathname()
 
-  if (pathname?.startsWith('/admin') || pathname?.startsWith('/studio')) {
+  if (pathname?.startsWith('/admin')) {
     return null
   }
 

@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
-import { SanityLive } from "@/sanity/lib/live";
 import { CartProvider } from "@/context/CartContext";
 import PwaInstallToast from "@/components/PwaInstallToast";
 import OutOfServiceBanner from "@/components/OutOfServiceBanner";
@@ -191,7 +190,7 @@ export default async function RootLayout({
                         <Link href="/info" className="text-slate-500 hover:text-green-600 transition-colors">Info & Pengumuman</Link>
                       </li>
                       <li>
-                        <Link href="/studio" className="text-slate-500 hover:text-green-600 transition-colors font-bold text-slate-800">Portal Admin Desa</Link>
+                        <Link href="/admin" className="text-slate-500 hover:text-green-600 transition-colors font-bold text-slate-800">Portal Admin Desa</Link>
                       </li>
                       <li className="pt-4">
                         <Link 
@@ -256,7 +255,6 @@ export default async function RootLayout({
             </footer>
           )}
         </CartProvider>
-        <SanityLive />
       </body>
     </html>
   );

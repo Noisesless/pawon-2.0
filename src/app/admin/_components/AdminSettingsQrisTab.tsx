@@ -11,8 +11,9 @@ import {
   Settings,
   RotateCcw,
   Clock,
+  MessageCircle,
 } from 'lucide-react'
-import { saveAppSettings } from '@/app/actions/admin'
+import { saveAppSettings, fetchFonnteSettingsAction, saveFonnteSettingsAction } from '@/app/actions/admin'
 import {
   parseQRIS,
   DEFAULT_PAWON_STATIC_QRIS,
@@ -166,6 +167,7 @@ export default function AdminSettingsQrisTab({
   }
 
   return (
+    <div className="space-y-6">
     <form onSubmit={handleSubmit} className="space-y-6">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left Column: Global Config + QRIS Form */}
@@ -934,6 +936,142 @@ export default function AdminSettingsQrisTab({
             </div>
           </div>
         </div>
+    </form>
+
+      {/* Gateway WhatsApp (Fonnte) — form terpisah agar tidak nesting */}
+      <FonnteGatewayCard />
+    </div>
+  )
+}
+
+/**
+ * Kartu pengaturan gateway WhatsApp (Fonnte): token & webhook URL dikelola
+ * langsung dari menu Admin tanpa menyentuh kode/variabel lingkungan.
+ */
+function FonnteGatewayCard() {
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+  const [tokenInput, setTokenInput] = useState('')
+  const [hasToken, setHasToken] = useState(false)
+  const [tokenMasked, setTokenMasked] = useState('')
+  const [webhookUrl, setWebhookUrl] = useState('')
+
+  React.useEffect(() => {
+    fetchFonnteSettingsAction()
+      .then((res) => {
+        if (res.success && res.data) {
+          setHasToken(res.data.hasToken)
+          setTokenMasked(res.data.tokenMasked)
+          setWebhookUrl(res.data.webhookUrl)
+        }
+        setLoading(false)
+      })
+      .catch(() => setLoading(false))
+  }, [])
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setSaving(true)
+    setMessage(null)
+    const res = await saveFonnteSettingsAction({
+      // Kolom token kosong = pertahankan token lama (bukan hapus)
+      token: tokenInput.trim() || undefined,
+      webhookUrl: webhookUrl.trim(),
+    })
+    setSaving(false)
+    if (res.success) {
+      setTokenInput('')
+      setMessage({ type: 'success', text: 'Pengaturan gateway WhatsApp tersimpan.' })
+      fetchFonnteSettingsAction().then((r) => {
+        if (r.success && r.data) {
+          setHasToken(r.data.hasToken)
+          setTokenMasked(r.data.tokenMasked)
+          setWebhookUrl(r.data.webhookUrl)
+        }
+      })
+    } else {
+      setMessage({ type: 'error', text: res.error || 'Gagal menyimpan pengaturan.' })
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="bg-[var(--vibe-surface)] p-6 rounded-2xl border border-[var(--vibe-border)]">
+        <div className="flex items-center gap-2 text-sm font-bold text-[var(--vibe-text-sub)]">
+          <Loader2 className="w-4 h-4 animate-spin" /> Memuat pengaturan gateway WhatsApp…
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <form onSubmit={handleSave} className="bg-[var(--vibe-surface)] p-6 rounded-2xl border border-[var(--vibe-border)] space-y-4">
+      <div className="flex items-center gap-2.5">
+        <div className="p-2 rounded-xl bg-[var(--vibe-accent-1-lt)] text-[var(--vibe-accent-1)]">
+          <MessageCircle className="w-5 h-5" />
+        </div>
+        <div>
+          <h3 className="text-base font-black text-[var(--vibe-text-main)]">
+            Gateway WhatsApp (Fonnte)
+          </h3>
+          <p className="text-xs font-bold text-[var(--vibe-text-sub)]">
+            Token & webhook dikirim langsung ke gateway Fonnte — berlaku setelah disimpan
+          </p>
+        </div>
+        <span className="ml-auto text-[11px] font-black px-2.5 py-1 rounded-full bg-[var(--vibe-accent-1-lt)] text-[var(--vibe-accent-1)]">
+          {hasToken ? 'Token aktif' : 'Belum ada token'}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div>
+          <label className="block text-xs font-bold text-[var(--vibe-text-sub)] mb-1">
+            API Token Fonnte
+          </label>
+          <input
+            type="password"
+            autoComplete="off"
+            placeholder={hasToken ? `Tersimpan (${tokenMasked}) — kosongkan untuk mempertahankan` : 'Tempel API token dari dashboard Fonnte'}
+            value={tokenInput}
+            onChange={(e) => setTokenInput(e.target.value)}
+            className="w-full p-3 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-bold text-[var(--vibe-text-sub)] mb-1">
+            Webhook URL (opsional)
+          </label>
+          <input
+            type="text"
+            placeholder="https://pawon.pondokrejo.id/api/webhook/…"
+            value={webhookUrl}
+            onChange={(e) => setWebhookUrl(e.target.value)}
+            className="w-full p-3 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
+          />
+        </div>
+      </div>
+
+      {message && (
+        <p
+          className={`text-xs font-bold ${
+            message.type === 'success' ? 'text-green-600' : 'text-red-600'
+          }`}
+        >
+          {message.text}
+        </p>
+      )}
+
+      <div className="flex justify-end pt-2 border-t border-[var(--vibe-border)]">
+        <button
+          type="submit"
+          disabled={saving}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--vibe-text-main)] text-white text-xs font-black disabled:opacity-50"
+        >
+          {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+          Simpan Gateway
+        </button>
+      </div>
     </form>
   )
 }

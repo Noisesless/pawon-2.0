@@ -1,7 +1,7 @@
 'use server'
 
-import { createClient } from 'next-sanity'
 import { headers } from 'next/headers'
+import { eq, inArray } from 'drizzle-orm'
 import { OrderFormData } from '@/types'
 import { CartItem } from '@/context/CartContext'
 import {
@@ -16,9 +16,11 @@ import {
   buildBuyerStatusMessage,
   getStatusLabelId,
   WaItemSummary,
-} from '@/sanity/lib/whatsapp'
+} from '@/lib/whatsapp'
 import { notifyVendorsGrouped } from '@/lib/orderNotifications'
-import { APP_SETTINGS_QUERY } from '@/sanity/lib/queries'
+import { getAppSettings } from '@/db/queries'
+import { db } from '@/db'
+import { products, vendors as vendorsTable } from '@/db/schema'
 import { DEFAULT_PAWON_STATIC_QRIS, parseQRIS, validateCRC16 } from '@/lib/qrisEngine'
 import { verifyOrderActionToken, normalizePhoneTo62, createPortalSessionToken } from '@/lib/actionToken'
 import { findCourierBlockingOrder } from '@/lib/courierAssigner'
@@ -44,14 +46,6 @@ import { calculateDistanceShipping, GeoPoint } from '@/lib/shippingCalculator'
 import { computeOrderEtaInfo } from '@/lib/orderEta'
 import { sanitizeItemNote, formatWaItemNoteSuffix } from '@/lib/orderItemNote'
 
-const writeClient = createClient({
-  projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
-  dataset: process.env.NEXT_PUBLIC_SANITY_DATASET,
-  apiVersion: '2026-02-01',
-  useCdn: false,
-  token: process.env.SANITY_API_WRITE_TOKEN,
-})
-
 /**
  * Mengambil base URL aktif (mendukung fallback IP LAN saat testing di mode pengembangan lokal).
  */
@@ -74,8 +68,8 @@ async function resolveRuntimeBaseUrl(): Promise<string> {
 
 export async function getPublicPaymentSettings() {
   try {
-    const settings = await writeClient.fetch(APP_SETTINGS_QUERY, {}, { cache: 'no-store' })
-    const rawPayload = settings?.qrisStaticPayload?.trim()
+    const settings = await getAppSettings()
+    const rawPayload = settings?.qrisStaticPayload?.trim() || ''
     const hasValidCustomPayload = Boolean(rawPayload && validateCRC16(rawPayload))
     const activeStaticPayload = hasValidCustomPayload ? rawPayload : DEFAULT_PAWON_STATIC_QRIS
     const parsed = parseQRIS(activeStaticPayload)
@@ -134,21 +128,20 @@ export async function estimateOrderShipping(
   destinationPoint?: GeoPoint | null
 ) {
   try {
-    const settings = await writeClient.fetch(APP_SETTINGS_QUERY, {}, { cache: 'no-store' })
+    const settings = await getAppSettings()
     const cleanIds = productIds.map((id) => id.replace(/^drafts\./, ''))
-    const vendors =
-      (await writeClient.fetch<Array<{ lat?: number; lng?: number }>>(
-        `*[_type == "product" && _id in $ids]{
-          "lat": vendor->latitude,
-          "lng": vendor->longitude
-        }`,
-        { ids: cleanIds },
-        { cache: 'no-store' }
-      )) || []
-
-    const vendorPoints = vendors
-      .filter((v) => typeof v.lat === 'number' && typeof v.lng === 'number')
-      .map((v) => ({ lat: v.lat as number, lng: v.lng as number }))
+    const numericIds = cleanIds.map((id) => Number(id)).filter((n) => Number.isFinite(n))
+    const vendorRows =
+      numericIds.length === 0
+        ? []
+        : await db
+            .select({ lat: vendorsTable.latitude, lng: vendorsTable.longitude })
+            .from(products)
+            .innerJoin(vendorsTable, eq(products.vendorId, vendorsTable.id))
+            .where(inArray(products.id, numericIds))
+    const vendorPoints = vendorRows
+      .map((v) => ({ lat: Number(v.lat), lng: Number(v.lng) }))
+      .filter((v) => Number.isFinite(v.lat) && Number.isFinite(v.lng))
 
     const calc = calculateDistanceShipping({
       vendorPoints,
@@ -174,7 +167,7 @@ export async function createOrder(
   destinationCoords?: GeoPoint | null
 ) {
   try {
-    const settings = await writeClient.fetch(APP_SETTINGS_QUERY, {}, { cache: 'no-store' })
+    const settings = await getAppSettings()
     const adminPhone = settings?.adminPhone || '+62895325586281'
 
     const opStatus = getStoreOperatingStatus(settings)
@@ -442,7 +435,7 @@ export async function updateOrderStatus(
   try {
     const [order, settings] = await Promise.all([
       fetchLifecycleOrder(orderNumber),
-      writeClient.fetch(APP_SETTINGS_QUERY, {}, { cache: 'no-store' }),
+      getAppSettings(),
     ])
 
     const adminPhone = settings?.adminPhone || '+62895325586281'

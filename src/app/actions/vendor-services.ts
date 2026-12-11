@@ -1,30 +1,14 @@
 'use server'
 
-import { createClient } from 'next-sanity'
-import { adminDeleteDocument } from './admin'
+import type { PortalCatalogItem } from '@/db/portalRepository'
 import { sanitizeSlug } from '@/lib/slug'
 
-const writeClient = createClient({
-  projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
-  dataset: process.env.NEXT_PUBLIC_SANITY_DATASET,
-  apiVersion: '2026-02-01',
-  useCdn: false,
-  token: process.env.SANITY_API_WRITE_TOKEN,
-})
-
-export async function getVendorServices(vendorId: string) {
+export async function getVendorServices(
+  vendorId: string
+): Promise<{ success: true; data: PortalCatalogItem[] } | { success: false; error: string }> {
   try {
-    const query = `*[_type == "service" && vendor._ref == $vendorId] | order(_createdAt desc) {
-      _id,
-      name,
-      price,
-      priceType,
-      description,
-      image,
-      "categories": categories[]._ref,
-      "slug": slug.current
-    }`
-    const services = await writeClient.fetch(query, { vendorId })
+    const repo = await import('@/db/portalRepository')
+    const services = await repo.fetchVendorServices(vendorId)
     return { success: true, data: services }
   } catch (error) {
     console.error('Fetch vendor services failed:', error)
@@ -42,37 +26,18 @@ export async function createVendorService(vendorId: string, data: {
 }) {
   try {
     const slug = sanitizeSlug(data.name, true)
-    
-    const doc: any = {
-      _type: 'service',
+
+    const repo = await import('@/db/portalRepository')
+    const serviceId = await repo.createVendorService(vendorId, {
       name: data.name,
-      slug: { _type: 'slug', current: slug },
+      slug,
       price: data.price,
       priceType: data.priceType,
       description: data.description,
-      image: {
-        _type: 'image',
-        asset: {
-          _type: 'reference',
-          _ref: data.assetId,
-        },
-      },
-      vendor: {
-        _type: 'reference',
-        _ref: vendorId,
-      },
-    }
-
-    if (data.categoryIds && data.categoryIds.length > 0) {
-      doc.categories = data.categoryIds.map(id => ({
-        _type: 'reference',
-        _ref: id,
-        _key: Math.random().toString(36).substr(2, 9)
-      }))
-    }
-
-    const result = await writeClient.create(doc)
-    return { success: true, serviceId: result._id }
+      image: data.assetId || null,
+      categoryIds: data.categoryIds || [],
+    })
+    return { success: true, serviceId }
   } catch (error) {
     console.error('Create service failed:', error)
     return { success: false, error: 'Gagal menambah jasa.' }
@@ -88,37 +53,28 @@ export async function updateVendorService(serviceId: string, vendorId: string, d
   categoryIds?: string[]
 }) {
   try {
-    const service = await writeClient.fetch(`*[_type == "service" && _id == $serviceId][0]{"vId": vendor._ref}`, { serviceId })
-    
-    if (!service || service.vId !== vendorId) {
+    const repo = await import('@/db/portalRepository')
+    // Validasi kepemilikan sebelum update (IDOR guard)
+    const ownerId = await repo.getCatalogVendorId('service', serviceId)
+    const cleanVendorId = vendorId.replace(/^drafts\./, '')
+    if (!ownerId || ownerId !== cleanVendorId) {
       return { success: false, error: 'Akses ditolak.' }
     }
 
-    const updates: any = {}
+    const updates: {
+      name?: string
+      price?: number
+      priceType?: string
+      description?: string
+      image?: string | null
+    } = {}
     if (data.name !== undefined) updates.name = data.name
     if (data.price !== undefined) updates.price = data.price
     if (data.priceType !== undefined) updates.priceType = data.priceType
     if (data.description !== undefined) updates.description = data.description
+    if (data.assetId) updates.image = data.assetId
 
-    if (data.assetId) {
-      updates.image = {
-        _type: 'image',
-        asset: {
-          _type: 'reference',
-          _ref: data.assetId,
-        },
-      }
-    }
-
-    if (data.categoryIds) {
-      updates.categories = data.categoryIds.map(id => ({
-        _type: 'reference',
-        _ref: id,
-        _key: Math.random().toString(36).substr(2, 9)
-      }))
-    }
-
-    await writeClient.patch(serviceId).set(updates).commit()
+    await repo.patchVendorService(serviceId, updates, data.categoryIds)
     return { success: true }
   } catch (error) {
     console.error('Update service failed:', error)
@@ -130,21 +86,35 @@ export async function deleteVendorService(
   serviceId: string,
   vendorId: string,
   options?: { force?: boolean }
-) {
+): Promise<
+  | { success: true; detachedOrders?: boolean }
+  | { success: false; requiresForce?: boolean; refCount?: number; error: string }
+> {
   try {
-    const cleanServiceId = serviceId.replace(/^drafts\./, '')
+    const repo = await import('@/db/portalRepository')
+    // Validasi kepemilikan sebelum hapus
+    const ownerId = await repo.getCatalogVendorId('service', serviceId)
     const cleanVendorId = vendorId.replace(/^drafts\./, '')
-
-    const service = await writeClient.fetch(
-      `*[_type == "service" && _id in [$clean, $draft]][0]{"vId": vendor._ref}`,
-      { clean: cleanServiceId, draft: `drafts.${cleanServiceId}` }
-    )
-
-    if (!service || service.vId?.replace(/^drafts\./, '') !== cleanVendorId) {
+    if (!ownerId || ownerId !== cleanVendorId) {
       return { success: false, error: 'Akses ditolak.' }
     }
 
-    return await adminDeleteDocument(cleanServiceId, options)
+    const result = await repo.deleteVendorCatalogEntry(
+      'service',
+      serviceId,
+      Boolean(options?.force)
+    )
+    if (!result.success) {
+      return {
+        success: false,
+        requiresForce: result.requiresForce,
+        refCount: result.refCount,
+        error: result.requiresForce
+          ? `Tidak bisa dihapus langsung karena masih terhubung ke ${result.refCount} data lain (produk, jasa, atau riwayat transaksi).`
+          : 'Gagal menghapus jasa.',
+      }
+    }
+    return { success: true, detachedOrders: true }
   } catch (error) {
     console.error('Delete service failed:', error)
     return { success: false, error: 'Gagal menghapus jasa.' }

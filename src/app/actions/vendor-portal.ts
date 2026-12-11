@@ -1,6 +1,5 @@
 'use server'
 
-import { createClient } from 'next-sanity'
 import {
   getPhoneLookupVariants,
   createPortalSessionToken,
@@ -9,36 +8,18 @@ import {
 import { updateOrderStatus } from './order'
 import { getWibParts, wibDateHourToIso } from '@/lib/courierFinanceEngine'
 
-const writeClient = createClient({
-  projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
-  dataset: process.env.NEXT_PUBLIC_SANITY_DATASET,
-  apiVersion: '2026-02-01',
-  useCdn: false,
-  token: process.env.SANITY_API_WRITE_TOKEN,
-})
+function cleanId(id: string): string {
+  return id.replace(/^drafts\./, '')
+}
 
 /**
  * Mencari vendor berdasarkan nomor WhatsApp (08 / 628 / +628) dan PIN untuk login portal.
  */
 export async function getVendorByPhone(phone: string, pin: string) {
   try {
+    const repo = await import('@/db/portalRepository')
     const variants = getPhoneLookupVariants(phone)
-    const query = `*[_type == "vendor" && !(_id in path("drafts.**")) && phone in $variants][0]{
-      _id,
-      name,
-      phone,
-      pin,
-      description,
-      isOpen,
-      closingMessage,
-      businessType,
-      latitude,
-      longitude,
-      ratingAvg,
-      ratingCount,
-      "slug": slug.current
-    }`
-    const vendor = await writeClient.fetch(query, { variants }, { cache: 'no-store' })
+    const vendor = await repo.fetchVendorByPhone(variants)
 
     if (!vendor) {
       return { success: false, error: 'Nomor WhatsApp tidak terdaftar sebagai penjual.' }
@@ -48,10 +29,10 @@ export async function getVendorByPhone(phone: string, pin: string) {
       return { success: false, error: 'PIN yang Anda masukkan salah.' }
     }
 
-    delete vendor.pin
+    const { pin: _pin, ...safeVendor } = vendor
     return {
       success: true,
-      data: vendor,
+      data: safeVendor,
       sessionToken: createPortalSessionToken('vendor', vendor._id),
     }
   } catch (error) {
@@ -65,17 +46,12 @@ export async function getVendorByPhone(phone: string, pin: string) {
  */
 export async function resumeVendorSession(vendorId: string, sessionToken: string) {
   try {
-    const cleanId = vendorId.replace(/^drafts\./, '')
-    if (!verifyPortalSessionToken(sessionToken, 'vendor', cleanId)) {
+    const cleanVendorId = cleanId(vendorId)
+    if (!verifyPortalSessionToken(sessionToken, 'vendor', cleanVendorId)) {
       return { success: false }
     }
-    const vendor = await writeClient.fetch(
-      `*[_type == "vendor" && _id == $id][0]{
-        _id, name, phone, description, isOpen, closingMessage, businessType, latitude, longitude, ratingAvg, ratingCount, "slug": slug.current
-      }`,
-      { id: cleanId },
-      { cache: 'no-store' }
-    )
+    const repo = await import('@/db/portalRepository')
+    const vendor = await repo.fetchVendorPortal(cleanVendorId)
     if (!vendor) return { success: false }
     return { success: true, data: vendor }
   } catch {
@@ -97,8 +73,13 @@ export async function updateVendorProfile(
   }
 ) {
   try {
-    const cleanId = vendorId.replace(/^drafts\./, '')
-    const updates: Record<string, any> = {
+    const updates: {
+      isOpen: boolean
+      closingMessage?: string
+      description?: string
+      latitude?: number | null
+      longitude?: number | null
+    } = {
       isOpen: data.isOpen,
       closingMessage: data.closingMessage || '',
       description: data.description || '',
@@ -112,7 +93,8 @@ export async function updateVendorProfile(
       updates.latitude = Number(data.latitude.toFixed(6))
       updates.longitude = Number(data.longitude.toFixed(6))
     }
-    await writeClient.patch(cleanId).set(updates).commit()
+    const repo = await import('@/db/portalRepository')
+    await repo.updateVendorPortalProfile(cleanId(vendorId), updates)
 
     return { success: true }
   } catch (error) {
@@ -147,53 +129,10 @@ function filterOrdersForVendor(rawOrders: any[], cleanVendorId: string) {
  */
 export async function getVendorOrders(vendorId: string) {
   try {
-    const cleanVendorId = vendorId.replace(/^drafts\./, '')
-    const rawOrders: any[] =
-      (await writeClient.fetch(
-        `*[_type == "order" && !(_id in path("drafts.**")) && !(status in ["completed", "cancelled"])] | order(_createdAt desc) {
-          _id,
-          orderNumber,
-          orderCategory,
-          customerName,
-          customerPhone,
-          deliveryAddress,
-          paymentMethod,
-          paymentStatus,
-          status,
-          courierOfferedAt,
-          serviceDate,
-          _createdAt,
-          serviceNameSnapshot,
-          vendorNameSnapshot,
-          totalPrice,
-          "serviceItem": coalesce(
-            serviceItem->{ name, price, "vendorId": vendor._ref },
-            select(defined(serviceNameSnapshot) => { "name": serviceNameSnapshot, "price": totalPrice, "vendorName": vendorNameSnapshot })
-          ),
-          "courier": courier->{
-            name,
-            phone,
-            "photoUrl": photo.asset->url,
-            vehicleInfo,
-            plateNumber
-          },
-          items[]{
-            quantity,
-            price,
-            note,
-            productNameSnapshot,
-            vendorNameSnapshot,
-            "product": coalesce(
-              product->{ _id, name, "vendorId": vendor._ref },
-              select(defined(productNameSnapshot) => { "_id": null, "name": productNameSnapshot, "vendorName": vendorNameSnapshot })
-            )
-          }
-        }`,
-        {},
-        { cache: 'no-store' }
-      )) || []
+    const repo = await import('@/db/portalRepository')
+    const rawOrders = await repo.fetchVendorPortalOrders(vendorId)
 
-    return { success: true, data: filterOrdersForVendor(rawOrders, cleanVendorId) }
+    return { success: true, data: filterOrdersForVendor(rawOrders, cleanId(vendorId)) }
   } catch (error) {
     console.error('Fetch vendor orders failed:', error)
     return { success: false, error: 'Gagal memuat pesanan masuk toko.' }
@@ -205,48 +144,13 @@ export async function getVendorOrders(vendorId: string) {
  */
 export async function getVendorDailyHistory(vendorId: string, nowMs = Date.now()) {
   try {
-    const cleanVendorId = vendorId.replace(/^drafts\./, '')
     const wibDateKey = getWibParts(nowMs).dateKey
     const startOfDayIso = wibDateHourToIso(wibDateKey, 0)
 
-    const rawOrders: any[] =
-      (await writeClient.fetch(
-        `*[_type == "order" && !(_id in path("drafts.**")) && status in ["completed", "cancelled"] && coalesce(completedAt, _updatedAt, _createdAt) >= $startOfDayIso] | order(coalesce(completedAt, _updatedAt, _createdAt) desc) {
-          _id,
-          orderNumber,
-          orderCategory,
-          customerName,
-          paymentMethod,
-          paymentStatus,
-          status,
-          completedAt,
-          _updatedAt,
-          _createdAt,
-          serviceNameSnapshot,
-          vendorNameSnapshot,
-          totalPrice,
-          totalAmount,
-          "serviceItem": coalesce(
-            serviceItem->{ name, price, "vendorId": vendor._ref },
-            select(defined(serviceNameSnapshot) => { "name": serviceNameSnapshot, "price": totalPrice, "vendorName": vendorNameSnapshot })
-          ),
-          items[]{
-            quantity,
-            price,
-            note,
-            productNameSnapshot,
-            vendorNameSnapshot,
-            "product": coalesce(
-              product->{ _id, name, "vendorId": vendor._ref },
-              select(defined(productNameSnapshot) => { "_id": null, "name": productNameSnapshot, "vendorName": vendorNameSnapshot })
-            )
-          }
-        }`,
-        { startOfDayIso },
-        { cache: 'no-store' }
-      )) || []
+    const repo = await import('@/db/portalRepository')
+    const rawOrders = await repo.fetchVendorTodayOrders(vendorId, startOfDayIso)
 
-    const matched = filterOrdersForVendor(rawOrders, cleanVendorId).map((ord: any) => {
+    const matched = filterOrdersForVendor(rawOrders, cleanId(vendorId)).map((ord: any) => {
       const vendorSubtotal =
         ord.orderCategory === 'service'
           ? Number(ord.serviceItem?.price ?? ord.totalPrice ?? ord.totalAmount ?? 0)
@@ -293,4 +197,18 @@ export async function vendorOrderTransition(
   note: string
 ) {
   return await updateOrderStatus(orderNumber, nextStatus, note)
+}
+
+/**
+ * Daftar kategori untuk form kelola katalog lapak (produk & jasa).
+ */
+export async function getLapakCategories() {
+  try {
+    const { getCategories } = await import('@/db/queries')
+    const categories = await getCategories()
+    return { success: true, data: categories }
+  } catch (error) {
+    console.error('Fetch categories failed:', error)
+    return { success: false, error: 'Gagal memuat kategori.' }
+  }
 }

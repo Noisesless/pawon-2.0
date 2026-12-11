@@ -16,7 +16,7 @@ import { sanitizeSlug, normalizeSlugSegments } from '@/lib/slug'
 import {
   sendWhatsAppNotification,
   __resetWhatsAppStateForTesting,
-} from '@/sanity/lib/whatsapp'
+} from '@/lib/whatsapp'
 
 describe('Production Bug-Fix Regression Helpers', () => {
   beforeEach(() => {

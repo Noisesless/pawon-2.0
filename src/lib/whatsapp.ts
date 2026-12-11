@@ -643,8 +643,23 @@ function enqueueWaTask<T>(task: () => Promise<T>): Promise<T> {
   return scheduled
 }
 
+/**
+ * Token gateway WA dibaca dari DB (dikelola via menu Admin) dengan fallback env.
+ * Lazy import agar modul ini tidak memaksa koneksi DB saat unit test.
+ */
+async function resolveFonnteToken(): Promise<string | null> {
+  try {
+    const repo = await import('@/db/orderRepository')
+    const settings = await repo.getFonnteSettings()
+    if (settings.token) return settings.token
+  } catch {
+    // DB tidak tersedia (mis. di luar konteks request) — lanjut ke fallback env
+  }
+  return process.env.FONNTE_TOKEN || process.env.FONNTE_API_TOKEN || null
+}
+
 export async function sendWhatsAppNotification(target: string, message: string) {
-  const token = process.env.FONNTE_TOKEN || process.env.FONNTE_API_TOKEN
+  const token = await resolveFonnteToken()
 
   if (!token) {
     console.warn('FONNTE_TOKEN / FONNTE_API_TOKEN tidak ditemukan di environment variables.')

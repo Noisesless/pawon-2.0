@@ -20,7 +20,6 @@ export function middleware(request: NextRequest) {
 
   // Portal operasional tidak di-rewrite ke /mobile/*, cukup tandai x-hide-footer agar bebas footer desktop di HP
   if (
-    pathname.startsWith('/studio') ||
     pathname.startsWith('/admin') ||
     pathname.startsWith('/lapak') ||
     pathname.startsWith('/kurir')

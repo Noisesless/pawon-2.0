@@ -14,7 +14,6 @@ export default function OutOfServiceBanner() {
 
   const hiddenRoute =
     pathname?.startsWith('/admin') ||
-    pathname?.startsWith('/studio') ||
     pathname?.startsWith('/lapak') ||
     pathname?.startsWith('/kurir') ||
     pathname?.startsWith('/manual')

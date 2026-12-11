@@ -72,10 +72,7 @@
    DATABASE_URL="mysql://<USER>:<PASSWORD>@<HOST>:3306/pawon"
    # atau variabel terpisah: DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME
 
-   # Sanity (legacy — masih dibutuhkan sampai Fase 4/cutover)
-   NEXT_PUBLIC_SANITY_PROJECT_ID="<SANITY_PROJECT_ID>"
-   NEXT_PUBLIC_SANITY_DATASET="production"
-   SANITY_API_WRITE_TOKEN="<SANITY_WRITE_TOKEN>"
+   # Sanity sudah dicabut total (Fase 4) — tidak ada variabel Sanity yang dibutuhkan lagi
    NEXT_PUBLIC_BASE_URL="http://localhost:3333"
    FONNTE_TOKEN="<FONNTE_TOKEN>"
    CRON_SECRET="<CRON_SECRET_OPSIONAL>"

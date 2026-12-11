@@ -1,12 +1,12 @@
 'use server'
 
-import { createClient } from 'next-sanity'
+import type { PortalCourierOrder } from '@/db/portalRepository'
 import {
   getPhoneLookupVariants,
   createPortalSessionToken,
   verifyPortalSessionToken,
 } from '@/lib/actionToken'
-import { APP_SETTINGS_QUERY } from '@/sanity/lib/queries'
+import { getAppSettings } from '@/db/queries'
 import {
   resolveFinanceConfig,
   computeCourierLedgerSummary,
@@ -17,36 +17,18 @@ import {
   wibDateHourToIso,
 } from '@/lib/courierFinanceEngine'
 
-const writeClient = createClient({
-  projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
-  dataset: process.env.NEXT_PUBLIC_SANITY_DATASET,
-  apiVersion: '2026-02-01',
-  useCdn: false,
-  token: process.env.SANITY_API_WRITE_TOKEN,
-})
+function cleanId(id: string): string {
+  return id.replace(/^drafts\./, '')
+}
 
 /**
  * Mencari kurir berdasarkan nomor WhatsApp (08 / 628 / +628) dan PIN untuk login portal.
  */
 export async function getCourierByPhone(phone: string, pin: string) {
   try {
+    const repo = await import('@/db/portalRepository')
     const variants = getPhoneLookupVariants(phone)
-    const query = `*[_type == "courier" && !(_id in path("drafts.**")) && phone in $variants][0]{
-      _id,
-      name,
-      phone,
-      pin,
-      isActive,
-      status,
-      statusMessage,
-      customFloatCash,
-      isSettlementBlocked,
-      settlementBlockedReason,
-      lastSettledAt,
-      ratingAvg,
-      ratingCount
-    }`
-    const courier = await writeClient.fetch(query, { variants }, { cache: 'no-store' })
+    const courier = await repo.fetchCourierByPhone(variants)
 
     if (!courier) {
       return { success: false, error: 'Nomor WhatsApp tidak terdaftar sebagai kurir.' }
@@ -56,10 +38,10 @@ export async function getCourierByPhone(phone: string, pin: string) {
       return { success: false, error: 'PIN yang Anda masukkan salah.' }
     }
 
-    delete courier.pin
+    const { pin: _pin, ...safeCourier } = courier
     return {
       success: true,
-      data: courier,
+      data: safeCourier,
       sessionToken: createPortalSessionToken('courier', courier._id),
     }
   } catch (error) {
@@ -73,17 +55,12 @@ export async function getCourierByPhone(phone: string, pin: string) {
  */
 export async function resumeCourierSession(courierId: string, sessionToken: string) {
   try {
-    const cleanId = courierId.replace(/^drafts\./, '')
-    if (!verifyPortalSessionToken(sessionToken, 'courier', cleanId)) {
+    const cleanCourierId = cleanId(courierId)
+    if (!verifyPortalSessionToken(sessionToken, 'courier', cleanCourierId)) {
       return { success: false }
     }
-    const courier = await writeClient.fetch(
-      `*[_type == "courier" && _id == $id][0]{
-        _id, name, phone, isActive, status, statusMessage, customFloatCash, isSettlementBlocked, settlementBlockedReason, lastSettledAt, ratingAvg, ratingCount
-      }`,
-      { id: cleanId },
-      { cache: 'no-store' }
-    )
+    const repo = await import('@/db/portalRepository')
+    const courier = await repo.fetchCourierPortal(cleanCourierId)
     if (!courier) return { success: false }
     return { success: true, data: courier }
   } catch {
@@ -99,18 +76,11 @@ export async function updateCourierStatus(
   data: { isActive: boolean; statusMessage?: string }
 ) {
   try {
-    const cleanId = courierId.replace(/^drafts\./, '')
-    await writeClient
-      .patch(cleanId)
-      .set({
-        isActive: data.isActive,
-        status: data.isActive ? 'active' : 'inactive',
-        statusMessage: data.statusMessage || '',
-      })
-      .commit()
-
-    await writeClient.delete(`drafts.${cleanId}`).catch(() => {})
-
+    const repo = await import('@/db/portalRepository')
+    await repo.updateCourierPortalStatus(cleanId(courierId), {
+      isActive: data.isActive,
+      statusMessage: data.statusMessage,
+    })
     return { success: true }
   } catch (error) {
     console.error('Update courier failed:', error)
@@ -121,41 +91,12 @@ export async function updateCourierStatus(
 /**
  * Mengambil daftar pesanan aktif yang ditugaskan ke kurir ini
  */
-export async function getCourierOrders(courierId: string) {
+export async function getCourierOrders(
+  courierId: string
+): Promise<{ success: true; data: PortalCourierOrder[] } | { success: false; error: string }> {
   try {
-    const cleanId = courierId.replace(/^drafts\./, '')
-    const query = `*[_type == "order" && !(_id in path("drafts.**")) && courier._ref == $courierId && status != "completed" && status != "cancelled"] | order(_createdAt desc) {
-      _id,
-      orderNumber,
-      orderCategory,
-      customerName,
-      customerPhone,
-      deliveryAddress,
-      totalAmount,
-      shippingFee,
-      productSubtotal,
-      shippingDistanceKm,
-      isDistanceBasedShipping,
-      paymentMethod,
-      paymentStatus,
-      status,
-      courierOfferedAt,
-      _createdAt,
-      items[]{
-        quantity,
-        price,
-        note,
-        "product": product->{
-          name,
-          "vendorName": vendor->name,
-          "vendorAddress": vendor->address,
-          "vendorPhone": vendor->phone,
-          "vendorLat": vendor->latitude,
-          "vendorLng": vendor->longitude
-        }
-      }
-    }`
-    const orders = await writeClient.fetch(query, { courierId: cleanId }, { cache: 'no-store' })
+    const repo = await import('@/db/portalRepository')
+    const orders = await repo.fetchCourierPortalOrders(cleanId(courierId))
     return { success: true, data: orders }
   } catch (error) {
     console.error('Fetch courier orders failed:', error)
@@ -168,42 +109,18 @@ export async function getCourierOrders(courierId: string) {
  */
 export async function getCourierFinanceSummary(courierId: string) {
   try {
-    const cleanId = courierId.replace(/^drafts\./, '')
-    const [rawSettings, courier, openOrders, openSettlements] = await Promise.all([
-      writeClient.fetch(APP_SETTINGS_QUERY, {}, { cache: 'no-store' }),
-      writeClient.fetch(
-        `*[_type == "courier" && _id == $cid][0]{
-          _id, customFloatCash, isSettlementBlocked, settlementBlockedReason
-        }`,
-        { cid: cleanId },
-        { cache: 'no-store' }
-      ),
-      writeClient.fetch(
-        `*[_type == "order" && !(_id in path("drafts.**")) && courier._ref == $cid && status == "completed" && orderCategory != "service" && !defined(settlementId)]{
-          _id, orderNumber, paymentMethod, totalAmount, shippingFee,
-          productSubtotal, courierCommissionAmount, kalurahanFeeAmount, exceededFloatCash,
-          completedAt, _updatedAt, _createdAt, items[]{ quantity, price }
-        }`,
-        { cid: cleanId },
-        { cache: 'no-store' }
-      ),
-      writeClient.fetch(
-        `*[_type == "courierSettlement" && !(_id in path("drafts.**")) && courier._ref == $cid && status != "settled"] | order(cutoffAt asc){
-          _id, periodKey, cutoffAt, dueAt, openingFloatCash, orderCount,
-          codOrderTotal, qrisOrderTotal, sellerCashPaid, courierCommissionTotal,
-          endingCashInHand, kurirOutOfPocket, netContinueNextDay, netFullClose, status
-        }`,
-        { cid: cleanId },
-        { cache: 'no-store' }
-      ),
+    const repo = await import('@/db/portalRepository')
+    const [rawSettings, finance] = await Promise.all([
+      getAppSettings(),
+      repo.fetchCourierFinanceData(cleanId(courierId)),
     ])
 
     const finConfig = resolveFinanceConfig(rawSettings)
     const openingFloatCash =
-      typeof courier?.customFloatCash === 'number'
-        ? Math.max(0, courier.customFloatCash)
+      typeof finance.customFloatCash === 'number'
+        ? Math.max(0, finance.customFloatCash)
         : finConfig.defaultCourierFloatCash
-    const eligibleOrders = (openOrders || []).filter((ord: any) =>
+    const eligibleOrders = finance.openOrders.filter((ord) =>
       isOrderEligibleForCashLedger(ord, finConfig.financeLedgerStartedAt)
     )
     const liveSummary = computeCourierLedgerSummary(
@@ -223,11 +140,11 @@ export async function getCourierFinanceSummary(courierId: string) {
         cutoffHour: finConfig.dailySettlementCutoffHour,
         maxDelayHours: finConfig.maxSettlementDelayHours,
         commissionPerOrder: finConfig.courierCommissionAmount,
-        isSettlementBlocked: Boolean(courier?.isSettlementBlocked),
-        settlementBlockedReason: courier?.settlementBlockedReason || '',
+        isSettlementBlocked: finance.isSettlementBlocked,
+        settlementBlockedReason: finance.settlementBlockedReason || '',
         currentPeriodKey,
         liveSummary,
-        openSettlements: openSettlements || [],
+        openSettlements: finance.openSettlements,
       },
     }
   } catch (error) {
@@ -241,41 +158,17 @@ export async function getCourierFinanceSummary(courierId: string) {
  */
 export async function getCourierDailyHistory(courierId: string, nowMs = Date.now()) {
   try {
-    const cleanId = courierId.replace(/^drafts\./, '')
     const wibDateKey = getWibParts(nowMs).dateKey
     const startOfDayIso = wibDateHourToIso(wibDateKey, 0)
 
+    const repo = await import('@/db/portalRepository')
     const [rawSettings, rawOrders] = await Promise.all([
-      writeClient.fetch(APP_SETTINGS_QUERY, {}, { cache: 'no-store' }),
-      writeClient.fetch(
-        `*[_type == "order" && !(_id in path("drafts.**")) && courier._ref == $courierId && status in ["completed", "cancelled"] && coalesce(completedAt, _updatedAt, _createdAt) >= $startOfDayIso] | order(coalesce(completedAt, _updatedAt, _createdAt) desc) {
-          _id,
-          orderNumber,
-          orderCategory,
-          customerName,
-          paymentMethod,
-          totalAmount,
-          shippingFee,
-          productSubtotal,
-          courierCommissionAmount,
-          status,
-          completedAt,
-          _updatedAt,
-          _createdAt,
-          items[]{
-            quantity,
-            price,
-            note,
-            product->{ name }
-          }
-        }`,
-        { courierId: cleanId, startOfDayIso },
-        { cache: 'no-store' }
-      ),
+      getAppSettings(),
+      repo.fetchCourierTodayOrders(cleanId(courierId), startOfDayIso),
     ])
 
     const finConfig = resolveFinanceConfig(rawSettings)
-    const rows = ((rawOrders || []) as any[]).map((ord) => {
+    const rows = rawOrders.map((ord) => {
       const snap = computeOrderFinanceSnapshot(ord, finConfig)
       return {
         ...ord,

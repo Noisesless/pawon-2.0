@@ -147,16 +147,16 @@ export default function AdminPartnersTab({
     else alert(res.error)
   }
 
-  const handleDelete = async (id: string, label: string) => {
+  const handleDelete = async (id: string, kind: string, label: string) => {
     if (!confirm(`Hapus ${label} secara permanen?`)) return
     setBusyId(id)
-    const res = await adminDeleteDocument(id)
+    const res = await adminDeleteDocument(id, kind)
     if (!res.success && (res as { requiresForce?: boolean }).requiresForce) {
       const okForce = confirm(
         `${res.error}\n\nGunakan HAPUS PAKSA?\n• Data ${label} (serta produk/jasanya jika UMKM) akan dihapus.\n• Riwayat transaksi & laporan keuangan yang sudah ada TETAP DIPERTAHANKAN sebagai arsip.`
       )
       if (okForce) {
-        const forceRes = await adminDeleteDocument(id, { force: true })
+        const forceRes = await adminDeleteDocument(id, kind, { force: true })
         setBusyId(null)
         if (forceRes.success) await onRefresh()
         else alert(forceRes.error || 'Gagal menghapus paksa dokumen.')
@@ -390,7 +390,7 @@ export default function AdminPartnersTab({
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleDelete(v._id, `UMKM ${v.name}`)}
+                    onClick={() => handleDelete(v._id, 'vendor', `UMKM ${v.name}`)}
                     className="p-2 rounded-xl bg-red-50 text-red-600"
                     title="Hapus UMKM"
                   >
@@ -505,7 +505,7 @@ export default function AdminPartnersTab({
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleDelete(c._id, `Kurir ${c.name}`)}
+                  onClick={() => handleDelete(c._id, 'courier', `Kurir ${c.name}`)}
                   className="p-2 rounded-xl bg-red-50 text-red-600"
                 >
                   <Trash2 className="w-4 h-4" />
@@ -622,7 +622,7 @@ export default function AdminPartnersTab({
                             </button>
                             <button
                               type="button"
-                              onClick={() => handleDelete(cust._id, `Data Warga ${cust.name}`)}
+                              onClick={() => handleDelete(cust._id, 'customer', `Data Warga ${cust.name}`)}
                               className="p-1.5 rounded-lg bg-red-50 text-red-600"
                             >
                               <Trash2 className="w-3.5 h-3.5" />

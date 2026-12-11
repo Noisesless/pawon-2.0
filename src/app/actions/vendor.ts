@@ -54,7 +54,7 @@ export async function registerVendor(formData: FormData) {
 
     // Kirim notifikasi WA ke Admin Pusat bahwa ada pendaftaran UMKM baru
     try {
-      const { sendWhatsAppNotification } = await import('@/sanity/lib/whatsapp')
+      const { sendWhatsAppNotification } = await import('@/lib/whatsapp')
       const settings = await getAppSettings()
       const adminPhone = settings?.adminPhone || '+62895325586281'
       await sendWhatsAppNotification(

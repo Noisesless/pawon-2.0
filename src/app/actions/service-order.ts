@@ -62,7 +62,7 @@ export async function createServiceOrder(data: {
 
     try {
       const { formatServiceOrderMessage, sendWhatsAppNotification } = await import(
-        '@/sanity/lib/whatsapp'
+        '@/lib/whatsapp'
       )
 
       const settings = await getAppSettings()

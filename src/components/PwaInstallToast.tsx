@@ -21,7 +21,6 @@ export default function PwaInstallToast() {
 
   const isHiddenRoute =
     pathname?.startsWith('/admin') ||
-    pathname?.startsWith('/studio') ||
     pathname?.startsWith('/checkout') ||
     pathname?.startsWith('/mobile/checkout') ||
     pathname?.startsWith('/order/')

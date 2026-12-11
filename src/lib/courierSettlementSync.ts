@@ -4,7 +4,7 @@
 import {
   sendWhatsAppNotification,
   buildSettlementNotificationMessage,
-} from '@/sanity/lib/whatsapp'
+} from '@/lib/whatsapp'
 import { getAppSettings } from '@/db/queries'
 import {
   fetchSettlementCouriers,

@@ -1,13 +1,44 @@
 import { describe, it, expect, vi } from 'vitest'
 import { createOrder } from './order'
+import { DEFAULT_PAWON_STATIC_QRIS } from '@/lib/qrisEngine'
 
-// Mock next-sanity (still used for app settings fetch inside createOrder)
-vi.mock('next-sanity', () => ({
-  createClient: () => ({
-    create: vi.fn().mockResolvedValue({ _id: 'mock-order-id' }),
-    fetch: vi.fn().mockResolvedValue([]),
-  }),
-  defineQuery: (q: string) => q
+// Mock layer settings: createOrder membaca app_settings via getAppSettings (Drizzle)
+vi.mock('@/db/queries', () => ({
+  getAppSettings: vi.fn(async () => ({
+    adminPhone: '+62895325586281',
+    adminPin: '12341',
+    siteName: 'PAWON PONDOKREJO',
+    defaultShippingFee: 6000,
+    courierCommissionAmount: 4000,
+    kalurahanFeeAmount: 2000,
+    defaultCourierFloatCash: 100000,
+    dailySettlementCutoffHour: 16,
+    maxSettlementDelayHours: 48,
+    financeLedgerStartedAt: null,
+    isMaintenance: false,
+    isOperatingHoursEnabled: false,
+    operatingOpenHour: 7,
+    operatingCloseHour: 16,
+    operatingClosedMessage: null,
+    isDistanceShippingEnabled: false,
+    shippingBaseKm: 2,
+    shippingExtraFeePerKm: 2000,
+    shippingMaxFee: 15000,
+    isQrisEnabled: true,
+    qrisMerchantName: 'PAWON PONDOKREJO',
+    qrisNmid: 'ID1026654710957',
+    qrisStaticPayload: DEFAULT_PAWON_STATIC_QRIS,
+    isSopAutoEnabled: true,
+    sopPendingCancelHours: 24,
+    sopStuckWarningHours: 4,
+    sopDeliveredCompleteHours: 24,
+    sopProcessingCancelHours: 48,
+    sopCourierTimeoutMinutes: 5,
+    sopQrisTimeoutMinutes: 20,
+    estimatedPrepMinutes: 15,
+    estimatedDeliveryMinutes: 20,
+    sopLastRunAt: null,
+  })),
 }))
 
 // Mock SQL repository: createOrder now persists via createProductOrderTx
@@ -21,11 +52,6 @@ vi.mock('@/db/orderRepository', () => ({
   })),
   createProductOrderTx: vi.fn(async () => ({ orderId: 'mock-order-id' })),
 }))
-
-// Mock environment variables
-process.env.NEXT_PUBLIC_SANITY_PROJECT_ID = 'test-project'
-process.env.NEXT_PUBLIC_SANITY_DATASET = 'test-dataset'
-process.env.SANITY_API_WRITE_TOKEN = 'test-token'
 
 describe('Order Server Action', () => {
   it('should generate an order number correctly', async () => {

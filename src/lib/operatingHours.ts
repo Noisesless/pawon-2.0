@@ -3,7 +3,7 @@ export interface OperatingHoursConfig {
   isOperatingHoursEnabled?: boolean
   operatingOpenHour?: number
   operatingCloseHour?: number
-  operatingClosedMessage?: string
+  operatingClosedMessage?: string | null
 }
 
 export interface OperatingStatus {

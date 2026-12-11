@@ -63,16 +63,16 @@ export default function AdminCatalogTab({
     }
   }
 
-  const handleDelete = async (id: string, title: string) => {
+  const handleDelete = async (id: string, kind: string, title: string) => {
     if (!confirm(`Hapus ${title} secara permanen?`)) return
     setBusyId(id)
-    const res = await adminDeleteDocument(id)
+    const res = await adminDeleteDocument(id, kind)
     if (!res.success && (res as { requiresForce?: boolean }).requiresForce) {
       const okForce = confirm(
         `${res.error}\n\nGunakan HAPUS PAKSA?\n• ${title} akan dihapus dari katalog.\n• Riwayat transaksi yang sudah ada TETAP DIPERTAHANKAN sebagai arsip.`
       )
       if (okForce) {
-        const forceRes = await adminDeleteDocument(id, { force: true })
+        const forceRes = await adminDeleteDocument(id, kind, { force: true })
         setBusyId(null)
         if (forceRes.success) await onRefresh()
         else alert(forceRes.error || 'Gagal menghapus paksa item.')
@@ -265,7 +265,7 @@ export default function AdminCatalogTab({
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleDelete(p._id, `Produk ${p.name}`)}
+                    onClick={() => handleDelete(p._id, 'product', `Produk ${p.name}`)}
                     className="p-2 rounded-xl bg-red-50 text-red-600"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -325,7 +325,7 @@ export default function AdminCatalogTab({
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleDelete(s._id, `Jasa ${s.name}`)}
+                  onClick={() => handleDelete(s._id, 'service', `Jasa ${s.name}`)}
                   className="p-2 rounded-xl bg-red-50 text-red-600"
                 >
                   <Trash2 className="w-4 h-4" />
@@ -388,7 +388,7 @@ export default function AdminCatalogTab({
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleDelete(cat._id, `Kategori ${cat.name}`)}
+                  onClick={() => handleDelete(cat._id, 'category', `Kategori ${cat.name}`)}
                   className="p-2 rounded-xl bg-red-50 text-red-600"
                 >
                   <Trash2 className="w-3.5 h-3.5" />

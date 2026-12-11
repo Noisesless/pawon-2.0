@@ -176,6 +176,9 @@ CREATE TABLE IF NOT EXISTS orders (
   destination_lat DECIMAL(10,6),
   destination_lng DECIMAL(10,6),
   cancellation_reason TEXT,
+  courier_name_snapshot VARCHAR(191),
+  service_name_snapshot VARCHAR(191),
+  vendor_name_snapshot VARCHAR(191),
   refund_requested_at DATETIME,
   refunded_at DATETIME,
   refund_note TEXT,
@@ -331,5 +334,7 @@ CREATE TABLE IF NOT EXISTS app_settings (
   is_qris_enabled TINYINT(1) NOT NULL DEFAULT 1,
   qris_merchant_name VARCHAR(64),
   qris_nmid VARCHAR(32),
-  qris_static_payload TEXT
+  qris_static_payload TEXT,
+  fonnte_token TEXT,
+  fonnte_webhook_url VARCHAR(255)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

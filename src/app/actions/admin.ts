@@ -1,6 +1,5 @@
 'use server'
 
-import { createClient } from 'next-sanity'
 import { updateOrderStatus } from './order'
 import { DEFAULT_PAWON_STATIC_QRIS, parseQRIS, validateCRC16 } from '@/lib/qrisEngine'
 import { runOrderSopEvaluation } from '@/lib/orderSopEngine'
@@ -19,9 +18,7 @@ import {
   buildCourierNextStepMessage,
   buildAdminProgressLogMessage,
   WaItemSummary,
-} from '@/sanity/lib/whatsapp'
-import { APP_SETTINGS_QUERY } from '@/sanity/lib/queries'
-import { pickNextRoundRobinCourier } from '@/lib/courierAssigner'
+} from '@/lib/whatsapp'
 import { notifyVendorsGrouped } from '@/lib/orderNotifications'
 import { computeOrderEtaInfo } from '@/lib/orderEta'
 import { resolveLocationPoint } from '@/lib/shippingCalculator'
@@ -58,25 +55,8 @@ async function issueAdminSession(): Promise<{ success: true; sessionToken: strin
   return { success: true, sessionToken }
 }
 
-const writeClient = createClient({
-  projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
-  dataset: process.env.NEXT_PUBLIC_SANITY_DATASET,
-  apiVersion: '2026-02-01',
-  useCdn: false,
-  token: process.env.SANITY_API_WRITE_TOKEN,
-})
-
 function canonicalId(id: string): string {
   return id.replace(/^drafts\./, '')
-}
-
-async function purgeDraft(id: string) {
-  const clean = canonicalId(id)
-  try {
-    await writeClient.delete(`drafts.${clean}`)
-  } catch {
-    // Ignore if no draft exists
-  }
 }
 
 function cleanStr(val: unknown): string {
@@ -88,18 +68,15 @@ function toSlug(input: string, withSuffix = false): string {
 }
 
 /**
- * Verifikasi PIN Login Dasbor Admin (/admin) terhadap Sanity appSettings
+ * Verifikasi PIN Login Dasbor Admin (/admin) terhadap MySQL app_settings
  */
 export async function verifyAdminPin(
   pinInput: string
 ): Promise<{ success: true; sessionToken: string } | { success: false; error: string }> {
   try {
-    const settings = await writeClient.fetch(
-      `*[_type == "appSettings"] | order(_updatedAt desc)[0]{adminPin}`,
-      {},
-      { cache: 'no-store' }
-    )
-    const activePin = settings?.adminPin?.trim() || '12341'
+    const { getAppSettings } = await import('@/db/queries')
+    const settings = await getAppSettings()
+    const activePin = settings.adminPin?.trim() || '12341'
     if (pinInput.trim() === activePin) {
       return await issueAdminSession()
     }
@@ -117,91 +94,52 @@ export async function verifyAdminSession(sessionToken: string) {
 }
 
 /**
+ * Gateway WhatsApp (Fonnte): token & webhook URL dikelola dari menu Admin.
+ * Token dikembalikan dalam bentuk tersamar (hanya 4 karakter terakhir).
+ */
+export async function fetchFonnteSettingsAction() {
+  await requireAdminSession()
+  try {
+    const repo = await import('@/db/orderRepository')
+    const settings = await repo.getFonnteSettings()
+    return {
+      success: true,
+      data: {
+        hasToken: Boolean(settings.token),
+        tokenMasked: settings.token
+          ? `${'*'.repeat(Math.max(0, settings.token.length - 4))}${settings.token.slice(-4)}`
+          : '',
+        webhookUrl: settings.webhookUrl || '',
+      },
+    }
+  } catch (error: any) {
+    return { success: false, error: error?.message || 'Gagal memuat pengaturan gateway WhatsApp.' }
+  }
+}
+
+export async function saveFonnteSettingsAction(params: { token?: string; webhookUrl?: string }) {
+  await requireAdminSession()
+  try {
+    const repo = await import('@/db/orderRepository')
+    await repo.updateFonnteSettings({
+      // undefined = tidak diubah; string kosong = hapus/null
+      token: params.token !== undefined ? params.token.trim() : undefined,
+      webhookUrl: params.webhookUrl !== undefined ? params.webhookUrl.trim() : undefined,
+    })
+    return { success: true }
+  } catch (error: any) {
+    return { success: false, error: error?.message || 'Gagal menyimpan pengaturan gateway WhatsApp.' }
+  }
+}
+
+/**
  * Kompatibilitas mundur untuk fetchAllOrders
  */
 export async function fetchAllOrders() {
   await requireAdminSession()
   try {
-    const query = `*[_type == "order" && !(_id in path("drafts.**"))] | order(_createdAt desc) {
-      _id,
-      orderNumber,
-      orderCategory,
-      _createdAt,
-      _updatedAt,
-      customerName,
-      customerPhone,
-      deliveryAddress,
-      totalAmount,
-      shippingFee,
-      shippingDistanceKm,
-      isDistanceBasedShipping,
-      paymentMethod,
-      paymentStatus,
-      status,
-      courierOfferedAt,
-      courierNotes,
-      autoResolutionReason,
-      cancellationReason,
-      refundRequestedAt,
-      refundedAt,
-      refundNote,
-      completedAt,
-      productSubtotal,
-      courierCommissionAmount,
-      kalurahanFeeAmount,
-      exceededFloatCash,
-      settlementId,
-      serviceDate,
-      "serviceItem": coalesce(
-        serviceItem->{
-          _id,
-          name,
-          price,
-          "vendorName": vendor->name,
-          "vendorPhone": vendor->phone
-        },
-        select(defined(serviceNameSnapshot) => {
-          "_id": null,
-          "name": serviceNameSnapshot,
-          "price": productSubtotal,
-          "vendorName": vendorNameSnapshot,
-          "vendorPhone": null
-        })
-      ),
-      items[]{
-        _key,
-        quantity,
-        price,
-        note,
-        "product": coalesce(
-          product->{
-            _id,
-            name,
-            "vendorName": vendor->name,
-            "vendorPhone": vendor->phone
-          },
-          select(defined(productNameSnapshot) => {
-            "_id": null,
-            "name": productNameSnapshot,
-            "vendorName": vendorNameSnapshot,
-            "vendorPhone": null
-          })
-        )
-      },
-      "courier": coalesce(
-        courier->{
-          _id,
-          name,
-          phone
-        },
-        select(defined(courierNameSnapshot) => {
-          "_id": null,
-          "name": courierNameSnapshot,
-          "phone": null
-        })
-      )
-    }`
-    const orders = await writeClient.fetch(query, {}, { cache: 'no-store' })
+    const repo = await import('@/db/adminRepository')
+    const orders = await repo.fetchAdminOrders()
     return { success: true, data: orders }
   } catch (error) {
     console.error('Error fetching orders:', error)
@@ -215,23 +153,8 @@ export async function fetchAllOrders() {
 export async function fetchAdminDashboardData() {
   await requireAdminSession()
   try {
-    // Auto-heal orphan draft vendors created by legacy registerVendor
-    try {
-      const draftVendors = await writeClient.fetch(
-        `*[_type == "vendor" && _id in path("drafts.**")]`,
-        {},
-        { cache: 'no-store' }
-      )
-      if (Array.isArray(draftVendors) && draftVendors.length > 0) {
-        for (const dv of draftVendors) {
-          const pubId = canonicalId(dv._id)
-          await writeClient.createIfNotExists({ ...dv, _id: pubId })
-          await writeClient.delete(dv._id).catch(() => {})
-        }
-      }
-    } catch {
-      // Ignore if mock/read-only
-    }
+    const repo = await import('@/db/adminRepository')
+    const { getAppSettings } = await import('@/db/queries')
 
     const [
       ordersRes,
@@ -243,311 +166,61 @@ export async function fetchAdminDashboardData() {
       categories,
       banners,
       articles,
-      incubatorServices,
-      incubatorSettings,
-      rawAppSettings,
+      incubator,
       courierSettlements,
       reviews,
+      rawAppSettings,
     ] = await Promise.all([
       fetchAllOrders(),
-      writeClient.fetch(
-        `*[_type == "vendor" && !(_id in path("drafts.**"))] | order(_createdAt desc) {
-          _id,
-          name,
-          "slug": slug.current,
-          phone,
-          pin,
-          address,
-          description,
-          businessType,
-          isOpen,
-          closingMessage,
-          isVerified,
-          latitude,
-          longitude,
-          ratingAvg,
-          ratingCount,
-          "logoAssetId": logo.asset._ref,
-          "logoUrl": logo.asset->url
-        }`,
-        {},
-        { cache: 'no-store' }
-      ),
-      writeClient.fetch(
-        `*[_type == "courier" && !(_id in path("drafts.**"))] | order(_createdAt desc) {
-          _id,
-          name,
-          phone,
-          address,
-          dusun,
-          latitude,
-          longitude,
-          pin,
-          isActive,
-          status,
-          statusMessage,
-          customFloatCash,
-          isSettlementBlocked,
-          settlementBlockedReason,
-          lastSettledAt,
-          vehicleInfo,
-          plateNumber,
-          ratingAvg,
-          ratingCount,
-          "photoAssetId": photo.asset._ref,
-          "photoUrl": photo.asset->url
-        }`,
-        {},
-        { cache: 'no-store' }
-      ),
-      writeClient.fetch(
-        `*[_type == "customer" && !(_id in path("drafts.**"))] | order(_createdAt desc) {
-          _id,
-          name,
-          phone,
-          address,
-          pin,
-          isVerified,
-          successfulOrders,
-          failedOrders
-        }`,
-        {},
-        { cache: 'no-store' }
-      ),
-      writeClient.fetch(
-        `*[_type == "product" && !(_id in path("drafts.**"))] | order(_createdAt desc) {
-          _id,
-          name,
-          "slug": slug.current,
-          price,
-          stock,
-          description,
-          isBestSeller,
-          isPromo,
-          promoDiscount,
-          "vendorId": vendor._ref,
-          "vendorName": vendor->name,
-          "categoryIds": categories[]._ref,
-          "imageAssetId": image.asset._ref,
-          "imageUrl": image.asset->url
-        }`,
-        {},
-        { cache: 'no-store' }
-      ),
-      writeClient.fetch(
-        `*[_type == "service" && !(_id in path("drafts.**"))] | order(_createdAt desc) {
-          _id,
-          name,
-          "slug": slug.current,
-          price,
-          priceType,
-          description,
-          isBestSeller,
-          isPromo,
-          promoDiscount,
-          "vendorId": vendor._ref,
-          "vendorName": vendor->name,
-          "categoryIds": categories[]._ref,
-          "imageAssetId": image.asset._ref,
-          "imageUrl": image.asset->url
-        }`,
-        {},
-        { cache: 'no-store' }
-      ),
-      writeClient.fetch(
-        `*[_type == "category" && !(_id in path("drafts.**"))] | order(name asc) {
-          _id,
-          name,
-          "slug": slug.current,
-          description,
-          targetType,
-          "imageAssetId": image.asset._ref,
-          "imageUrl": image.asset->url
-        }`,
-        {},
-        { cache: 'no-store' }
-      ),
-      writeClient.fetch(
-        `*[_type == "banner" && !(_id in path("drafts.**"))] | order(_createdAt desc) {
-          _id,
-          title,
-          link,
-          isActive,
-          "desktopAssetId": imageDesktop.asset._ref,
-          "desktopUrl": imageDesktop.asset->url,
-          "mobileAssetId": imageMobile.asset._ref,
-          "mobileUrl": imageMobile.asset->url
-        }`,
-        {},
-        { cache: 'no-store' }
-      ),
-      writeClient.fetch(
-        `*[_type == "article" && !(_id in path("drafts.**"))] | order(publishedAt desc) {
-          _id,
-          title,
-          "slug": slug.current,
-          publishedAt,
-          category,
-          excerpt,
-          content,
-          "imageAssetId": image.asset._ref,
-          "imageUrl": image.asset->url
-        }`,
-        {},
-        { cache: 'no-store' }
-      ),
-      writeClient.fetch(
-        `*[_type == "incubatorService" && !(_id in path("drafts.**"))] | order(order asc) {
-          _id,
-          title,
-          "slug": slug.current,
-          description,
-          iconName,
-          order
-        }`,
-        {},
-        { cache: 'no-store' }
-      ),
-      writeClient.fetch(
-        `*[_type == "incubatorSettings"] | order(_updatedAt desc)[0] {
-          _id,
-          heroTitle,
-          "heroAssetId": heroImage.asset._ref,
-          "heroImageUrl": heroImage.asset->url
-        }`,
-        {},
-        { cache: 'no-store' }
-      ),
-      writeClient.fetch(
-        `*[_type == "appSettings"] | order(_updatedAt desc)[0] {
-          _id,
-          siteName,
-          adminPhone,
-          adminPin,
-          defaultShippingFee,
-          courierCommissionAmount,
-          kalurahanFeeAmount,
-          defaultCourierFloatCash,
-          dailySettlementCutoffHour,
-          maxSettlementDelayHours,
-          financeLedgerStartedAt,
-          isMaintenance,
-          isOperatingHoursEnabled,
-          operatingOpenHour,
-          operatingCloseHour,
-          operatingClosedMessage,
-          isDistanceShippingEnabled,
-          shippingBaseKm,
-          shippingExtraFeePerKm,
-          shippingMaxFee,
-          isQrisEnabled,
-          qrisMerchantName,
-          qrisNmid,
-          qrisStaticPayload,
-          isSopAutoEnabled,
-          sopPendingCancelHours,
-          sopStuckWarningHours,
-          sopDeliveredCompleteHours,
-          sopProcessingCancelHours,
-          sopCourierTimeoutMinutes,
-          sopQrisTimeoutMinutes,
-          estimatedPrepMinutes,
-          estimatedDeliveryMinutes,
-          sopLastRunAt
-        }`,
-        {},
-        { cache: 'no-store' }
-      ),
-      writeClient.fetch(
-        `*[_type == "courierSettlement" && !(_id in path("drafts.**"))] | order(cutoffAt desc)[0..100] {
-          _id,
-          periodKey,
-          "courierId": courier._ref,
-          courierName,
-          courierPhone,
-          cutoffAt,
-          dueAt,
-          openingFloatCash,
-          orderCount,
-          orderNumbers,
-          codOrderTotal,
-          qrisOrderTotal,
-          sellerCashPaid,
-          courierCommissionTotal,
-          kalurahanFeeTotal,
-          endingCashInHand,
-          kurirOutOfPocket,
-          netContinueNextDay,
-          netFullClose,
-          settlementMode,
-          status,
-          settledAt,
-          settledAmount,
-          notes
-        }`,
-        {},
-        { cache: 'no-store' }
-      ),
-      writeClient.fetch(
-        `*[_type == "review" && !(_id in path("drafts.**"))] | order(_createdAt desc)[0..100] {
-          _id,
-          orderNumber,
-          targetType,
-          reviewerName,
-          rating,
-          comment,
-          _createdAt,
-          "vendorId": vendor._ref,
-          "vendorName": vendor->name,
-          "courierId": courier._ref,
-          "courierName": courier->name
-        }`,
-        {},
-        { cache: 'no-store' }
-      ),
+      repo.fetchAdminVendors(),
+      repo.fetchAdminCouriers(),
+      repo.fetchAdminCustomers(),
+      repo.fetchAdminProducts(),
+      repo.fetchAdminServices(),
+      repo.fetchAdminCategories(),
+      repo.fetchAdminBanners(),
+      repo.fetchAdminArticles(),
+      repo.fetchAdminIncubator(),
+      repo.fetchAdminSettlements(),
+      repo.fetchAdminReviews(),
+      getAppSettings(),
     ])
 
     const appSettings = {
-      _id: rawAppSettings?._id || 'appSettings',
-      siteName: rawAppSettings?.siteName || 'PAWON PONDOKREJO',
-      adminPhone: rawAppSettings?.adminPhone || '+62895325586281',
-      adminPin: rawAppSettings?.adminPin || '12341',
-      defaultShippingFee: rawAppSettings?.defaultShippingFee ?? 6000,
-      courierCommissionAmount: rawAppSettings?.courierCommissionAmount ?? 4000,
-      kalurahanFeeAmount: rawAppSettings?.kalurahanFeeAmount ?? 2000,
-      defaultCourierFloatCash: rawAppSettings?.defaultCourierFloatCash ?? 100000,
-      dailySettlementCutoffHour: rawAppSettings?.dailySettlementCutoffHour ?? 16,
-      maxSettlementDelayHours: rawAppSettings?.maxSettlementDelayHours ?? 48,
-      financeLedgerStartedAt: rawAppSettings?.financeLedgerStartedAt || null,
-      isMaintenance: Boolean(rawAppSettings?.isMaintenance),
-      isOperatingHoursEnabled: Boolean(rawAppSettings?.isOperatingHoursEnabled),
-      operatingOpenHour: Number(rawAppSettings?.operatingOpenHour ?? 7),
-      operatingCloseHour: Number(rawAppSettings?.operatingCloseHour ?? 16),
-      operatingClosedMessage: rawAppSettings?.operatingClosedMessage || '',
-      isDistanceShippingEnabled: Boolean(rawAppSettings?.isDistanceShippingEnabled),
-      shippingBaseKm: Number(rawAppSettings?.shippingBaseKm ?? 2),
-      shippingExtraFeePerKm: Number(rawAppSettings?.shippingExtraFeePerKm ?? 2000),
-      shippingMaxFee: Number(rawAppSettings?.shippingMaxFee ?? 15000),
-      isQrisEnabled: rawAppSettings?.isQrisEnabled !== false,
-      qrisMerchantName: rawAppSettings?.qrisMerchantName || 'PAWON PONDOKREJO',
-      qrisNmid: rawAppSettings?.qrisNmid || 'ID1026654710957',
-      qrisStaticPayload: rawAppSettings?.qrisStaticPayload || DEFAULT_PAWON_STATIC_QRIS,
-      isSopAutoEnabled: rawAppSettings?.isSopAutoEnabled !== false,
-      sopPendingCancelHours: Number(rawAppSettings?.sopPendingCancelHours) || 24,
-      sopStuckWarningHours: Number(rawAppSettings?.sopStuckWarningHours) || 4,
-      sopDeliveredCompleteHours:
-        Number(rawAppSettings?.sopDeliveredCompleteHours) || 24,
-      sopProcessingCancelHours:
-        Number(rawAppSettings?.sopProcessingCancelHours) || 48,
-      sopCourierTimeoutMinutes:
-        Number(rawAppSettings?.sopCourierTimeoutMinutes) || 5,
-      sopQrisTimeoutMinutes:
-        Number(rawAppSettings?.sopQrisTimeoutMinutes) || 20,
-      estimatedPrepMinutes:
-        Number(rawAppSettings?.estimatedPrepMinutes) || 15,
-      estimatedDeliveryMinutes:
-        Number(rawAppSettings?.estimatedDeliveryMinutes) || 20,
-      sopLastRunAt: rawAppSettings?.sopLastRunAt || null,
+      _id: 'appSettings',
+      siteName: rawAppSettings.siteName || 'PAWON PONDOKREJO',
+      adminPhone: rawAppSettings.adminPhone || '+62895325586281',
+      adminPin: rawAppSettings.adminPin || '12341',
+      defaultShippingFee: rawAppSettings.defaultShippingFee,
+      courierCommissionAmount: rawAppSettings.courierCommissionAmount,
+      kalurahanFeeAmount: rawAppSettings.kalurahanFeeAmount,
+      defaultCourierFloatCash: rawAppSettings.defaultCourierFloatCash,
+      dailySettlementCutoffHour: rawAppSettings.dailySettlementCutoffHour,
+      maxSettlementDelayHours: rawAppSettings.maxSettlementDelayHours,
+      financeLedgerStartedAt: rawAppSettings.financeLedgerStartedAt,
+      isMaintenance: rawAppSettings.isMaintenance,
+      isOperatingHoursEnabled: rawAppSettings.isOperatingHoursEnabled,
+      operatingOpenHour: rawAppSettings.operatingOpenHour,
+      operatingCloseHour: rawAppSettings.operatingCloseHour,
+      operatingClosedMessage: rawAppSettings.operatingClosedMessage || '',
+      isDistanceShippingEnabled: rawAppSettings.isDistanceShippingEnabled,
+      shippingBaseKm: rawAppSettings.shippingBaseKm,
+      shippingExtraFeePerKm: rawAppSettings.shippingExtraFeePerKm,
+      shippingMaxFee: rawAppSettings.shippingMaxFee,
+      isQrisEnabled: rawAppSettings.isQrisEnabled,
+      qrisMerchantName: rawAppSettings.qrisMerchantName || 'PAWON PONDOKREJO',
+      qrisNmid: rawAppSettings.qrisNmid || 'ID1026654710957',
+      qrisStaticPayload: rawAppSettings.qrisStaticPayload || DEFAULT_PAWON_STATIC_QRIS,
+      isSopAutoEnabled: rawAppSettings.isSopAutoEnabled,
+      sopPendingCancelHours: rawAppSettings.sopPendingCancelHours,
+      sopStuckWarningHours: rawAppSettings.sopStuckWarningHours,
+      sopDeliveredCompleteHours: rawAppSettings.sopDeliveredCompleteHours,
+      sopProcessingCancelHours: rawAppSettings.sopProcessingCancelHours,
+      sopCourierTimeoutMinutes: rawAppSettings.sopCourierTimeoutMinutes,
+      sopQrisTimeoutMinutes: rawAppSettings.sopQrisTimeoutMinutes,
+      estimatedPrepMinutes: rawAppSettings.estimatedPrepMinutes,
+      estimatedDeliveryMinutes: rawAppSettings.estimatedDeliveryMinutes,
+      sopLastRunAt: rawAppSettings.sopLastRunAt,
     }
 
     return {
@@ -562,8 +235,8 @@ export async function fetchAdminDashboardData() {
         categories: categories || [],
         banners: banners || [],
         articles: articles || [],
-        incubatorServices: incubatorServices || [],
-        incubatorSettings: incubatorSettings || null,
+        incubatorServices: incubator?.services || [],
+        incubatorSettings: incubator?.settings || null,
         courierSettlements: courierSettlements || [],
         reviews: reviews || [],
         appSettings,
@@ -578,8 +251,10 @@ export async function fetchAdminDashboardData() {
   }
 }
 
+const ALLOWED_UPLOAD_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif'])
+
 /**
- * Upload file gambar ke Sanity Asset Storage
+ * Upload file gambar ke public/uploads (self-host, path disimpan sebagai asset)
  */
 export async function uploadAdminImage(formData: FormData) {
   await requireAdminSession()
@@ -587,249 +262,70 @@ export async function uploadAdminImage(formData: FormData) {
     const file = formData.get('file') as File
     if (!file) return { success: false, error: 'File gambar tidak ditemukan.' }
 
-    const asset = await writeClient.assets.upload('image', file, {
-      filename: file.name,
-    })
+    const rawExt = (file.name.split('.').pop() || '').toLowerCase()
+    const ext = rawExt.replace(/[^a-z0-9]/g, '')
+    if (!ALLOWED_UPLOAD_EXT.has(ext)) {
+      return { success: false, error: 'Format gambar tidak didukung (jpg/png/webp/gif).' }
+    }
 
+    const baseName =
+      file.name.replace(/\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'gambar'
+    const fileName = `${baseName}-${Date.now()}.${ext}`
+
+    const fs = await import('node:fs')
+    const path = await import('node:path')
+    const uploadDir = path.join(process.cwd(), 'public', 'uploads')
+    fs.mkdirSync(uploadDir, { recursive: true })
+    fs.writeFileSync(path.join(uploadDir, fileName), Buffer.from(await file.arrayBuffer()))
+
+    const url = `/uploads/${fileName}`
     return {
       success: true,
-      assetId: asset._id,
-      url: asset.url,
+      assetId: url,
+      url,
     }
   } catch (error: any) {
     console.error('uploadAdminImage error:', error)
     return {
       success: false,
-      error: error?.message || 'Gagal mengunggah gambar ke Sanity.',
-    }
-  }
-}
-
-function isSanityReferenceError(err: unknown): boolean {
-  const e = err as { statusCode?: number; message?: string; details?: { type?: string } } | null
-  if (!e) return false
-  if (e.statusCode === 409) return true
-  const msg = String(e.message || '').toLowerCase()
-  return (
-    msg.includes('cannot be deleted') ||
-    msg.includes('referencing') ||
-    msg.includes('reference') ||
-    e.details?.type === 'documentHasReferrersError'
-  )
-}
-
-function isSanityNotFoundError(err: unknown): boolean {
-  const e = err as { statusCode?: number; message?: string } | null
-  if (!e) return false
-  if (e.statusCode === 404) return true
-  return String(e.message || '').toLowerCase().includes('not found')
-}
-
-async function deleteWithDraftSafe(id: string) {
-  const clean = canonicalId(id)
-  const targets = [clean, `drafts.${clean}`]
-  for (const t of targets) {
-    try {
-      await writeClient.delete(t)
-    } catch (err) {
-      if (isSanityNotFoundError(err)) continue
-      throw err
-    }
-  }
-}
-
-async function detachCatalogRefsFromOrders(
-  catalogDocs: Array<{ _id: string; _type: string; name?: string; vendorName?: string }>
-) {
-  if (!catalogDocs.length) return
-  const ids = catalogDocs.flatMap((d) => {
-    const c = canonicalId(d._id)
-    return [c, `drafts.${c}`]
-  })
-  const byId = new Map<string, { name?: string; vendorName?: string }>()
-  for (const d of catalogDocs) {
-    const c = canonicalId(d._id)
-    byId.set(c, { name: d.name, vendorName: d.vendorName })
-    byId.set(`drafts.${c}`, { name: d.name, vendorName: d.vendorName })
-  }
-
-  const orders = await writeClient.fetch<
-    Array<{
-      _id: string
-      serviceItem?: { _ref?: string }
-      items?: Array<{ _key: string; product?: { _ref?: string }; productNameSnapshot?: string; vendorNameSnapshot?: string }>
-    }>
-  >(
-    `*[_type == "order" && references($ids)]{
-      _id,
-      serviceItem,
-      items[]{ _key, product, productNameSnapshot, vendorNameSnapshot }
-    }`,
-    { ids }
-  )
-
-  for (const ord of orders) {
-    const patch = writeClient.patch(ord._id)
-    let changed = false
-
-    if (ord.serviceItem?._ref && byId.has(ord.serviceItem._ref)) {
-      const meta = byId.get(ord.serviceItem._ref)!
-      patch.set({
-        serviceNameSnapshot: `${meta.name || 'Jasa'} (Arsip)`,
-        ...(meta.vendorName ? { vendorNameSnapshot: meta.vendorName } : {}),
-      })
-      patch.unset(['serviceItem'])
-      changed = true
-    }
-
-    if (Array.isArray(ord.items) && ord.items.some((it) => it.product?._ref && byId.has(it.product._ref))) {
-      const nextItems = ord.items.map((it) => {
-        if (it.product?._ref && byId.has(it.product._ref)) {
-          const meta = byId.get(it.product._ref)!
-          const { product: _removed, ...rest } = it
-          return {
-            ...rest,
-            productNameSnapshot: it.productNameSnapshot || `${meta.name || 'Produk'} (Arsip)`,
-            ...(meta.vendorName && !it.vendorNameSnapshot ? { vendorNameSnapshot: meta.vendorName } : {}),
-          }
-        }
-        return it
-      })
-      patch.set({ items: nextItems })
-      changed = true
-    }
-
-    if (changed) {
-      await patch.commit()
+      error: error?.message || 'Gagal mengunggah gambar.',
     }
   }
 }
 
 /**
- * Hapus dokumen beserta draft bayangannya (Zero-Draft Delete).
- * Jika terhalang referensi Sanity dan `force !== true`, kembalikan `requiresForce: true`.
- * Jika `force === true`, lepaskan referensi pada order/settlement sambil menyimpan snapshot nama agar histori transaksi tetap utuh.
+ * Hapus dokumen berdasarkan kind + id numerik.
+ * Jika masih ada referensi dan `force !== true`, kembalikan `requiresForce: true`.
+ * Jika `force === true`, lepaskan referensi sambil menyimpan snapshot nama agar histori transaksi tetap utuh.
  */
-export async function adminDeleteDocument(docId: string, options?: { force?: boolean }) {
+export async function adminDeleteDocument(
+  docId: string,
+  kind: string,
+  options?: { force?: boolean }
+): Promise<{
+  success: boolean
+  error?: string
+  requiresForce?: boolean
+  refCount?: number
+  detachedOrders?: boolean
+}> {
   await requireAdminSession()
   try {
-    const clean = canonicalId(docId)
-    if (!options?.force) {
-      try {
-        await deleteWithDraftSafe(clean)
-        return { success: true }
-      } catch (err) {
-        if (isSanityReferenceError(err)) {
-          const refCount = await writeClient.fetch<number>(
-            `count(*[references($clean) || references($draft)])`,
-            { clean, draft: `drafts.${clean}` }
-          )
-          return {
-            success: false,
-            requiresForce: true,
-            refCount,
-            error: `Tidak bisa dihapus langsung karena masih terhubung ke ${refCount} data lain (produk, jasa, atau riwayat transaksi).`,
-          }
-        }
-        throw err
+    const id = Number(canonicalId(docId))
+    if (!Number.isFinite(id)) {
+      return { success: false, error: 'ID dokumen tidak valid.' }
+    }
+    const repo = await import('@/db/adminRepository')
+    const result = await repo.deleteAdminDocument(kind, id, Boolean(options?.force))
+    if (!result.success && result.requiresForce) {
+      return {
+        success: false,
+        requiresForce: true,
+        refCount: result.refCount,
+        error: `Tidak bisa dihapus langsung karena masih terhubung ke ${result.refCount} data lain (produk, jasa, atau riwayat transaksi).`,
       }
     }
-
-    // Mode Hapus Paksa (Pertahankan Histori Transaksi)
-    const targetDoc = await writeClient.fetch<{
-      _id: string
-      _type: string
-      name?: string
-      title?: string
-      vendorName?: string
-    } | null>(
-      `*[_id in [$clean, $draft]][0]{ _id, _type, name, title, "vendorName": vendor->name }`,
-      { clean, draft: `drafts.${clean}` }
-    )
-
-    if (!targetDoc) {
-      return { success: true }
-    }
-
-    const docIds = [clean, `drafts.${clean}`]
-
-    if (targetDoc._type === 'vendor') {
-      const catalogDocs = await writeClient.fetch<
-        Array<{ _id: string; _type: string; name?: string; vendorName?: string }>
-      >(
-        `*[_type in ["product", "service"] && vendor._ref in $docIds]{ _id, _type, name, "vendorName": $vName }`,
-        { docIds, vName: targetDoc.name || 'UMKM' }
-      )
-      await detachCatalogRefsFromOrders(catalogDocs)
-      for (const item of catalogDocs) {
-        await deleteWithDraftSafe(item._id)
-      }
-      await deleteWithDraftSafe(clean)
-      return { success: true, detachedOrders: true }
-    }
-
-    if (targetDoc._type === 'product' || targetDoc._type === 'service') {
-      await detachCatalogRefsFromOrders([targetDoc])
-      await deleteWithDraftSafe(clean)
-      return { success: true, detachedOrders: true }
-    }
-
-    if (targetDoc._type === 'courier') {
-      const refOrders = await writeClient.fetch<Array<{ _id: string }>>(
-        `*[_type == "order" && courier._ref in $docIds]{ _id }`,
-        { docIds }
-      )
-      for (const ord of refOrders) {
-        await writeClient
-          .patch(ord._id)
-          .set({ courierNameSnapshot: `${targetDoc.name || 'Kurir'} (Arsip)` })
-          .unset(['courier'])
-          .commit()
-      }
-      const refSettlements = await writeClient.fetch<Array<{ _id: string }>>(
-        `*[_type == "courierSettlement" && courier._ref in $docIds]{ _id }`,
-        { docIds }
-      )
-      for (const st of refSettlements) {
-        await writeClient
-          .patch(st._id)
-          .set({ courierNameSnapshot: `${targetDoc.name || 'Kurir'} (Arsip)` })
-          .unset(['courier'])
-          .commit()
-      }
-      await deleteWithDraftSafe(clean)
-      return { success: true, detachedOrders: true }
-    }
-
-    if (targetDoc._type === 'customer') {
-      const refOrders = await writeClient.fetch<Array<{ _id: string }>>(
-        `*[_type == "order" && customer._ref in $docIds]{ _id }`,
-        { docIds }
-      )
-      for (const ord of refOrders) {
-        await writeClient.patch(ord._id).unset(['customer']).commit()
-      }
-      await deleteWithDraftSafe(clean)
-      return { success: true, detachedOrders: true }
-    }
-
-    if (targetDoc._type === 'category') {
-      const refItems = await writeClient.fetch<Array<{ _id: string }>>(
-        `*[_type in ["product", "service"] && references($docIds)]{ _id }`,
-        { docIds }
-      )
-      for (const item of refItems) {
-        await writeClient
-          .patch(item._id)
-          .unset([`categories[_ref=="${clean}"]`, `categories[_ref=="drafts.${clean}"]`])
-          .commit()
-      }
-      await deleteWithDraftSafe(clean)
-      return { success: true }
-    }
-
-    await deleteWithDraftSafe(clean)
-    return { success: true }
+    return result
   } catch (error: any) {
     console.error('adminDeleteDocument error:', error)
     return {
@@ -887,21 +383,6 @@ export async function saveAppSettings(data: {
     }
 
     const parsed = parseQRIS(cleanPayload)
-    const rawExisting = await writeClient.fetch(
-      `*[_type == "appSettings"]{_id, sopLastRunAt, financeLedgerStartedAt}`,
-      {},
-      { cache: 'no-store' }
-    )
-    const existingDocs = Array.isArray(rawExisting)
-      ? rawExisting
-      : rawExisting
-        ? [rawExisting]
-        : []
-    const primaryId =
-      existingDocs
-        .map((d: any) => canonicalId(d._id))
-        .find((id: string) => id === 'appSettings') ||
-      (existingDocs[0]?._id ? canonicalId(existingDocs[0]._id) : 'appSettings')
 
     const rawPhoneInput = (data.adminPhone || '+62895325586281').trim()
     const hasPlus = rawPhoneInput.startsWith('+')
@@ -925,9 +406,7 @@ export async function saveAppSettings(data: {
       )
     )
 
-    const docToSave: { _id: string; _type: string; [key: string]: any } = {
-      _id: primaryId,
-      _type: 'appSettings',
+    const docToSave: Record<string, unknown> = {
       siteName: data.siteName.trim() || 'PAWON PONDOKREJO',
       adminPhone: finalAdminPhone,
       adminPin: data.adminPin.trim() || '12341',
@@ -992,26 +471,8 @@ export async function saveAppSettings(data: {
       ),
     }
 
-    const existingLastRun = existingDocs.find((d: any) => d.sopLastRunAt)?.sopLastRunAt
-    if (existingLastRun) {
-      docToSave.sopLastRunAt = existingLastRun
-    }
-    const existingLedgerStart = existingDocs.find((d: any) => d.financeLedgerStartedAt)?.financeLedgerStartedAt
-    if (existingLedgerStart) {
-      docToSave.financeLedgerStartedAt = existingLedgerStart
-    }
-
-    await writeClient.createOrReplace(docToSave)
-    await purgeDraft(primaryId)
-
-    // Bersihkan dokumen duplikat atau draft sisa di Sanity Studio agar SSOT
-    if (existingDocs && existingDocs.length > 1) {
-      for (const d of existingDocs) {
-        if (d._id !== primaryId) {
-          await writeClient.delete(d._id).catch(() => {})
-        }
-      }
-    }
+    const { updateAppSettingsRow } = await import('@/db/adminRepository')
+    await updateAppSettingsRow(docToSave)
 
     return { success: true, data: docToSave }
   } catch (error: any) {
@@ -1041,33 +502,12 @@ export async function adminDirectAssignCourier(params: {
       return { success: false, error: 'Pilih kurir yang ingin ditugaskan.' }
     }
 
+    const repo = await import('@/db/adminRepository')
+    const { getAppSettings } = await import('@/db/queries')
     const [order, courierDoc, settings] = await Promise.all([
-      writeClient.fetch<any>(
-        `*[_type == "order" && _id == $id][0]{
-          _id, _rev, orderNumber, orderCategory, customerName, customerPhone, deliveryAddress,
-          totalAmount, productSubtotal, paymentMethod, paymentStatus, status,
-          processingAt, acceptedAt, courierOfferedAt,
-          courier->{ _id, name, phone },
-          items[]{
-            quantity,
-            price,
-            note,
-            product->{
-              _id,
-              name,
-              vendor->{ _id, name, phone, address, latitude, longitude }
-            }
-          }
-        }`,
-        { id: cleanId },
-        { cache: 'no-store' }
-      ),
-      writeClient.fetch<any>(
-        `*[_type == "courier" && _id == $cid][0]{ _id, name, phone, vehicleInfo, plateNumber }`,
-        { cid: cleanCourierId },
-        { cache: 'no-store' }
-      ),
-      writeClient.fetch(APP_SETTINGS_QUERY, {}, { cache: 'no-store' }),
+      repo.fetchAdminOrderForAction(cleanId),
+      repo.fetchCourierForAdmin(Number(cleanCourierId)),
+      getAppSettings(),
     ])
 
     if (!order) {
@@ -1103,7 +543,7 @@ export async function adminDirectAssignCourier(params: {
     )
 
     const patchFields: Record<string, any> = {
-      courier: { _type: 'reference', _ref: cleanCourierId },
+      courierId: Number(cleanCourierId),
       courierOfferedAt: null,
       status: nextStatus,
       acceptedAt: order.acceptedAt || nowIso,
@@ -1118,29 +558,19 @@ export async function adminDirectAssignCourier(params: {
       patchFields.courierNotes = cleanStr(params.courierNotes)
     }
 
-    let lockPatch: any = writeClient.patch(cleanId)
-    if (order._rev && typeof lockPatch.ifRevisionId === 'function') {
-      lockPatch = lockPatch.ifRevisionId(order._rev)
-    }
-    try {
-      await lockPatch.set(patchFields).commit()
-    } catch (patchErr: any) {
-      const msg = String(patchErr?.message || '')
-      if (msg.includes('revision') || msg.includes('conflict') || patchErr?.statusCode === 409) {
+    const { patchOrder } = await import('@/db/orderRepository')
+    const patchRes = await patchOrder(cleanId, patchFields, order.statusGuard)
+    if (!patchRes.ok) {
+      if (patchRes.conflict) {
         return {
           success: false,
           error: 'Pesanan baru saja diperbarui kurir atau sistem. Muat ulang data lalu coba lagi.',
         }
       }
-      throw patchErr
+      return { success: false, error: 'Gagal menugaskan kurir: pesanan tidak ditemukan.' }
     }
-    await purgeDraft(cleanId)
 
-    await writeClient
-      .patch(cleanCourierId)
-      .set({ lastAssignedAt: nowIso })
-      .commit()
-      .catch(() => {})
+    repo.markCourierAssigned(Number(cleanCourierId)).catch(() => {})
 
     const cleanItems: WaItemSummary[] = (order.items || []).map((i: any) => ({
       name: i.product?.name || 'Produk',
@@ -1179,10 +609,10 @@ export async function adminDirectAssignCourier(params: {
     )
 
     // 2. Kabari kurir lama bila sebelumnya sedang memegang penawaran / giliran
-    const oldCourierId = order.courier?._id ? canonicalId(order.courier._id) : ''
-    if (oldCourierId && oldCourierId !== cleanCourierId && order.courier?.phone) {
+    const oldCourierId = order.courierId || ''
+    if (oldCourierId && oldCourierId !== cleanCourierId && order.courierPhone) {
       await sendWhatsAppNotification(
-        order.courier.phone,
+        order.courierPhone,
         `*PAWON PONDOKREJO - PENGALIHAN PENUGASAN*\n--------------------------------\nTugas pesanan ${order.orderNumber} telah dialihkan langsung oleh Admin ke kurir lain (${courierDoc.name || 'Kurir PAWON'}). Anda tidak perlu menindaklanjuti tautan penawaran sebelumnya.`
       )
     }
@@ -1282,12 +712,9 @@ export async function adminConfirmAndAssignOrder(params: {
 
     const cleanId = canonicalId(params.orderId)
     if (params.courierNotes !== undefined) {
-      await writeClient
-        .patch(cleanId)
-        .set({ courierNotes: params.courierNotes })
-        .commit()
+      const { patchOrder } = await import('@/db/orderRepository')
+      await patchOrder(cleanId, { courierNotes: params.courierNotes })
     }
-    await purgeDraft(cleanId)
 
     const res = await updateOrderStatus(
       params.orderNumber,
@@ -1331,7 +758,7 @@ export async function adminUpdateOrderDirect(params: {
       updates.refundedAt = nowIso
     }
     if (params.courierId) {
-      updates.courier = { _type: 'reference', _ref: canonicalId(params.courierId) }
+      updates.courierId = Number(canonicalId(params.courierId))
       updates.courierOfferedAt = null
     }
     if (
@@ -1342,8 +769,11 @@ export async function adminUpdateOrderDirect(params: {
       updates.courierOfferedAt = null
     }
 
-    await writeClient.patch(cleanId).set(updates).commit()
-    await purgeDraft(cleanId)
+    const { patchOrder } = await import('@/db/orderRepository')
+    const patchRes = await patchOrder(cleanId, updates)
+    if (!patchRes.ok) {
+      return { success: false, error: 'Pesanan tidak ditemukan.' }
+    }
     return { success: true }
   } catch (error: any) {
     console.error('adminUpdateOrderDirect error:', error)
@@ -1369,27 +799,11 @@ export async function adminRecoverCancelledQrisOrder(params: {
   try {
     await requireAdminSession()
     const cleanId = canonicalId(params.orderId)
+    const repo = await import('@/db/adminRepository')
+    const { getAppSettings } = await import('@/db/queries')
     const [order, settings] = await Promise.all([
-      writeClient.fetch<any>(
-        `*[_type == "order" && _id == $id][0]{
-          _id, _rev, orderNumber, customerName, customerPhone, deliveryAddress,
-          paymentMethod, paymentStatus, status, totalAmount, productSubtotal,
-          rejectedCourierIds, estimatedPrepMinutes, estimatedDeliveryMinutes,
-          items[]{
-            quantity,
-            price,
-            note,
-            product->{
-              _id,
-              name,
-              vendor->{ _id, name, phone, address, latitude, longitude }
-            }
-          }
-        }`,
-        { id: cleanId },
-        { cache: 'no-store' }
-      ),
-      writeClient.fetch(APP_SETTINGS_QUERY, {}, { cache: 'no-store' }),
+      repo.fetchAdminOrderForAction(cleanId),
+      getAppSettings(),
     ])
 
     if (!order) {
@@ -1404,16 +818,9 @@ export async function adminRecoverCancelledQrisOrder(params: {
 
     const baseUrl =
       (process.env.NEXT_PUBLIC_BASE_URL || '').trim() || 'https://pawon.pondokrejo.id'
-    const adminPhone = settings?.adminPhone || '+62895325586281'
+    const adminPhone = settings.adminPhone || '+62895325586281'
     const nowIso = new Date().toISOString()
-
-    const makeLockPatch = () => {
-      let patch: any = writeClient.patch(cleanId)
-      if (order._rev && typeof patch.ifRevisionId === 'function') {
-        patch = patch.ifRevisionId(order._rev)
-      }
-      return patch
-    }
+    const { patchOrder } = await import('@/db/orderRepository')
 
     if (params.mode === 'refund') {
       if (order.paymentStatus === 'refunded') {
@@ -1423,15 +830,24 @@ export async function adminRecoverCancelledQrisOrder(params: {
         cleanStr(params.note) ||
         'Dana QRIS terkonfirmasi masuk setelah pesanan batal otomatis (perlu refund).'
 
-      await makeLockPatch()
-        .set({
+      const refundRes = await patchOrder(
+        cleanId,
+        {
           paymentStatus: 'refund_pending',
           refundRequestedAt: nowIso,
           refundNote,
           courierOfferedAt: null,
-        })
-        .commit()
-      await purgeDraft(cleanId)
+        },
+        order.statusGuard
+      )
+      if (!refundRes.ok) {
+        return {
+          success: false,
+          error: refundRes.conflict
+            ? 'Pesanan baru saja berubah. Muat ulang data lalu coba lagi.'
+            : 'Pesanan tidak ditemukan.',
+        }
+      }
 
       if (order.customerPhone) {
         await sendWhatsAppNotification(
@@ -1456,19 +872,19 @@ export async function adminRecoverCancelledQrisOrder(params: {
     const vendorOrigins = (order.items || [])
       .map((i: any) => i.product?.vendor)
       .filter(Boolean)
-    const rr = await pickNextRoundRobinCourier(
-      writeClient,
+    const { pickNextRoundRobinCourierSql } = await import('@/db/orderRepository')
+    const rr = await pickNextRoundRobinCourierSql(
       [],
       params.courierId ? canonicalId(params.courierId) : undefined,
       { vendorPoints: vendorOrigins }
     )
     const estimatedPrepMinutes = Math.max(
       1,
-      Number(order.estimatedPrepMinutes || settings?.estimatedPrepMinutes) || 15
+      Number(order.estimatedPrepMinutes || settings.estimatedPrepMinutes) || 15
     )
     const estimatedDeliveryMinutes = Math.max(
       1,
-      Number(order.estimatedDeliveryMinutes || settings?.estimatedDeliveryMinutes) || 20
+      Number(order.estimatedDeliveryMinutes || settings.estimatedDeliveryMinutes) || 20
     )
 
     const patchFields: Record<string, any> = {
@@ -1483,18 +899,21 @@ export async function adminRecoverCancelledQrisOrder(params: {
       rejectedCourierIds: [],
       courierOfferedAt: rr.courier ? nowIso : null,
     }
-
-    let recoverPatch = makeLockPatch().set(patchFields)
     if (rr.courier) {
-      recoverPatch = makeLockPatch().set({
-        ...patchFields,
-        courier: { _type: 'reference', _ref: rr.courier._id },
-      })
+      patchFields.courierId = Number(rr.courier._id)
     } else {
-      recoverPatch = recoverPatch.unset(['courier'])
+      patchFields.courierId = null
     }
-    await recoverPatch.commit()
-    await purgeDraft(cleanId)
+
+    const recoverRes = await patchOrder(cleanId, patchFields, order.statusGuard)
+    if (!recoverRes.ok) {
+      return {
+        success: false,
+        error: recoverRes.conflict
+          ? 'Pesanan baru saja berubah. Muat ulang data lalu coba lagi.'
+          : 'Pesanan tidak ditemukan.',
+      }
+    }
 
     const cleanItems: WaItemSummary[] = (order.items || []).map((i: any) => ({
       name: i.product?.name || 'Produk',
@@ -1619,13 +1038,8 @@ export async function adminMarkOrderRefunded(params: {
   try {
     await requireAdminSession()
     const cleanId = canonicalId(params.orderId)
-    const order = await writeClient.fetch<any>(
-      `*[_type == "order" && _id == $id][0]{
-        _id, _rev, orderNumber, customerName, customerPhone, paymentMethod, paymentStatus, totalAmount
-      }`,
-      { id: cleanId },
-      { cache: 'no-store' }
-    )
+    const repo = await import('@/db/adminRepository')
+    const order = await repo.fetchAdminOrderForAction(cleanId)
 
     if (!order) {
       return { success: false, error: 'Pesanan tidak ditemukan.' }
@@ -1641,18 +1055,24 @@ export async function adminMarkOrderRefunded(params: {
     const refundNote =
       cleanStr(params.refundNote) || 'Dana QRIS telah dikembalikan ke pembeli oleh Admin.'
 
-    let patch: any = writeClient.patch(cleanId)
-    if (order._rev && typeof patch.ifRevisionId === 'function') {
-      patch = patch.ifRevisionId(order._rev)
-    }
-    await patch
-      .set({
+    const { patchOrder } = await import('@/db/orderRepository')
+    const patchRes = await patchOrder(
+      cleanId,
+      {
         paymentStatus: 'refunded',
         refundedAt: nowIso,
         refundNote,
-      })
-      .commit()
-    await purgeDraft(cleanId)
+      },
+      order.statusGuard
+    )
+    if (!patchRes.ok) {
+      return {
+        success: false,
+        error: patchRes.conflict
+          ? 'Status refund baru saja diperbarui proses lain. Muat ulang halaman.'
+          : 'Pesanan tidak ditemukan.',
+      }
+    }
 
     const baseUrl =
       (process.env.NEXT_PUBLIC_BASE_URL || '').trim() || 'https://pawon.pondokrejo.id'
@@ -1760,19 +1180,18 @@ export async function confirmCourierSettlementAction(params: {
   try {
     await requireAdminSession()
     const cleanCourierId = canonicalId(params.courierId)
+    const courierIdNum = Number(cleanCourierId)
     const nowIso = new Date().toISOString()
 
+    const repo = await import('@/db/adminRepository')
+    const { getAppSettings } = await import('@/db/queries')
+    const { fetchUnsettledCompletedOrders, attachSettlementToOrders } = await import(
+      '@/db/orderRepository'
+    )
+
     const [rawSettings, courier] = await Promise.all([
-      writeClient.fetch(
-        `*[_type == "appSettings"] | order(_updatedAt desc)[0]`,
-        {},
-        { cache: 'no-store' }
-      ),
-      writeClient.fetch(
-        `*[_type == "courier" && _id == $id][0]{ _id, name, phone, customFloatCash }`,
-        { id: cleanCourierId },
-        { cache: 'no-store' }
-      ),
+      getAppSettings(),
+      repo.fetchCourierForAdmin(courierIdNum),
     ])
 
     if (!courier) {
@@ -1789,11 +1208,7 @@ export async function confirmCourierSettlementAction(params: {
     let usedPeriodKey = params.periodKey || assignOrderSettlementPeriodKey(nowIso, finConfig.dailySettlementCutoffHour)
 
     if (params.settlementId) {
-      const existing = await writeClient.fetch(
-        `*[_type == "courierSettlement" && _id == $sid][0]`,
-        { sid: params.settlementId },
-        { cache: 'no-store' }
-      )
+      const existing = await repo.fetchSettlementForAdmin(Number(params.settlementId))
       if (!existing) {
         return { success: false, error: 'Laporan kas periode tersebut tidak ditemukan.' }
       }
@@ -1806,29 +1221,18 @@ export async function confirmCourierSettlementAction(params: {
           ? Number(existing.netContinueNextDay || 0)
           : Number(existing.netFullClose || 0)
 
-      await writeClient
-        .patch(existing._id)
-        .set({
-          status: 'settled',
-          settlementMode: params.mode,
-          settledAt: nowIso,
-          settledAmount,
-          notes: params.notes?.trim() || '',
-        })
-        .commit()
+      await repo.updateAdminSettlement(Number(params.settlementId), {
+        status: 'settled',
+        settlementMode: params.mode,
+        settledAt: new Date(),
+        settledAmount: String(settledAmount),
+        notes: params.notes?.trim() || '',
+      })
     } else {
       // Penyelesaian langsung untuk transaksi hari berjalan sebelum tutup buku 16.00 WIB
-      const openOrders = await writeClient.fetch(
-        `*[_type == "order" && !(_id in path("drafts.**")) && courier._ref == $cid && status == "completed" && orderCategory != "service" && !defined(settlementId)]{
-          _id, orderNumber, paymentMethod, totalAmount, shippingFee,
-          productSubtotal, courierCommissionAmount, kalurahanFeeAmount, exceededFloatCash,
-          completedAt, _updatedAt, _createdAt, items[]{ quantity, price }
-        }`,
-        { cid: cleanCourierId },
-        { cache: 'no-store' }
-      )
-
+      const openOrders = await fetchUnsettledCompletedOrders()
       const matchedOrders = (openOrders || []).filter((ord: any) => {
+        if (ord.courierId !== cleanCourierId) return false
         if (!isOrderEligibleForCashLedger(ord, finConfig.financeLedgerStartedAt)) return false
         if (!params.periodKey) return true
         const pKey = assignOrderSettlementPeriodKey(
@@ -1844,21 +1248,18 @@ export async function confirmCourierSettlementAction(params: {
           ? summary.netContinueNextDay
           : summary.netFullClose
 
-      const docId = `settlement-${cleanCourierId}-${usedPeriodKey}`
       const cutoffAt = wibDateHourToIso(usedPeriodKey, finConfig.dailySettlementCutoffHour)
       const dueAt = new Date(
         new Date(cutoffAt).getTime() + finConfig.maxSettlementDelayHours * 3600000
       ).toISOString()
 
-      await writeClient.createOrReplace({
-        _id: docId,
-        _type: 'courierSettlement',
+      const settlementId = await repo.insertAdminSettlement({
         periodKey: usedPeriodKey,
-        courier: { _type: 'reference', _ref: cleanCourierId },
+        courierId: courierIdNum,
         courierName: courier.name || 'Kurir PAWON',
         courierPhone: courier.phone || '',
-        cutoffAt,
-        dueAt,
+        cutoffAt: new Date(cutoffAt),
+        dueAt: new Date(dueAt),
         openingFloatCash: summary.openingFloatCash,
         orderCount: summary.orderCount,
         orderNumbers: summary.orderNumbers,
@@ -1872,34 +1273,26 @@ export async function confirmCourierSettlementAction(params: {
         netContinueNextDay: summary.netContinueNextDay,
         netFullClose: summary.netFullClose,
         settlementMode: params.mode,
-        status: 'settled',
-        settledAt: nowIso,
-        settledAmount,
         notes: params.notes?.trim() || '',
       })
 
-      for (const ord of matchedOrders) {
-        await writeClient
-          .patch(canonicalId(ord._id))
-          .set({ settlementId: docId })
-          .commit()
-          .catch(() => {})
-      }
+      await attachSettlementToOrders(
+        settlementId,
+        matchedOrders.map((o: any) => o._id)
+      )
     }
 
     // Periksa apakah masih ada tunggakan blocked_overdue lain sebelum membuka blokir kurir
-    const remainingOverdue = await writeClient.fetch(
-      `count(*[_type == "courierSettlement" && !(_id in path("drafts.**")) && courier._ref == $cid && status == "blocked_overdue"])`,
-      { cid: cleanCourierId },
-      { cache: 'no-store' }
-    )
+    const remainingOverdue = await repo.countBlockedOverdueSettlements(courierIdNum)
 
-    const courierPatch: Record<string, any> = { lastSettledAt: nowIso }
+    const courierPatch: Parameters<typeof repo.updateCourierSettlementState>[1] = {
+      lastSettledAt: new Date(),
+    }
     if ((remainingOverdue || 0) === 0) {
       courierPatch.isSettlementBlocked = false
       courierPatch.settlementBlockedReason = ''
     }
-    await writeClient.patch(cleanCourierId).set(courierPatch).commit()
+    await repo.updateCourierSettlementState(courierIdNum, courierPatch)
 
     if (courier.phone) {
       const modeText =
@@ -1932,40 +1325,9 @@ export async function confirmCourierSettlementAction(params: {
 export async function resetCourierFinanceLedgerAction() {
   await requireAdminSession()
   try {
-    const nowIso = new Date().toISOString()
-    const [settlements, couriers, settingsDocs] = await Promise.all([
-      writeClient.fetch(`*[_type == "courierSettlement"]{_id}`, {}, { cache: 'no-store' }),
-      writeClient.fetch(`*[_type == "courier" && !(_id in path("drafts.**"))]{_id}`, {}, { cache: 'no-store' }),
-      writeClient.fetch(`*[_type == "appSettings"] | order(_updatedAt desc)[0]{_id}`, {}, { cache: 'no-store' }),
-    ])
-
-    for (const s of settlements || []) {
-      await Promise.allSettled([
-        writeClient.delete(s._id),
-        writeClient.delete(`drafts.${s._id.replace(/^drafts\./, '')}`),
-      ])
-    }
-
-    for (const c of couriers || []) {
-      const cid = canonicalId(c._id)
-      await writeClient
-        .patch(cid)
-        .set({
-          isSettlementBlocked: false,
-          settlementBlockedReason: '',
-          lastSettledAt: null,
-        })
-        .commit()
-        .catch(() => {})
-    }
-
-    const settingsId = settingsDocs?._id ? canonicalId(settingsDocs._id) : 'appSettings'
-    await writeClient
-      .patch(settingsId)
-      .set({ financeLedgerStartedAt: nowIso })
-      .commit()
-
-    return { success: true, startedAt: nowIso }
+    const repo = await import('@/db/adminRepository')
+    await repo.resetCourierFinanceLedger()
+    return { success: true, startedAt: new Date().toISOString() }
   } catch (error: any) {
     console.error('resetCourierFinanceLedgerAction error:', error)
     return {
@@ -2010,10 +1372,14 @@ export async function saveVendor(data: {
         ? Number(data.longitude)
         : null
 
-    const payload: any = {
-      _type: 'vendor',
+    const coordsValid =
+      latNum !== null && Number.isFinite(latNum) && lngNum !== null && Number.isFinite(lngNum)
+
+    const repo = await import('@/db/adminRepository')
+    const newId = await repo.upsertVendor({
+      _id: data._id ? canonicalId(data._id) : null,
       name: cleanName,
-      slug: { _type: 'slug', current: toSlug(cleanName) },
+      slug: toSlug(cleanName),
       phone: cleanPhone,
       pin: cleanStr(data.pin) || '123456',
       address: cleanStr(data.address),
@@ -2022,34 +1388,11 @@ export async function saveVendor(data: {
       isOpen: Boolean(data.isOpen),
       closingMessage: cleanStr(data.closingMessage),
       isVerified: Boolean(data.isVerified),
-    }
-
-    if (latNum !== null && Number.isFinite(latNum) && lngNum !== null && Number.isFinite(lngNum)) {
-      payload.latitude = latNum
-      payload.longitude = lngNum
-    }
-
-    if (data.logoAssetId) {
-      payload.logo = {
-        _type: 'image',
-        asset: { _type: 'reference', _ref: data.logoAssetId },
-      }
-    }
-
-    if (data._id) {
-      const cleanId = canonicalId(data._id)
-      const patch = writeClient.patch(cleanId).set(payload)
-      if (latNum === null || lngNum === null) {
-        await patch.unset(['latitude', 'longitude']).commit()
-      } else {
-        await patch.commit()
-      }
-      await purgeDraft(cleanId)
-      return { success: true, _id: cleanId }
-    } else {
-      const created = await writeClient.create(payload)
-      return { success: true, _id: created._id }
-    }
+      latitude: coordsValid ? latNum : null,
+      longitude: coordsValid ? lngNum : null,
+      logo: data.logoAssetId || undefined,
+    })
+    return { success: true, _id: newId }
   } catch (error: any) {
     console.error('saveVendor error:', error)
     return { success: false, error: error?.message || 'Gagal menyimpan data UMKM.' }
@@ -2081,11 +1424,12 @@ export async function updateVendorLocationAction(params: {
       return { success: false, error: 'Koordinat lokasi tidak valid.' }
     }
 
-    await writeClient
-      .patch(cleanId)
-      .set({ latitude: Number(lat.toFixed(6)), longitude: Number(lng.toFixed(6)) })
-      .commit()
-    await purgeDraft(cleanId)
+    const repo = await import('@/db/adminRepository')
+    await repo.updateVendorLocation(
+      Number(cleanId),
+      Number(lat.toFixed(6)),
+      Number(lng.toFixed(6))
+    )
     return { success: true }
   } catch (error: any) {
     console.error('updateVendorLocationAction error:', error)
@@ -2122,24 +1466,6 @@ export async function saveCourier(data: {
       return { success: false, error: 'Nama Kurir dan Nomor WhatsApp wajib diisi.' }
     }
 
-    const active = Boolean(data.isActive)
-    const payload: { _type: string; [key: string]: any } = {
-      _type: 'courier',
-      name: cleanName,
-      phone: cleanPhone,
-      pin: cleanStr(data.pin) || '123456',
-      isActive: active,
-      status: active ? 'active' : 'inactive',
-      statusMessage: cleanStr(data.statusMessage),
-    }
-
-    if (data.address !== undefined) {
-      payload.address = cleanStr(data.address)
-    }
-    if (data.dusun !== undefined) {
-      payload.dusun = cleanStr(data.dusun)
-    }
-
     const hasLatField = data.latitude !== undefined
     const hasLngField = data.longitude !== undefined
     const latNum =
@@ -2151,50 +1477,46 @@ export async function saveCourier(data: {
         ? Number(data.longitude)
         : null
 
+    let latFinal: number | null = null
+    let lngFinal: number | null = null
     let shouldUnsetCoords = false
     if (latNum !== null && Number.isFinite(latNum) && lngNum !== null && Number.isFinite(lngNum)) {
-      payload.latitude = latNum
-      payload.longitude = lngNum
+      latFinal = latNum
+      lngFinal = lngNum
     } else if (hasLatField || hasLngField) {
       const dusunFallback = resolveLocationPoint({
         dusun: cleanStr(data.dusun),
         address: cleanStr(data.address),
       })
       if (dusunFallback) {
-        payload.latitude = dusunFallback.lat
-        payload.longitude = dusunFallback.lng
+        latFinal = dusunFallback.lat
+        lngFinal = dusunFallback.lng
       } else {
         shouldUnsetCoords = true
       }
     }
 
-    if (data.vehicleInfo !== undefined) {
-      payload.vehicleInfo = cleanStr(data.vehicleInfo)
-    }
-    if (data.plateNumber !== undefined) {
-      payload.plateNumber = cleanStr(data.plateNumber).toUpperCase()
-    }
-    if (data.photoAssetId) {
-      payload.photo = {
-        _type: 'image',
-        asset: { _type: 'reference', _ref: data.photoAssetId },
-      }
-    }
-
-    if (data._id) {
-      const cleanId = canonicalId(data._id)
-      const patch = writeClient.patch(cleanId).set(payload)
-      if (shouldUnsetCoords) {
-        await patch.unset(['latitude', 'longitude']).commit()
-      } else {
-        await patch.commit()
-      }
-      await purgeDraft(cleanId)
-      return { success: true, _id: cleanId }
-    } else {
-      const created = await writeClient.create(payload)
-      return { success: true, _id: created._id }
-    }
+    const repo = await import('@/db/adminRepository')
+    const newId = await repo.upsertCourier({
+      _id: data._id ? canonicalId(data._id) : null,
+      name: cleanName,
+      phone: cleanPhone,
+      pin: cleanStr(data.pin) || '123456',
+      isActive: Boolean(data.isActive),
+      statusMessage: cleanStr(data.statusMessage),
+      ...(data.address !== undefined ? { address: cleanStr(data.address) } : {}),
+      ...(data.dusun !== undefined ? { dusun: cleanStr(data.dusun) } : {}),
+      ...(shouldUnsetCoords ? { latitude: null, longitude: null } : {}),
+      ...(latFinal !== null && lngFinal !== null
+        ? { latitude: latFinal, longitude: lngFinal }
+        : {}),
+      ...(data.vehicleInfo !== undefined ? { vehicleInfo: cleanStr(data.vehicleInfo) } : {}),
+      ...(data.plateNumber !== undefined
+        ? { plateNumber: cleanStr(data.plateNumber).toUpperCase() }
+        : {}),
+      ...(data.photoAssetId ? { photo: data.photoAssetId } : {}),
+    })
+    return { success: true, _id: newId }
   } catch (error: any) {
     console.error('saveCourier error:', error)
     return { success: false, error: error?.message || 'Gagal menyimpan data kurir.' }
@@ -2220,28 +1542,16 @@ export async function saveCustomer(data: {
       return { success: false, error: 'Nama dan Nomor WhatsApp warga wajib diisi.' }
     }
 
-    const payload = {
-      _type: 'customer',
+    const repo = await import('@/db/adminRepository')
+    const newId = await repo.upsertCustomer({
+      _id: data._id ? canonicalId(data._id) : null,
       name: cleanName,
       phone: cleanPhone,
       address: cleanStr(data.address),
       pin: cleanStr(data.pin) || '123456',
       isVerified: Boolean(data.isVerified),
-    }
-
-    if (data._id) {
-      const cleanId = canonicalId(data._id)
-      await writeClient.patch(cleanId).set(payload).commit()
-      await purgeDraft(cleanId)
-      return { success: true, _id: cleanId }
-    } else {
-      const created = await writeClient.create({
-        ...payload,
-        successfulOrders: 0,
-        failedOrders: 0,
-      })
-      return { success: true, _id: created._id }
-    }
+    })
+    return { success: true, _id: newId }
   } catch (error: any) {
     console.error('saveCustomer error:', error)
     return { success: false, error: error?.message || 'Gagal menyimpan data warga.' }
@@ -2270,19 +1580,15 @@ export async function saveProduct(data: {
       return { success: false, error: 'Nama Produk dan Penjual (UMKM) wajib dipilih.' }
     }
 
-    const payload: any = {
-      _type: 'product',
+    const repo = await import('@/db/adminRepository')
+    const newId = await repo.upsertProduct({
+      _id: data._id ? canonicalId(data._id) : null,
       name: data.name.trim(),
-      slug: {
-        _type: 'slug',
-        current: data._id ? toSlug(data.name) : toSlug(data.name, true),
-      },
-      vendor: { _type: 'reference', _ref: canonicalId(data.vendorId) },
-      categories: (data.categoryIds || []).map((cid) => ({
-        _key: Math.random().toString(36).substring(2, 9),
-        _type: 'reference',
-        _ref: canonicalId(cid),
-      })),
+      slug: data._id ? toSlug(data.name) : toSlug(data.name, true),
+      vendorId: Number(canonicalId(data.vendorId)),
+      categoryIds: (data.categoryIds || []).map((cid) => Number(canonicalId(cid))).filter(
+        (n) => Number.isFinite(n)
+      ),
       price: Math.max(0, Number(data.price) || 0),
       stock: Math.max(0, Number(data.stock) || 0),
       description: data.description?.trim() || '',
@@ -2290,25 +1596,10 @@ export async function saveProduct(data: {
       isPromo: Boolean(data.isPromo),
       promoDiscount: data.isPromo
         ? Math.min(99, Math.max(1, Number(data.promoDiscount) || 10))
-        : undefined,
-    }
-
-    if (data.imageAssetId) {
-      payload.image = {
-        _type: 'image',
-        asset: { _type: 'reference', _ref: data.imageAssetId },
-      }
-    }
-
-    if (data._id) {
-      const cleanId = canonicalId(data._id)
-      await writeClient.patch(cleanId).set(payload).commit()
-      await purgeDraft(cleanId)
-      return { success: true, _id: cleanId }
-    } else {
-      const created = await writeClient.create(payload)
-      return { success: true, _id: created._id }
-    }
+        : null,
+      image: data.imageAssetId || undefined,
+    })
+    return { success: true, _id: newId }
   } catch (error: any) {
     console.error('saveProduct error:', error)
     return { success: false, error: error?.message || 'Gagal menyimpan produk.' }
@@ -2337,19 +1628,15 @@ export async function saveService(data: {
       return { success: false, error: 'Nama Jasa dan Penyedia Jasa wajib dipilih.' }
     }
 
-    const payload: any = {
-      _type: 'service',
+    const repo = await import('@/db/adminRepository')
+    const newId = await repo.upsertService({
+      _id: data._id ? canonicalId(data._id) : null,
       name: data.name.trim(),
-      slug: {
-        _type: 'slug',
-        current: data._id ? toSlug(data.name) : toSlug(data.name, true),
-      },
-      vendor: { _type: 'reference', _ref: canonicalId(data.vendorId) },
-      categories: (data.categoryIds || []).map((cid) => ({
-        _key: Math.random().toString(36).substring(2, 9),
-        _type: 'reference',
-        _ref: canonicalId(cid),
-      })),
+      slug: data._id ? toSlug(data.name) : toSlug(data.name, true),
+      vendorId: Number(canonicalId(data.vendorId)),
+      categoryIds: (data.categoryIds || []).map((cid) => Number(canonicalId(cid))).filter(
+        (n) => Number.isFinite(n)
+      ),
       price: Math.max(0, Number(data.price) || 0),
       priceType: data.priceType || 'starting_from',
       description: data.description?.trim() || '',
@@ -2357,25 +1644,10 @@ export async function saveService(data: {
       isPromo: Boolean(data.isPromo),
       promoDiscount: data.isPromo
         ? Math.min(99, Math.max(1, Number(data.promoDiscount) || 10))
-        : undefined,
-    }
-
-    if (data.imageAssetId) {
-      payload.image = {
-        _type: 'image',
-        asset: { _type: 'reference', _ref: data.imageAssetId },
-      }
-    }
-
-    if (data._id) {
-      const cleanId = canonicalId(data._id)
-      await writeClient.patch(cleanId).set(payload).commit()
-      await purgeDraft(cleanId)
-      return { success: true, _id: cleanId }
-    } else {
-      const created = await writeClient.create(payload)
-      return { success: true, _id: created._id }
-    }
+        : null,
+      image: data.imageAssetId || undefined,
+    })
+    return { success: true, _id: newId }
   } catch (error: any) {
     console.error('saveService error:', error)
     return { success: false, error: error?.message || 'Gagal menyimpan layanan jasa.' }
@@ -2399,30 +1671,16 @@ export async function saveCategory(data: {
       return { success: false, error: 'Nama Kategori wajib diisi.' }
     }
 
-    const payload: any = {
-      _type: 'category',
+    const repo = await import('@/db/adminRepository')
+    const newId = await repo.upsertCategory({
+      _id: data._id ? canonicalId(data._id) : null,
       name: cleanName,
-      slug: { _type: 'slug', current: toSlug(cleanName) },
+      slug: toSlug(cleanName),
       description: cleanStr(data.description),
       targetType: data.targetType || 'product',
-    }
-
-    if (data.imageAssetId) {
-      payload.image = {
-        _type: 'image',
-        asset: { _type: 'reference', _ref: data.imageAssetId },
-      }
-    }
-
-    if (data._id) {
-      const cleanId = canonicalId(data._id)
-      await writeClient.patch(cleanId).set(payload).commit()
-      await purgeDraft(cleanId)
-      return { success: true, _id: cleanId }
-    } else {
-      const created = await writeClient.create(payload)
-      return { success: true, _id: created._id }
-    }
+      image: data.imageAssetId || undefined,
+    })
+    return { success: true, _id: newId }
   } catch (error: any) {
     console.error('saveCategory error:', error)
     return { success: false, error: error?.message || 'Gagal menyimpan kategori.' }
@@ -2446,35 +1704,16 @@ export async function saveBanner(data: {
       return { success: false, error: 'Judul Banner wajib diisi.' }
     }
 
-    const payload: any = {
-      _type: 'banner',
+    const repo = await import('@/db/adminRepository')
+    const newId = await repo.upsertBanner({
+      _id: data._id ? canonicalId(data._id) : null,
       title: data.title.trim(),
       link: data.link?.trim() || '/products',
       isActive: Boolean(data.isActive),
-    }
-
-    if (data.desktopAssetId) {
-      payload.imageDesktop = {
-        _type: 'image',
-        asset: { _type: 'reference', _ref: data.desktopAssetId },
-      }
-    }
-    if (data.mobileAssetId) {
-      payload.imageMobile = {
-        _type: 'image',
-        asset: { _type: 'reference', _ref: data.mobileAssetId },
-      }
-    }
-
-    if (data._id) {
-      const cleanId = canonicalId(data._id)
-      await writeClient.patch(cleanId).set(payload).commit()
-      await purgeDraft(cleanId)
-      return { success: true, _id: cleanId }
-    } else {
-      const created = await writeClient.create(payload)
-      return { success: true, _id: created._id }
-    }
+      imageDesktop: data.desktopAssetId || undefined,
+      imageMobile: data.mobileAssetId || undefined,
+    })
+    return { success: true, _id: newId }
   } catch (error: any) {
     console.error('saveBanner error:', error)
     return { success: false, error: error?.message || 'Gagal menyimpan banner.' }
@@ -2521,37 +1760,18 @@ export async function saveArticle(data: {
       })
     )
 
-    const payload: any = {
-      _type: 'article',
+    const repo = await import('@/db/adminRepository')
+    const newId = await repo.upsertArticle({
+      _id: data._id ? canonicalId(data._id) : null,
       title: data.title.trim(),
-      slug: {
-        _type: 'slug',
-        current: data._id ? toSlug(data.title) : toSlug(data.title, true),
-      },
+      slug: data._id ? toSlug(data.title) : toSlug(data.title, true),
       category: data.category || 'pengumuman',
-      publishedAt: data.publishedAt
-        ? new Date(data.publishedAt).toISOString()
-        : new Date().toISOString(),
+      publishedAt: data.publishedAt ? new Date(data.publishedAt) : new Date(),
       excerpt: data.excerpt?.trim() || '',
       content: blocks,
-    }
-
-    if (data.imageAssetId) {
-      payload.image = {
-        _type: 'image',
-        asset: { _type: 'reference', _ref: data.imageAssetId },
-      }
-    }
-
-    if (data._id) {
-      const cleanId = canonicalId(data._id)
-      await writeClient.patch(cleanId).set(payload).commit()
-      await purgeDraft(cleanId)
-      return { success: true, _id: cleanId }
-    } else {
-      const created = await writeClient.create(payload)
-      return { success: true, _id: created._id }
-    }
+      image: data.imageAssetId || undefined,
+    })
+    return { success: true, _id: newId }
   } catch (error: any) {
     console.error('saveArticle error:', error)
     return {
@@ -2577,24 +1797,16 @@ export async function saveIncubatorService(data: {
       return { success: false, error: 'Nama Layanan Inkubator wajib diisi.' }
     }
 
-    const payload = {
-      _type: 'incubatorService',
+    const repo = await import('@/db/adminRepository')
+    const newId = await repo.upsertIncubatorService({
+      _id: data._id ? canonicalId(data._id) : null,
       title: data.title.trim(),
-      slug: { _type: 'slug', current: toSlug(data.title) },
+      slug: toSlug(data.title),
       description: data.description.trim(),
       iconName: data.iconName.trim() || 'Rocket',
-      order: Number(data.order) || 0,
-    }
-
-    if (data._id) {
-      const cleanId = canonicalId(data._id)
-      await writeClient.patch(cleanId).set(payload).commit()
-      await purgeDraft(cleanId)
-      return { success: true, _id: cleanId }
-    } else {
-      const created = await writeClient.create(payload)
-      return { success: true, _id: created._id }
-    }
+      sortOrder: Number(data.order) || 0,
+    })
+    return { success: true, _id: newId }
   } catch (error: any) {
     console.error('saveIncubatorService error:', error)
     return {
@@ -2610,32 +1822,11 @@ export async function saveIncubatorSettings(data: {
 }) {
   try {
     await requireAdminSession()
-    const existing = await writeClient.fetch(
-      `*[_type == "incubatorSettings"]{_id}`,
-      {},
-      { cache: 'no-store' }
-    )
-    const primaryId =
-      existing
-        ?.map((d: any) => canonicalId(d._id))
-        .find((id: string) => id === 'incubatorSettings') ||
-      (existing?.[0]?._id ? canonicalId(existing[0]._id) : 'incubatorSettings')
-
-    const payload: any = {
-      _id: primaryId,
-      _type: 'incubatorSettings',
+    const repo = await import('@/db/adminRepository')
+    await repo.upsertIncubatorSettings({
       heroTitle: data.heroTitle?.trim() || '',
-    }
-
-    if (data.heroAssetId) {
-      payload.heroImage = {
-        _type: 'image',
-        asset: { _type: 'reference', _ref: data.heroAssetId },
-      }
-    }
-
-    await writeClient.createOrReplace(payload)
-    await purgeDraft(primaryId)
+      heroImage: data.heroAssetId || undefined,
+    })
     return { success: true }
   } catch (error: any) {
     console.error('saveIncubatorSettings error:', error)
@@ -2652,34 +1843,27 @@ export async function saveIncubatorSettings(data: {
 export async function adminToggleOutOfService(isClosed: boolean, reason?: string) {
   await requireAdminSession()
   try {
-    const existing = await writeClient.fetch(
-      `*[_type == "appSettings"] | order(_updatedAt desc)[0]`,
-      {},
-      { cache: 'no-store' }
-    )
-    const primaryId = existing?._id ? canonicalId(existing._id) : 'appSettings'
-    const updates: Record<string, any> = {
+    const { getAppSettings } = await import('@/db/queries')
+    const current = await getAppSettings()
+    const updates: Record<string, unknown> = {
       isMaintenance: Boolean(isClosed),
     }
+    let effectiveMessage = current.operatingClosedMessage || ''
     if (typeof reason === 'string' && reason.trim()) {
       updates.operatingClosedMessage = reason.trim()
-    } else if (isClosed && !existing?.operatingClosedMessage?.trim()) {
+      effectiveMessage = reason.trim()
+    } else if (isClosed && !current.operatingClosedMessage?.trim()) {
       updates.operatingClosedMessage =
         'PAWON sedang tutup sementara. Pesanan baru akan dibuka kembali nanti.'
+      effectiveMessage = updates.operatingClosedMessage as string
     }
-
-    if (existing?._id) {
-      await writeClient.patch(primaryId).set(updates).commit()
-    } else {
-      await writeClient.createOrReplace({
-        _id: primaryId,
-        _type: 'appSettings',
-        siteName: 'PAWON PONDOKREJO',
-        ...updates,
-      })
+    const repo = await import('@/db/adminRepository')
+    await repo.updateAppSettingsRow(updates)
+    return {
+      success: true,
+      isMaintenance: Boolean(isClosed),
+      operatingClosedMessage: effectiveMessage,
     }
-    await purgeDraft(primaryId)
-    return { success: true, isMaintenance: Boolean(isClosed), operatingClosedMessage: updates.operatingClosedMessage || existing?.operatingClosedMessage || '' }
   } catch (error: any) {
     console.error('adminToggleOutOfService error:', error)
     return { success: false, error: error?.message || 'Gagal mengubah status buka/tutup PAWON.' }
@@ -2692,30 +1876,19 @@ export async function adminToggleOutOfService(isClosed: boolean, reason?: string
 export async function adminDeleteReview(reviewId: string) {
   await requireAdminSession()
   try {
-    const cleanId = canonicalId(reviewId)
-    const rev = await writeClient.fetch<{
-      _id: string
-      targetType?: 'vendor' | 'courier'
-      vendorId?: string
-      courierId?: string
-    } | null>(
-      `*[_type == "review" && _id in [$clean, $draft]][0]{
-        _id,
-        targetType,
-        "vendorId": vendor._ref,
-        "courierId": courier._ref
-      }`,
-      { clean: cleanId, draft: `drafts.${cleanId}` },
-      { cache: 'no-store' }
-    )
-
+    const id = Number(canonicalId(reviewId))
+    if (!Number.isFinite(id)) {
+      return { success: false, error: 'ID ulasan tidak valid.' }
+    }
+    const repo = await import('@/db/adminRepository')
+    const rev = await repo.fetchReviewForAdmin(id)
     if (!rev) return { success: true }
-    await deleteWithDraftSafe(cleanId)
+    await repo.deleteReviewById(id)
 
-    if (rev.targetType === 'vendor' && rev.vendorId) {
-      await recalculateTargetRating('vendor', rev.vendorId)
-    } else if (rev.targetType === 'courier' && rev.courierId) {
-      await recalculateTargetRating('courier', rev.courierId)
+    if (rev.targetType === 'vendor' && rev.vendorId != null) {
+      await recalculateTargetRating('vendor', String(rev.vendorId))
+    } else if (rev.targetType === 'courier' && rev.courierId != null) {
+      await recalculateTargetRating('courier', String(rev.courierId))
     }
     return { success: true }
   } catch (error: any) {

@@ -1,33 +1,51 @@
 'use server'
 
-import { createClient } from 'next-sanity'
-import { adminDeleteDocument } from './admin'
+import type { PortalCatalogItem } from '@/db/portalRepository'
 import { sanitizeSlug } from '@/lib/slug'
 
-const writeClient = createClient({
-  projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
-  dataset: process.env.NEXT_PUBLIC_SANITY_DATASET,
-  apiVersion: '2026-02-01',
-  useCdn: false,
-  token: process.env.SANITY_API_WRITE_TOKEN,
-})
+const ALLOWED_UPLOAD_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif'])
+
+/**
+ * Unggah gambar ke public/uploads (self-host) — path dikembalikan sebagai assetId.
+ */
+export async function uploadVendorImage(formData: FormData) {
+  try {
+    const file = formData.get('file') as File
+    if (!file) return { success: false, error: 'File tidak ditemukan.' }
+
+    const rawExt = (file.name.split('.').pop() || '').toLowerCase()
+    const ext = rawExt.replace(/[^a-z0-9]/g, '')
+    if (!ALLOWED_UPLOAD_EXT.has(ext)) {
+      return { success: false, error: 'Format gambar tidak didukung (jpg/png/webp/gif).' }
+    }
+
+    const baseName =
+      file.name.replace(/\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'gambar'
+    const fileName = `${baseName}-${Date.now()}.${ext}`
+
+    const fs = await import('node:fs')
+    const path = await import('node:path')
+    const uploadDir = path.join(process.cwd(), 'public', 'uploads')
+    fs.mkdirSync(uploadDir, { recursive: true })
+    fs.writeFileSync(path.join(uploadDir, fileName), Buffer.from(await file.arrayBuffer()))
+
+    const url = `/uploads/${fileName}`
+    return { success: true, assetId: url, url }
+  } catch (error) {
+    console.error('Image upload failed:', error)
+    return { success: false, error: 'Gagal mengunggah gambar.' }
+  }
+}
 
 /**
  * Mengambil semua produk milik vendor tertentu
  */
-export async function getVendorProducts(vendorId: string) {
+export async function getVendorProducts(
+  vendorId: string
+): Promise<{ success: true; data: PortalCatalogItem[] } | { success: false; error: string }> {
   try {
-    const query = `*[_type == "product" && vendor._ref == $vendorId] | order(_createdAt desc) {
-      _id,
-      name,
-      price,
-      stock,
-      description,
-      image,
-      "categories": categories[]._ref,
-      "slug": slug.current
-    }`
-    const products = await writeClient.fetch(query, { vendorId })
+    const repo = await import('@/db/portalRepository')
+    const products = await repo.fetchVendorProducts(vendorId)
     return { success: true, data: products }
   } catch (error) {
     console.error('Fetch vendor products failed:', error)
@@ -36,26 +54,7 @@ export async function getVendorProducts(vendorId: string) {
 }
 
 /**
- * Mengunggah gambar ke Sanity Assets
- */
-export async function uploadImageToSanity(formData: FormData) {
-  try {
-    const file = formData.get('file') as File
-    if (!file) return { success: false, error: 'File tidak ditemukan.' }
-
-    const asset = await writeClient.assets.upload('image', file, {
-      filename: file.name,
-    })
-
-    return { success: true, assetId: asset._id }
-  } catch (error) {
-    console.error('Image upload failed:', error)
-    return { success: false, error: 'Gagal mengunggah gambar.' }
-  }
-}
-
-/**
- * Membuat produk baru (Status: Draft/Needs Review)
+ * Membuat produk baru atas nama vendor login
  */
 export async function createVendorProduct(vendorId: string, data: {
   name: string,
@@ -67,40 +66,19 @@ export async function createVendorProduct(vendorId: string, data: {
 }) {
   try {
     const slug = sanitizeSlug(data.name, true)
-    
-    const doc: any = {
-      _type: 'product',
+
+    const repo = await import('@/db/portalRepository')
+    const productId = await repo.createVendorProduct(vendorId, {
       name: data.name,
-      slug: { _type: 'slug', current: slug },
+      slug,
       price: data.price,
       stock: data.stock,
       description: data.description,
-      image: {
-        _type: 'image',
-        asset: {
-          _type: 'reference',
-          _ref: data.assetId,
-        },
-      },
-      vendor: {
-        _type: 'reference',
-        _ref: vendorId,
-      },
-    }
+      image: data.assetId || null,
+      categoryIds: data.categoryIds || [],
+    })
 
-    if (data.categoryIds && data.categoryIds.length > 0) {
-      doc.categories = data.categoryIds.map(id => ({
-        _type: 'reference',
-        _ref: id,
-        _key: Math.random().toString(36).substr(2, 9)
-      }))
-    }
-
-    // Buat sebagai dokumen baru. 
-    // Catatan: Di Sanity Studio, Admin akan melihat produk ini masuk.
-    const result = await writeClient.create(doc)
-
-    return { success: true, productId: result._id }
+    return { success: true, productId }
   } catch (error) {
     console.error('Create product failed:', error)
     return { success: false, error: 'Gagal menambah produk.' }
@@ -119,38 +97,28 @@ export async function updateVendorProduct(productId: string, vendorId: string, d
   categoryIds?: string[]
 }) {
   try {
-    // Validasi kepemilikan sebelum update
-    const product = await writeClient.fetch(`*[_type == "product" && _id == $productId][0]{"vId": vendor._ref}`, { productId })
-    
-    if (!product || product.vId !== vendorId) {
+    const repo = await import('@/db/portalRepository')
+    // Validasi kepemilikan sebelum update (IDOR guard)
+    const ownerId = await repo.getCatalogVendorId('product', productId)
+    const cleanVendorId = vendorId.replace(/^drafts\./, '')
+    if (!ownerId || ownerId !== cleanVendorId) {
       return { success: false, error: 'Akses ditolak.' }
     }
 
-    const updates: any = {}
+    const updates: {
+      name?: string
+      price?: number
+      stock?: number
+      description?: string
+      image?: string | null
+    } = {}
     if (data.name !== undefined) updates.name = data.name
     if (data.price !== undefined) updates.price = data.price
     if (data.stock !== undefined) updates.stock = data.stock
     if (data.description !== undefined) updates.description = data.description
+    if (data.assetId) updates.image = data.assetId
 
-    if (data.assetId) {
-      updates.image = {
-        _type: 'image',
-        asset: {
-          _type: 'reference',
-          _ref: data.assetId,
-        },
-      }
-    }
-
-    if (data.categoryIds) {
-      updates.categories = data.categoryIds.map(id => ({
-        _type: 'reference',
-        _ref: id,
-        _key: Math.random().toString(36).substr(2, 9)
-      }))
-    }
-
-    await writeClient.patch(productId).set(updates).commit()
+    await repo.patchVendorProduct(productId, updates, data.categoryIds)
 
     return { success: true }
   } catch (error) {
@@ -166,22 +134,35 @@ export async function deleteVendorProduct(
   productId: string,
   vendorId: string,
   options?: { force?: boolean }
-) {
+): Promise<
+  | { success: true; detachedOrders?: boolean }
+  | { success: false; requiresForce?: boolean; refCount?: number; error: string }
+> {
   try {
-    const cleanProductId = productId.replace(/^drafts\./, '')
+    const repo = await import('@/db/portalRepository')
+    // Validasi kepemilikan sebelum hapus
+    const ownerId = await repo.getCatalogVendorId('product', productId)
     const cleanVendorId = vendorId.replace(/^drafts\./, '')
-
-    // Validasi kepemilikan sebelum hapus (mendukung ID published & drafts.)
-    const product = await writeClient.fetch(
-      `*[_type == "product" && _id in [$clean, $draft]][0]{"vId": vendor._ref}`,
-      { clean: cleanProductId, draft: `drafts.${cleanProductId}` }
-    )
-
-    if (!product || product.vId?.replace(/^drafts\./, '') !== cleanVendorId) {
+    if (!ownerId || ownerId !== cleanVendorId) {
       return { success: false, error: 'Akses ditolak.' }
     }
 
-    return await adminDeleteDocument(cleanProductId, options)
+    const result = await repo.deleteVendorCatalogEntry(
+      'product',
+      productId,
+      Boolean(options?.force)
+    )
+    if (!result.success) {
+      return {
+        success: false,
+        requiresForce: result.requiresForce,
+        refCount: result.refCount,
+        error: result.requiresForce
+          ? `Tidak bisa dihapus langsung karena masih terhubung ke ${result.refCount} data lain (produk, jasa, atau riwayat transaksi).`
+          : 'Gagal menghapus produk.',
+      }
+    }
+    return { success: true, detachedOrders: true }
   } catch (error) {
     console.error('Delete product failed:', error)
     return { success: false, error: 'Gagal menghapus produk.' }

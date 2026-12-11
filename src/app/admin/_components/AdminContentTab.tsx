@@ -87,10 +87,10 @@ export default function AdminContentTab({
     }
   }
 
-  const handleDelete = async (id: string, label: string) => {
+  const handleDelete = async (id: string, kind: string, label: string) => {
     if (!confirm(`Hapus ${label} secara permanen?`)) return
     setBusyId(id)
-    const res = await adminDeleteDocument(id)
+    const res = await adminDeleteDocument(id, kind)
     setBusyId(null)
     if (res.success) await onRefresh()
     else alert(res.error)
@@ -242,7 +242,7 @@ export default function AdminContentTab({
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleDelete(srv._id, `Layanan ${srv.title}`)}
+                  onClick={() => handleDelete(srv._id, 'incubatorService', `Layanan ${srv.title}`)}
                   className="p-2 rounded-xl bg-red-50 text-red-600"
                 >
                   <Trash2 className="w-4 h-4" />
@@ -501,7 +501,7 @@ export default function AdminContentTab({
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleDelete(b._id, `Banner ${b.title}`)}
+                  onClick={() => handleDelete(b._id, 'banner', `Banner ${b.title}`)}
                   className="p-2 rounded-xl bg-red-50 text-red-600"
                 >
                   <Trash2 className="w-4 h-4" />
@@ -557,7 +557,7 @@ export default function AdminContentTab({
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleDelete(art._id, `Artikel ${art.title}`)}
+                  onClick={() => handleDelete(art._id, 'article', `Artikel ${art.title}`)}
                   className="p-2 rounded-xl bg-red-50 text-red-600"
                 >
                   <Trash2 className="w-4 h-4" />

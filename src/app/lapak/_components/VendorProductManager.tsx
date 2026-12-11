@@ -1,12 +1,11 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { getVendorProducts, createVendorProduct, updateVendorProduct, uploadImageToSanity, deleteVendorProduct } from '@/app/actions/vendor-products'
+import { getVendorProducts, createVendorProduct, updateVendorProduct, uploadVendorImage, deleteVendorProduct } from '@/app/actions/vendor-products'
+import { getLapakCategories } from '@/app/actions/vendor-portal'
 import { Package, Plus, Trash2, Edit, Image as ImageIcon, Loader2, X, CheckCircle2, DollarSign, Database, Tags } from 'lucide-react'
 import Image from 'next/image'
-import { urlFor } from '@/sanity/lib/image'
-import { client } from '@/sanity/lib/client'
-import { CATEGORIES_QUERY } from '@/sanity/lib/queries'
+import { urlFor } from '@/lib/img'
 import { filterCategoriesForForm } from '@/lib/categories'
 
 export default function VendorProductManager({ vendorId }: { vendorId: string }) {
@@ -40,8 +39,8 @@ export default function VendorProductManager({ vendorId }: { vendorId: string })
 
   const fetchCategories = async () => {
     try {
-      const data = await client.fetch(CATEGORIES_QUERY, {}, { cache: 'no-store' })
-      if (data) setCategories(data)
+      const res = await getLapakCategories()
+      if (res.success && res.data) setCategories(res.data)
     } catch (err) {
       console.error('Failed to fetch categories:', err)
     }
@@ -94,7 +93,7 @@ export default function VendorProductManager({ vendorId }: { vendorId: string })
     if (selectedFile) {
       const formData = new FormData()
       formData.append('file', selectedFile)
-      const uploadRes = await uploadImageToSanity(formData)
+      const uploadRes = await uploadVendorImage(formData)
 
       if (!uploadRes.success || !uploadRes.assetId) {
         alert(uploadRes.error)

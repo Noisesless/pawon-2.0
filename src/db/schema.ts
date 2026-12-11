@@ -237,6 +237,9 @@ export const orders = mysqlTable(
     destinationLat: decimal('destination_lat', { precision: 10, scale: 6 }),
     destinationLng: decimal('destination_lng', { precision: 10, scale: 6 }),
     cancellationReason: text('cancellation_reason'),
+    courierNameSnapshot: varchar('courier_name_snapshot', { length: 191 }),
+    serviceNameSnapshot: varchar('service_name_snapshot', { length: 191 }),
+    vendorNameSnapshot: varchar('vendor_name_snapshot', { length: 191 }),
     refundRequestedAt: datetime('refund_requested_at'),
     refundedAt: datetime('refunded_at'),
     refundNote: text('refund_note'),
@@ -427,4 +430,6 @@ export const appSettings = mysqlTable('app_settings', {
   qrisMerchantName: varchar('qris_merchant_name', { length: 64 }),
   qrisNmid: varchar('qris_nmid', { length: 32 }),
   qrisStaticPayload: text('qris_static_payload'),
+  fonnteToken: text('fonnte_token'),
+  fonnteWebhookUrl: varchar('fonnte_webhook_url', { length: 255 }),
 })

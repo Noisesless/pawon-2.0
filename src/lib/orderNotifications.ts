@@ -3,7 +3,7 @@ import {
   buildSellerOrderMessage,
   sendWhatsAppNotification,
   WaItemSummary,
-} from '@/sanity/lib/whatsapp'
+} from '@/lib/whatsapp'
 
 /**
  * Mengelompokkan pesanan berdasarkan toko penjual dan mengirim WA satu kali per lapak.

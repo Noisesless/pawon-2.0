@@ -28,7 +28,7 @@ export async function registerCourier(formData: {
     })
 
     try {
-      const { sendWhatsAppNotification } = await import('@/sanity/lib/whatsapp')
+      const { sendWhatsAppNotification } = await import('@/lib/whatsapp')
       const settings = await getAppSettings()
       const adminPhone = settings?.adminPhone || '+62895325586281'
       const areaLine = cleanDusun || cleanAddress ? `\nDomisili : ${[cleanDusun, cleanAddress].filter(Boolean).join(' - ')}` : ''

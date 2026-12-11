@@ -77,9 +77,9 @@ function resetSimulationState() {
   })
 }
 
-vi.mock('@/sanity/lib/whatsapp', async () => {
-  const actual = await vi.importActual<typeof import('@/sanity/lib/whatsapp')>(
-    '@/sanity/lib/whatsapp'
+vi.mock('@/lib/whatsapp', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/whatsapp')>(
+    '@/lib/whatsapp'
   )
   return {
     ...actual,
@@ -118,310 +118,6 @@ vi.mock('next/headers', async () => {
   }
 })
 
-vi.mock('next-sanity', () => ({
-  defineQuery: (q: string) => q,
-  createClient: () => ({
-    fetch: vi.fn(async (query: string, params: Record<string, any> = {}) => {
-      const docs = Array.from(mockDb.values())
-
-      if (query.includes('_type == "appSettings"')) {
-        const allSettings = docs.filter((d) => d._type === 'appSettings')
-        if (query.includes('[0]')) {
-          return allSettings.find((d) => !d._id.startsWith('drafts.')) || null
-        }
-        return allSettings
-      }
-
-      if (query.includes('_type == "product" && _id in $productIds')) {
-        const ids: string[] = params.productIds || []
-        return docs
-          .filter((d) => d._type === 'product' && ids.includes(d._id))
-          .map((p) => {
-            const v = mockDb.get(p.vendor?._ref)
-            return {
-              _id: p._id,
-              name: p.name,
-              stock: p.stock,
-              vendor: v
-                ? {
-                    _id: v._id,
-                    name: v.name,
-                    phone: v.phone,
-                    isOpen: v.isOpen,
-                    closingMessage: v.closingMessage,
-                  }
-                : null,
-            }
-          })
-      }
-
-      if (query.includes('defined(courier._ref)') && query.includes('"courierId": courier._ref')) {
-        return docs
-          .filter(
-            (d) =>
-              d._type === 'order' &&
-              !d._id.startsWith('drafts.') &&
-              d.orderCategory !== 'service' &&
-              d.courier?._ref &&
-              (['accepted', 'shipped', 'delivering'].includes(d.status) ||
-                (d.status === 'processing' && !d.courierOfferedAt))
-          )
-          .map((d) => ({
-            _id: d._id,
-            orderNumber: d.orderNumber,
-            status: d.status,
-            orderCategory: d.orderCategory,
-            courierOfferedAt: d.courierOfferedAt,
-            courierId: d.courier._ref,
-          }))
-      }
-
-      if (
-        query.includes('_type == "order" && defined(courierOfferedAt)') ||
-        query.includes('defined(courierOfferedAt)')
-      ) {
-        const list = docs.filter(
-          (d) =>
-            d._type === 'order' &&
-            !d._id.startsWith('drafts.') &&
-            (d.status === 'processing' || d.status === 'shipped') &&
-            Boolean(d.courierOfferedAt)
-        )
-        return list.map((ord) => {
-          const c = ord.courier?._ref ? mockDb.get(ord.courier._ref) : null
-          return {
-            ...ord,
-            courier: c ? { _id: c._id, name: c.name, phone: c.phone } : null,
-            items: (ord.items || []).map((it: any) => {
-              const prod = mockDb.get(it.product?._ref)
-              const vend = prod?.vendor?._ref ? mockDb.get(prod.vendor._ref) : null
-              return {
-                quantity: it.quantity,
-                product: prod ? { name: prod.name, vendor: vend ? { name: vend.name } : null } : null,
-              }
-            }),
-          }
-        })
-      }
-
-      if (query.includes('_type == "vendor" && !(_id in path("drafts.**")) && phone in $variants')) {
-        const variants: string[] = params.variants || []
-        const found = docs.find(
-          (d) => d._type === 'vendor' && !d._id.startsWith('drafts.') && variants.includes(d.phone)
-        )
-        return found ? { ...found } : null
-      }
-
-      if (query.includes('_type == "courier" && !(_id in path("drafts.**")) && phone in $variants')) {
-        const variants: string[] = params.variants || []
-        const found = docs.find(
-          (d) => d._type === 'courier' && !d._id.startsWith('drafts.') && variants.includes(d.phone)
-        )
-        return found ? { ...found } : null
-      }
-
-      if (
-        !query.includes('!(status in ["completed", "cancelled"])') &&
-        query.includes('status in ["completed", "cancelled"]')
-      ) {
-        const startMs = new Date(params.startOfDayIso || 0).getTime()
-        return docs
-          .filter((d) => {
-            if (d._type !== 'order' || d._id.startsWith('drafts.')) return false
-            if (!['completed', 'cancelled'].includes(d.status)) return false
-            if (params.courierId && d.courier?._ref !== params.courierId) return false
-            const ts = new Date(d.completedAt || d._updatedAt || d._createdAt || 0).getTime()
-            return ts >= startMs
-          })
-          .map((ord) => ({
-            ...ord,
-            items: (ord.items || []).map((it: any) => {
-              const prod = mockDb.get(it.product?._ref)
-              return {
-                quantity: it.quantity,
-                price: it.price,
-                note: it.note,
-                product: prod
-                  ? { _id: prod._id, name: prod.name, vendorId: prod.vendor?._ref }
-                  : null,
-              }
-            }),
-          }))
-      }
-
-      if (query.includes('!(status in ["completed", "cancelled"])')) {
-        return docs
-          .filter(
-            (d) =>
-              d._type === 'order' &&
-              !d._id.startsWith('drafts.') &&
-              d.status !== 'completed' &&
-              d.status !== 'cancelled'
-          )
-          .map((ord) => ({
-            ...ord,
-            items: (ord.items || []).map((it: any) => {
-              const prod = mockDb.get(it.product?._ref)
-              return {
-                quantity: it.quantity,
-                price: it.price,
-                product: prod
-                  ? { _id: prod._id, name: prod.name, vendorId: prod.vendor?._ref }
-                  : null,
-              }
-            }),
-          }))
-      }
-
-      if (query.includes('_type == "courier" && _id == $cid')) {
-        const found = mockDb.get(params.cid)
-        return found && found._type === 'courier' ? { ...found } : null
-      }
-
-      if (query.includes('_type == "courier"')) {
-        return docs
-          .filter((d) => d._type === 'courier' && !d._id.startsWith('drafts.'))
-          .map((d) => ({ ...d }))
-      }
-
-      if (query.includes('_type == "order" && orderNumber == $orderNumber')) {
-        const ord = docs.find(
-          (d) => d._type === 'order' && d.orderNumber === params.orderNumber
-        )
-        if (!ord) return null
-        const c = ord.courier?._ref ? mockDb.get(ord.courier._ref) : null
-        const hydratedItems = (ord.items || []).map((it: any) => {
-          const prod = mockDb.get(it.product?._ref)
-          const vend = prod?.vendor?._ref ? mockDb.get(prod.vendor._ref) : null
-          return {
-            quantity: it.quantity,
-            price: it.price,
-            product: prod
-              ? {
-                  _id: prod._id,
-                  name: prod.name,
-                  stock: prod.stock,
-                  vendorName: vend?.name,
-                  vendor: vend ? { _id: vend._id, name: vend.name, phone: vend.phone } : null,
-                }
-              : null,
-          }
-        })
-        return {
-          ...ord,
-          customerId: ord.customer?._ref,
-          courier: c ? { _id: c._id, name: c.name, phone: c.phone } : null,
-          items: hydratedItems,
-        }
-      }
-
-      if (query.includes('_type == "order" && _id == $cleanId')) {
-        return mockDb.get(params.cleanId) || null
-      }
-
-      if (query.includes('_type == "order" && _id == $id')) {
-        const ord = mockDb.get(params.id)
-        if (!ord) return null
-        const c = ord.courier?._ref ? mockDb.get(ord.courier._ref) : null
-        const hydratedItems = (ord.items || []).map((it: any) => {
-          const prod = mockDb.get(it.product?._ref)
-          const vend = prod?.vendor?._ref ? mockDb.get(prod.vendor._ref) : null
-          return {
-            quantity: it.quantity,
-            price: it.price,
-            product: prod
-              ? {
-                  _id: prod._id,
-                  name: prod.name,
-                  vendor: vend ? { _id: vend._id, name: vend.name, phone: vend.phone } : null,
-                }
-              : null,
-          }
-        })
-        return {
-          ...ord,
-          courier: c ? { _id: c._id, name: c.name, phone: c.phone } : null,
-          items: hydratedItems,
-        }
-      }
-
-      if (query.includes('_type == "vendor" && _id in path("drafts.**")')) {
-        return docs.filter((d) => d._type === 'vendor' && d._id.startsWith('drafts.'))
-      }
-
-      return docs
-    }),
-    create: vi.fn(async (doc: any) => {
-      const id = doc._id || `${doc._type}-${Math.random().toString(36).slice(2, 8)}`
-      const created = { ...doc, _id: id, _createdAt: new Date().toISOString() }
-      mockDb.set(id, created)
-      return created
-    }),
-    createOrReplace: vi.fn(async (doc: any) => {
-      mockDb.set(doc._id, { ...doc, _updatedAt: new Date().toISOString() })
-      return doc
-    }),
-    createIfNotExists: vi.fn(async (doc: any) => {
-      if (!mockDb.has(doc._id)) {
-        mockDb.set(doc._id, doc)
-      }
-      return doc
-    }),
-    delete: vi.fn(async (id: string) => {
-      mockDb.delete(id)
-      return { _id: id }
-    }),
-    patch: vi.fn((id: string) => {
-      const pendingSet: Record<string, any> = {}
-      const pendingInc: Record<string, number> = {}
-      const pendingUnset: string[] = []
-      let expectedRev: string | null = null
-      const chain = {
-        set: (fields: Record<string, any>) => {
-          Object.assign(pendingSet, fields)
-          return chain
-        },
-        ifRevisionId: (rev: string) => {
-          expectedRev = rev
-          return chain
-        },
-        unset: (fields: string[]) => {
-          pendingUnset.push(...fields)
-          return chain
-        },
-        setIfMissing: (fields: Record<string, any>) => {
-          const existing = mockDb.get(id) || {}
-          for (const [k, v] of Object.entries(fields)) {
-            if (existing[k] === undefined) pendingSet[k] = v
-          }
-          return chain
-        },
-        inc: (fields: Record<string, number>) => {
-          Object.assign(pendingInc, fields)
-          return chain
-        },
-        commit: async () => {
-          const existing = mockDb.get(id) || { _id: id }
-          if (expectedRev && existing._rev && expectedRev !== existing._rev) {
-            const err: any = new Error('Document revision mismatch')
-            err.statusCode = 409
-            throw err
-          }
-          const updated = { ...existing, ...pendingSet }
-          for (const key of pendingUnset) {
-            delete updated[key]
-          }
-          for (const [k, delta] of Object.entries(pendingInc)) {
-            updated[k] = (Number(updated[k]) || 0) + delta
-          }
-          mockDb.set(id, updated)
-          return updated
-        },
-      }
-      return chain
-    }),
-  }),
-}))
 
 // ---------------------------------------------------------------------------
 // Fase 2 (ADR-008): write-path order/customer/review pindah ke SQL (Drizzle).
@@ -430,6 +126,7 @@ vi.mock('next-sanity', () => ({
 // ---------------------------------------------------------------------------
 let simOrderSeq = 0
 let simRevSeq = 0
+let simCourierSeq = 0
 
 function findOrderDoc(orderNumber: string) {
   return Array.from(mockDb.values()).find(
@@ -525,6 +222,10 @@ function applyPatchToOrder(doc: any, updates: Record<string, any>) {
   if ('exceededFloatCash' in updates) doc.exceededFloatCash = !!updates.exceededFloatCash
   if ('estimatedPrepMinutes' in updates) doc.estimatedPrepMinutes = updates.estimatedPrepMinutes ?? null
   if ('estimatedDeliveryMinutes' in updates) doc.estimatedDeliveryMinutes = updates.estimatedDeliveryMinutes ?? null
+  if ('courierNotes' in updates) doc.courierNotes = updates.courierNotes ?? null
+  if ('refundNote' in updates) doc.refundNote = updates.refundNote ?? null
+  if ('refundedAt' in updates) doc.refundedAt = updates.refundedAt ?? null
+  if ('autoResolutionReason' in updates) doc.autoResolutionReason = updates.autoResolutionReason ?? null
   doc._rev = `rev-${++simRevSeq}`
   doc._updatedAt = new Date().toISOString()
 }
@@ -1076,6 +777,322 @@ vi.mock('@/db/orderRepository', () => ({
   },
 }))
 
+// Fase 4: aksi admin kini baca/tulis lewat repo Drizzle — mock di atas mockDb
+vi.mock('@/db/adminRepository', () => ({
+  fetchAdminOrderForAction: async (orderId: string | number) => {
+    const doc = mockDb.get(String(orderId))
+    if (!doc || doc._type !== 'order') return null
+    const courierDoc = doc.courier?._ref ? mockDb.get(doc.courier._ref) : null
+    const items = (doc.items || []).map((it: any) => {
+      const prod = it.product?._ref ? mockDb.get(it.product._ref) : null
+      const vend = prod?.vendor?._ref ? mockDb.get(prod.vendor._ref) : null
+      return {
+        quantity: it.quantity,
+        price: Number(it.price || 0),
+        note: it.note ?? null,
+        product: prod
+          ? {
+              _id: prod._id,
+              name: prod.name,
+              vendor: vend
+                ? {
+                    _id: vend._id,
+                    name: vend.name || '',
+                    phone: vend.phone || '',
+                    address: vend.address ?? null,
+                    latitude: typeof vend.latitude === 'number' ? vend.latitude : null,
+                    longitude: typeof vend.longitude === 'number' ? vend.longitude : null,
+                  }
+                : null,
+            }
+          : null,
+      }
+    })
+    return {
+      _id: doc._id,
+      _createdAt: doc._createdAt || new Date().toISOString(),
+      orderNumber: doc.orderNumber,
+      orderCategory: doc.orderCategory || 'product',
+      customerName: doc.customerName,
+      customerPhone: doc.customerPhone,
+      deliveryAddress: doc.deliveryAddress,
+      totalAmount: Number(doc.totalAmount || 0),
+      productSubtotal: doc.productSubtotal ?? null,
+      shippingFee: Number(doc.shippingFee || 0),
+      paymentMethod: doc.paymentMethod || 'cod',
+      paymentStatus: doc.paymentStatus || 'unpaid',
+      status: doc.status,
+      statusGuard: doc.status,
+      processingAt: doc.processingAt ?? null,
+      acceptedAt: doc.acceptedAt ?? null,
+      courierOfferedAt: doc.courierOfferedAt ?? null,
+      courierId: doc.courier?._ref ?? null,
+      courierPhone: courierDoc?.phone ?? null,
+      courierName: courierDoc?.name ?? null,
+      rejectedCourierIds: doc.rejectedCourierIds || [],
+      estimatedPrepMinutes: doc.estimatedPrepMinutes ?? null,
+      estimatedDeliveryMinutes: doc.estimatedDeliveryMinutes ?? null,
+      items,
+    }
+  },
+  fetchCourierForAdmin: async (courierId: string | number) => {
+    const doc = mockDb.get(String(courierId))
+    if (!doc || doc._type !== 'courier') return null
+    return {
+      _id: doc._id,
+      name: doc.name,
+      phone: doc.phone,
+      vehicleInfo: doc.vehicleInfo ?? null,
+      plateNumber: doc.plateNumber ?? null,
+      customFloatCash: doc.customFloatCash ?? null,
+    }
+  },
+  markCourierAssigned: async (courierId: string | number) => {
+    const doc = mockDb.get(String(courierId))
+    if (doc && doc._type === 'courier') {
+      doc.lastAssignedAt = new Date().toISOString()
+      mockDb.set(String(courierId), doc)
+    }
+  },
+  upsertCourier: async (input: any) => {
+    if (input._id) {
+      const doc = mockDb.get(String(input._id))
+      if (doc && doc._type === 'courier') {
+        if (input.name !== undefined) doc.name = input.name
+        if (input.phone !== undefined) doc.phone = input.phone
+        if (input.pin !== undefined && input.pin !== null) doc.pin = input.pin
+        if (input.isActive !== undefined) {
+          doc.isActive = input.isActive
+          doc.status = input.isActive ? 'active' : 'inactive'
+        }
+        if (input.statusMessage !== undefined) doc.statusMessage = input.statusMessage
+        if (input.vehicleInfo !== undefined) doc.vehicleInfo = input.vehicleInfo
+        if (input.plateNumber !== undefined) doc.plateNumber = input.plateNumber
+        mockDb.set(String(input._id), doc)
+      }
+      return String(input._id)
+    }
+    const id = `courier-sim-${++simCourierSeq}`
+    const active = input.isActive ?? true
+    mockDb.set(id, {
+      _id: id,
+      _type: 'courier',
+      name: input.name || '',
+      phone: input.phone || '',
+      pin: input.pin || '123456',
+      isActive: active,
+      status: active ? 'active' : 'inactive',
+      statusMessage: input.statusMessage ?? '',
+      vehicleInfo: input.vehicleInfo ?? null,
+      plateNumber: input.plateNumber ?? null,
+      createdAt: new Date().toISOString(),
+    })
+    return id
+  },
+  updateAppSettingsRow: async (updates: Record<string, unknown>) => {
+    const s: any = Array.from(mockDb.values()).find((d: any) => d._type === 'appSettings')
+    if (s) {
+      Object.assign(s, updates)
+      mockDb.set('appSettings', s)
+    }
+  },
+}))
+
+// Portal kurir/vendor (Fase 4): implementasi in-memory di atas mockDb
+function mapSimPortalOrder(ord: any) {
+  const courierDoc = ord.courier?._ref ? mockDb.get(ord.courier._ref) : null
+  return {
+    _id: ord._id,
+    orderNumber: ord.orderNumber,
+    orderCategory: ord.orderCategory || 'product',
+    customerName: ord.customerName,
+    customerPhone: ord.customerPhone,
+    deliveryAddress: ord.deliveryAddress,
+    paymentMethod: ord.paymentMethod,
+    paymentStatus: ord.paymentStatus,
+    status: ord.status,
+    courierOfferedAt: ord.courierOfferedAt ?? null,
+    serviceDate: ord.serviceDate ?? null,
+    _createdAt: ord._createdAt ?? null,
+    serviceNameSnapshot: ord.serviceNameSnapshot ?? null,
+    vendorNameSnapshot: ord.vendorNameSnapshot ?? null,
+    totalPrice: Number(ord.totalAmount || 0),
+    totalAmount: Number(ord.totalAmount || 0),
+    serviceItem: ord.serviceNameSnapshot
+      ? {
+          name: ord.serviceNameSnapshot,
+          price: Number(ord.totalAmount || 0),
+          vendorName: ord.vendorNameSnapshot ?? null,
+        }
+      : null,
+    courier: courierDoc
+      ? {
+          name: courierDoc.name,
+          phone: courierDoc.phone ?? null,
+          photoUrl: courierDoc.photo ?? null,
+          vehicleInfo: courierDoc.vehicleInfo ?? null,
+          plateNumber: courierDoc.plateNumber ?? null,
+        }
+      : null,
+    items: (ord.items || []).map((it: any) => {
+      const prod = it.product?._ref ? mockDb.get(it.product._ref) : null
+      const vend = prod?.vendor?._ref ? mockDb.get(prod.vendor._ref) : null
+      return {
+        quantity: it.quantity,
+        price: it.price ?? null,
+        note: it.note ?? null,
+        productNameSnapshot: it.productNameSnapshot ?? null,
+        vendorNameSnapshot: it.vendorNameSnapshot ?? null,
+        product: prod
+          ? {
+              _id: prod._id,
+              name: prod.name,
+              vendorId: prod.vendor?._ref ?? null,
+              vendorName: vend?.name ?? null,
+            }
+          : it.productNameSnapshot
+            ? {
+                _id: null,
+                name: it.productNameSnapshot,
+                vendorId: null,
+                vendorName: it.vendorNameSnapshot ?? null,
+              }
+            : null,
+      }
+    }),
+  }
+}
+
+function simOrderMatchesDay(ord: any, startIso: string) {
+  if (!['completed', 'cancelled'].includes(ord.status)) return false
+  const ts = new Date(ord.completedAt || ord._updatedAt || ord._createdAt || 0).getTime()
+  return ts >= new Date(startIso).getTime()
+}
+
+vi.mock('@/db/portalRepository', () => ({
+  fetchCourierByPhone: async (variants: string[]) => {
+    const found = Array.from(mockDb.values()).find(
+      (d: any) =>
+        d._type === 'courier' && !d._id.startsWith('drafts.') && variants.includes(d.phone)
+    )
+    if (!found) return null
+    return {
+      _id: found._id,
+      name: found.name,
+      phone: found.phone,
+      pin: found.pin ?? null,
+      isActive: found.isActive !== false,
+      status: found.status || 'active',
+      statusMessage: found.statusMessage ?? null,
+      customFloatCash: found.customFloatCash ?? null,
+      isSettlementBlocked: !!found.isSettlementBlocked,
+      settlementBlockedReason: found.settlementBlockedReason ?? null,
+      lastSettledAt: found.lastSettledAt ?? null,
+      ratingAvg: Number(found.ratingAvg ?? 0),
+      ratingCount: found.ratingCount ?? 0,
+    }
+  },
+  fetchCourierPortal: async (courierId: string | number) => {
+    const doc = mockDb.get(String(courierId))
+    if (!doc || doc._type !== 'courier') return null
+    return {
+      _id: doc._id,
+      name: doc.name,
+      phone: doc.phone,
+      isActive: doc.isActive !== false,
+      status: doc.status || 'active',
+      statusMessage: doc.statusMessage ?? null,
+      customFloatCash: doc.customFloatCash ?? null,
+      isSettlementBlocked: !!doc.isSettlementBlocked,
+      settlementBlockedReason: doc.settlementBlockedReason ?? null,
+      lastSettledAt: doc.lastSettledAt ?? null,
+      ratingAvg: Number(doc.ratingAvg ?? 0),
+      ratingCount: doc.ratingCount ?? 0,
+    }
+  },
+  updateCourierPortalStatus: async (courierId: string | number, data: { isActive: boolean; statusMessage?: string }) => {
+    const doc = mockDb.get(String(courierId))
+    if (doc && doc._type === 'courier') {
+      doc.isActive = data.isActive
+      doc.status = data.isActive ? 'active' : 'inactive'
+      doc.statusMessage = data.statusMessage || ''
+      mockDb.set(String(courierId), doc)
+    }
+  },
+  fetchCourierPortalOrders: async () =>
+    Array.from(mockDb.values())
+      .filter(
+        (d: any) =>
+          d._type === 'order' && !d._id.startsWith('drafts.') &&
+          d.status !== 'completed' && d.status !== 'cancelled'
+      )
+      .map(mapSimPortalOrder),
+  fetchCourierFinanceData: async () => ({
+    customFloatCash: null,
+    isSettlementBlocked: false,
+    settlementBlockedReason: null,
+    openOrders: [],
+    openSettlements: [],
+  }),
+  fetchCourierTodayOrders: async (courierId: string | number, startIso: string) =>
+    Array.from(mockDb.values())
+      .filter(
+        (d: any) =>
+          d._type === 'order' &&
+          !d._id.startsWith('drafts.') &&
+          d.courier?._ref === String(courierId) &&
+          simOrderMatchesDay(d, startIso)
+      )
+      .map(mapSimPortalOrder),
+  fetchVendorByPhone: async (variants: string[]) => {
+    const found = Array.from(mockDb.values()).find(
+      (d: any) =>
+        d._type === 'vendor' && !d._id.startsWith('drafts.') && variants.includes(d.phone)
+    )
+    if (!found) return null
+    return {
+      _id: found._id,
+      name: found.name,
+      phone: found.phone,
+      pin: found.pin ?? null,
+      description: found.description ?? null,
+      isOpen: found.isOpen !== false,
+      closingMessage: found.closingMessage ?? null,
+      businessType: found.businessType || 'product',
+      latitude: typeof found.latitude === 'number' ? found.latitude : null,
+      longitude: typeof found.longitude === 'number' ? found.longitude : null,
+      ratingAvg: Number(found.ratingAvg ?? 0),
+      ratingCount: found.ratingCount ?? 0,
+      slug: found.slug ?? '',
+    }
+  },
+  fetchVendorPortal: async () => null,
+  updateVendorPortalProfile: async () => {},
+  fetchVendorPortalOrders: async () =>
+    Array.from(mockDb.values())
+      .filter(
+        (d: any) =>
+          d._type === 'order' && !d._id.startsWith('drafts.') &&
+          d.status !== 'completed' && d.status !== 'cancelled'
+      )
+      .map(mapSimPortalOrder),
+  fetchVendorTodayOrders: async (_vendorId: string | number, startIso: string) =>
+    Array.from(mockDb.values())
+      .filter(
+        (d: any) =>
+          d._type === 'order' && !d._id.startsWith('drafts.') && simOrderMatchesDay(d, startIso)
+      )
+      .map(mapSimPortalOrder),
+  fetchVendorProducts: async () => [],
+  fetchVendorServices: async () => [],
+  getCatalogVendorId: async () => null,
+  createVendorProduct: async () => 'sim-product',
+  createVendorService: async () => 'sim-service',
+  patchVendorProduct: async () => {},
+  patchVendorService: async () => {},
+  deleteVendorCatalogEntry: async () => ({ success: true }),
+}))
+
 // getAppSettings baca dari mockDb (registrasi vendor/kurir pakai settings dinamis)
 vi.mock('@/db/queries', async () => {
   const actual = await vi.importActual<typeof import('@/db/queries')>('@/db/queries')
@@ -1147,14 +1164,7 @@ describe('Factual E2E Simulation: Admin Center, Dynamic QRIS, Courier Sync & Wha
     resetSimulationState()
   })
 
-  it('1. Syncs Admin Settings (Admin Phone, PIN, Shipping Fee & Dynamic QRIS) with Zero-Drafts', async () => {
-    // Simulate a leftover draft in Sanity Studio
-    mockDb.set('drafts.appSettings', {
-      _id: 'drafts.appSettings',
-      _type: 'appSettings',
-      adminPhone: '0800000000',
-    })
-
+  it('1. Syncs Admin Settings (Admin Phone, PIN, Shipping Fee & Dynamic QRIS) tanpa konsep draft', async () => {
     const saveRes = await saveAppSettings({
       siteName: 'PAWON PONDOKREJO',
       adminPhone: '081199988877',
@@ -1168,8 +1178,8 @@ describe('Factual E2E Simulation: Admin Center, Dynamic QRIS, Courier Sync & Wha
     })
 
     expect(saveRes.success).toBe(true)
-    // Draft must be purged automatically
-    expect(mockDb.has('drafts.appSettings')).toBe(false)
+    // MySQL: tidak ada konsep draft Sanity — settings tersimpan di baris app_settings
+    expect(mockDb.get('appSettings').adminPin).toBe('77889')
 
     // Dynamic PIN verification reflects new PIN immediately
     const oldPinCheck = await verifyAdminPin('12341')
@@ -1710,8 +1720,8 @@ describe('Factual E2E Simulation: Admin Center, Dynamic QRIS, Courier Sync & Wha
     expect(acceptSecondAfterDelivered.success).toBe(true)
 
     // e) Poin 2: Admin direct-assign cuts queue before courierOfferedAt timeout & clears courierOfferedAt
-    mockDb.set('courier-backup', {
-      _id: 'courier-backup',
+    mockDb.set('901', {
+      _id: '901',
       _type: 'courier',
       name: 'Kurir Pengganti',
       phone: '081987654321',
@@ -1745,13 +1755,13 @@ describe('Factual E2E Simulation: Admin Center, Dynamic QRIS, Courier Sync & Wha
     const directRes = await adminDirectAssignCourier({
       orderId: 'ord-cut-queue',
       orderNumber: 'ORD-CUTQ',
-      courierId: 'courier-backup',
+      courierId: '901',
       courierNotes: 'Order darurat langsung antar',
     })
     expect(directRes.success).toBe(true)
     const cutOrd = mockDb.get('ord-cut-queue')
     expect(cutOrd.status).toBe('accepted')
-    expect(cutOrd.courier?._ref).toBe('courier-backup')
+    expect(cutOrd.courier?._ref).toBe('901')
     expect(cutOrd.courierOfferedAt).toBeNull()
     expect(cutOrd.courierNotes).toBe('Order darurat langsung antar')
 
@@ -1790,7 +1800,7 @@ describe('Factual E2E Simulation: Admin Center, Dynamic QRIS, Courier Sync & Wha
       orderNumber: 'ORD-KELOLA',
       status: 'processing',
       paymentStatus: 'unpaid',
-      courierId: 'courier-backup',
+      courierId: '901',
       courierNotes: 'Ganti manual',
     })
     expect(mockDb.get('ord-kelola').courierOfferedAt).toBeNull()
@@ -1809,7 +1819,7 @@ describe('Factual E2E Simulation: Admin Center, Dynamic QRIS, Courier Sync & Wha
       productSubtotal: 36000,
       status: 'completed',
       completedAt: '2026-12-09T06:00:00.000Z',
-      courier: { _type: 'reference', _ref: 'courier-backup' },
+      courier: { _type: 'reference', _ref: '901' },
       items: [
         { quantity: 2, price: 18000, product: { _type: 'reference', _ref: 'product-1' } },
       ],
@@ -1826,7 +1836,7 @@ describe('Factual E2E Simulation: Admin Center, Dynamic QRIS, Courier Sync & Wha
       productSubtotal: 18000,
       status: 'cancelled',
       _updatedAt: '2026-12-09T07:00:00.000Z',
-      courier: { _type: 'reference', _ref: 'courier-backup' },
+      courier: { _type: 'reference', _ref: '901' },
       items: [
         { quantity: 1, price: 18000, product: { _type: 'reference', _ref: 'product-1' } },
       ],
@@ -1839,7 +1849,7 @@ describe('Factual E2E Simulation: Admin Center, Dynamic QRIS, Courier Sync & Wha
     expect(vHist.summary?.cancelledCount).toBe(1)
     expect(vHist.summary?.totalRevenue).toBe(36000)
 
-    const cHist = await getCourierDailyHistory('courier-backup', nowRef)
+    const cHist = await getCourierDailyHistory('901', nowRef)
     expect(cHist.success).toBe(true)
     expect(cHist.data).toHaveLength(2)
     const doneRow = cHist.data!.find((r: any) => r.orderNumber === 'ORD-HIST1')

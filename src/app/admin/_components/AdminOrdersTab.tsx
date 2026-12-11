@@ -705,7 +705,7 @@ export default function AdminOrdersTab({
   const handleDeleteOrder = async (order: any) => {
     if (!confirm(`Hapus pesanan ${order.orderNumber} secara permanen?`)) return
     setBusyOrderId(order._id)
-    const res = await adminDeleteDocument(order._id)
+    const res = await adminDeleteDocument(order._id, 'order')
     setBusyOrderId(null)
     if (res.success) await onRefresh()
     else alert(res.error)

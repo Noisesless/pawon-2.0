@@ -6,7 +6,7 @@ import {
   buildCourierOfferMessage,
   buildBuyerStatusMessage,
   __resetWhatsAppStateForTesting,
-} from '@/sanity/lib/whatsapp'
+} from '@/lib/whatsapp'
 import { notifyVendorsGrouped } from '@/lib/orderNotifications'
 
 describe('Order Item Note Helpers & Multi-Vendor Isolation', () => {

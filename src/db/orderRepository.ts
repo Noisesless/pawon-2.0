@@ -263,6 +263,8 @@ const PATCHABLE_COLUMNS: Record<string, string> = {
   completedAt: 'completed_at',
   cancellationReason: 'cancellation_reason',
   refundRequestedAt: 'refund_requested_at',
+  refundNote: 'refund_note',
+  refundedAt: 'refunded_at',
   productSubtotal: 'product_subtotal',
   courierCommissionAmount: 'courier_commission_amount',
   kalurahanFeeAmount: 'kalurahan_fee_amount',
@@ -289,7 +291,7 @@ function toDbValue(key: string, value: unknown): unknown {
     return value === null ? null : String(value)
   }
   if (
-    ['courierOfferedAt', 'processingAt', 'acceptedAt', 'deliveringAt', 'deliveredAt', 'completedAt', 'refundRequestedAt'].includes(key)
+    ['courierOfferedAt', 'processingAt', 'acceptedAt', 'deliveringAt', 'deliveredAt', 'completedAt', 'refundRequestedAt', 'refundedAt'].includes(key)
   ) {
     return value === null ? null : dt(String(value)) ?? new Date(String(value))
   }
@@ -1543,6 +1545,39 @@ export async function updateSopLastRunAt(ranAt: Date): Promise<void> {
     .update(appSettings)
     .set({ sopLastRunAt: ranAt })
     .where(eq(appSettings.id, 1))
+}
+
+// ---------------------------------------------------------------------------
+// Gateway WhatsApp (Fonnte): token & webhook URL dikelola dari menu Admin
+// ---------------------------------------------------------------------------
+
+export async function getFonnteSettings(): Promise<{
+  token: string | null
+  webhookUrl: string | null
+}> {
+  const [row] = await db
+    .select({
+      fonnteToken: appSettings.fonnteToken,
+      fonnteWebhookUrl: appSettings.fonnteWebhookUrl,
+    })
+    .from(appSettings)
+    .where(eq(appSettings.id, 1))
+    .limit(1)
+  return {
+    token: row?.fonnteToken ?? null,
+    webhookUrl: row?.fonnteWebhookUrl ?? null,
+  }
+}
+
+export async function updateFonnteSettings(input: {
+  token?: string | null
+  webhookUrl?: string | null
+}): Promise<void> {
+  const updates: Record<string, string | null> = {}
+  if (input.token !== undefined) updates.fonnteToken = input.token || null
+  if (input.webhookUrl !== undefined) updates.fonnteWebhookUrl = input.webhookUrl || null
+  if (Object.keys(updates).length === 0) return
+  await db.update(appSettings).set(updates).where(eq(appSettings.id, 1))
 }
 
 // ---------------------------------------------------------------------------

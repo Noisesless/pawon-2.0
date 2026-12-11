@@ -12,19 +12,14 @@
   "dependencies": {
     "@ducanh2912/next-pwa": "^10.2.9",
     "@portabletext/react": "^6.2.0",
-    "@sanity/icons": "^3.7.4",
-    "@sanity/vision": "^5.25.1",
     "drizzle-orm": "^0.45.4",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.16.0",
     "mysql2": "^3.26.6",
     "next": "^16.5.1",
-    "next-sanity": "^12.4.5",
     "qrcode.react": "^4.2.0",
     "react": "19.2.4",
-    "react-dom": "19.2.4",
-    "sanity": "^5.25.1",
-    "styled-components": "^6.7.0"
+    "react-dom": "19.2.4"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
