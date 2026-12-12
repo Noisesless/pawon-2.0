@@ -716,3 +716,20 @@ export async function sendWhatsAppNotification(target: string, message: string) 
     return { success: false, error: 'Gagal menghubungi server Fonnte.' }
   }
 }
+
+/**
+ * Kirim log informasi ke admin HANYA jika toggle `is_admin_wa_log_enabled` aktif.
+ * Dipakai untuk log progres non-kritis (checkout/accepted/shipped/dll) yang sudah
+ * tersedia di panel admin — menghemat kuota Fonnte secara default (toggle OFF).
+ * Pesan kritis (verifikasi QRIS, refund, penugasan kurir) TIDAK melewati helper ini.
+ */
+export async function sendAdminLogNotification(
+  target: string,
+  message: string,
+  isEnabled: boolean
+) {
+  if (!isEnabled) {
+    return { success: true, skipped: true as const }
+  }
+  return sendWhatsAppNotification(target, message)
+}

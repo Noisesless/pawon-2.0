@@ -37,6 +37,7 @@ export interface SopEvaluationResult {
   config: SopConfig
   candidates: SopCandidate[]
   courierSkippedCount?: number
+  courierReassignedCount?: number
   counts: {
     cancelPending: number
     completeDelivered: number

@@ -3,6 +3,7 @@
 // dipakai komponen client (AdminFinanceTab) tanpa menarik driver mysql2.
 import {
   sendWhatsAppNotification,
+  sendAdminLogNotification,
   buildSettlementNotificationMessage,
 } from '@/lib/whatsapp'
 import { getAppSettings } from '@/db/queries'
@@ -159,7 +160,7 @@ export async function syncDailyCourierSettlements(options?: {
         await sendWhatsAppNotification(courier.phone, msg).catch(() => {})
       }
 
-      await sendWhatsAppNotification(
+      await sendAdminLogNotification(
         adminPhone,
         buildSettlementNotificationMessage({
           kind: 'admin_daily_summary',
@@ -173,7 +174,8 @@ export async function syncDailyCourierSettlements(options?: {
           netContinueNextDay: summary.netContinueNextDay,
           netFullClose: summary.netFullClose,
           maxDelayHours: config.maxSettlementDelayHours,
-        })
+        }),
+        rawSettings.isAdminWaLogEnabled === true
       ).catch(() => {})
     }
 

@@ -61,9 +61,8 @@ export async function createServiceOrder(data: {
     const orderId = created.orderId
 
     try {
-      const { formatServiceOrderMessage, sendWhatsAppNotification } = await import(
-        '@/lib/whatsapp'
-      )
+      const { formatServiceOrderMessage, sendWhatsAppNotification, sendAdminLogNotification } =
+        await import('@/lib/whatsapp')
 
       const settings = await getAppSettings()
       const adminPhone = settings?.adminPhone || '+62895325586281'
@@ -79,10 +78,11 @@ export async function createServiceOrder(data: {
         service.price
       )
 
-      // Log bersih untuk Admin (tanpa emoji)
-      await sendWhatsAppNotification(
+      // Log bersih untuk Admin (tanpa emoji) — digunting bila toggle log WA admin OFF
+      await sendAdminLogNotification(
         adminPhone,
-        `${waMessage}\n*LOG PEMESANAN JASA*\nPemesanan jasa ini sudah diteruskan langsung ke penyedia jasa (${service.vendor?.name || 'Mitra Jasa'}).`
+        `${waMessage}\n*LOG PEMESANAN JASA*\nPemesanan jasa ini sudah diteruskan langsung ke penyedia jasa (${service.vendor?.name || 'Mitra Jasa'}).`,
+        settings?.isAdminWaLogEnabled === true
       )
 
       // Kirim tombol Sanggup / Tolak ke Penyedia Jasa

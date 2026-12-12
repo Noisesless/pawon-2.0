@@ -19,6 +19,8 @@ function resetSimulationState() {
     defaultShippingFee: 5000,
     isMaintenance: false,
     isQrisEnabled: true,
+    // Simulasi mode audit: log progres admin tetap terkirim agar alur penuh terverifikasi
+    isAdminWaLogEnabled: true,
     qrisMerchantName: 'PAWON PONDOKREJO',
     qrisNmid: 'ID1026574925990',
     qrisStaticPayload: DEFAULT_PAWON_STATIC_QRIS,
@@ -89,6 +91,16 @@ vi.mock('@/lib/whatsapp', async () => {
       waOutbox.push({ target: clean, message })
       return { success: true }
     }),
+    // Mengikuti perilaku asli: log info admin hanya terkirim bila toggle aktif
+    sendAdminLogNotification: vi.fn(
+      async (target: string, message: string, isEnabled: boolean) => {
+        if (!isEnabled) return { success: true, skipped: true }
+        let clean = target.replace(/\D/g, '')
+        if (clean.startsWith('0')) clean = '62' + clean.slice(1)
+        waOutbox.push({ target: clean, message })
+        return { success: true }
+      }
+    ),
   }
 })
 
@@ -1121,6 +1133,7 @@ vi.mock('@/db/queries', async () => {
         shippingExtraFeePerKm: Number(s?.shippingExtraFeePerKm ?? 0),
         shippingMaxFee: Number(s?.shippingMaxFee ?? 0),
         isSopAutoEnabled: s?.isSopAutoEnabled !== false,
+        isAdminWaLogEnabled: s?.isAdminWaLogEnabled === true,
         sopPendingCancelHours: Number(s?.sopPendingCancelHours ?? 0),
         sopStuckWarningHours: Number(s?.sopStuckWarningHours ?? 0),
         sopDeliveredCompleteHours: Number(s?.sopDeliveredCompleteHours ?? 0),
@@ -1261,6 +1274,7 @@ describe('Factual E2E Simulation: Admin Center, Dynamic QRIS, Courier Sync & Wha
       defaultShippingFee: 5000,
       isMaintenance: false,
       isQrisEnabled: true,
+      isAdminWaLogEnabled: true,
       qrisMerchantName: 'PAWON PONDOKREJO',
       qrisNmid: 'ID1026574925990',
       qrisStaticPayload: DEFAULT_PAWON_STATIC_QRIS,

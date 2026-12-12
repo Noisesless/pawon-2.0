@@ -1,5 +1,6 @@
 import {
   sendWhatsAppNotification,
+  sendAdminLogNotification,
   buildAdminProgressLogMessage,
   buildAdminRefundAlertMessage,
   buildCourierOfferMessage,
@@ -8,6 +9,7 @@ import {
 import { getAppSettings } from '@/db/queries'
 import {
   fetchOfferedCourierOrders,
+  fetchUnassignedCourierOrders,
   fetchPendingQrisOrders,
   fetchSopOpenOrders,
   claimCourierTimeoutSkip,
@@ -137,14 +139,15 @@ export async function runCourierTimeoutCheck(options: {
 
       const noteText = `${currentCourierName} tidak merespons (${timeoutMinutes} menit), tugas dialihkan ke ${rrNext.courier.name}.`
       alerts.push(`${ord.orderNumber}: ${noteText}`)
-      await sendWhatsAppNotification(
+      await sendAdminLogNotification(
         adminPhone,
         buildAdminProgressLogMessage({
           orderNumber: ord.orderNumber,
           customerName: ord.customerName,
           stageLabel: 'Pengalihan Otomatis Antrean Kurir',
           detail: noteText,
-        })
+        }),
+        rawSettings.isAdminWaLogEnabled === true
       )
     } else {
       const isPaidQris =
@@ -168,6 +171,107 @@ export async function runCourierTimeoutCheck(options: {
   }
 
   return { skippedCount, alerts }
+}
+
+/**
+ * Sweep penugasan ulang: order `processing` tanpa kurir (mis. saat semua kurir
+ * sibuk/tidak aktif saat checkout) dicoba ditugaskan kembali ke kurir giliran
+ * yang tersedia. Mencegah order menunggu 48 jam lalu batal otomatis karena
+ * kebetulan tidak ada kurir kosong di momen checkout.
+ */
+export async function runCourierReassignSweep(options: {
+  dryRun?: boolean
+  nowMs?: number
+} = {}): Promise<{ assignedCount: number }> {
+  const { dryRun = false, nowMs = Date.now() } = options
+  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://pawon.pondokrejo.id'
+
+  const rawSettings = await getAppSettings()
+  if (rawSettings.isSopAutoEnabled === false) return { assignedCount: 0 }
+
+  const adminPhone = rawSettings.adminPhone || '+62895325586281'
+
+  const unassignedOrders = await fetchUnassignedCourierOrders()
+  let assignedCount = 0
+
+  for (const ord of unassignedOrders) {
+    const vendorOrigins = (ord.items || [])
+      .map((i) => i.product?.vendor)
+      .filter(Boolean)
+
+    const rr = await pickNextRoundRobinCourierSql(ord.rejectedCourierIds, undefined, {
+      vendorPoints: vendorOrigins as any,
+    })
+    if (!rr.courier) continue
+
+    if (dryRun) {
+      assignedCount++
+      continue
+    }
+
+    const nowIso = new Date(nowMs).toISOString()
+    const res = await patchOrder(
+      ord._id,
+      { courierId: rr.courier._id, courierOfferedAt: nowIso },
+      'processing'
+    )
+    if (!res.ok) continue
+
+    await sendWhatsAppNotification(
+      rr.courier.phone,
+      buildCourierOfferMessage({
+        baseUrl,
+        orderNumber: ord.orderNumber,
+        courierId: rr.courier._id,
+        courierName: rr.courier.name,
+        customerName: ord.customerName,
+        deliveryAddress: ord.deliveryAddress,
+        paymentMethod: ord.paymentMethod === 'qris' ? 'qris' : 'cod',
+        totalAmount: ord.totalAmount,
+        sellerSubtotal: ord.productSubtotal ?? undefined,
+        items: (ord.items || []).map((i: any) => ({
+          name: i.product?.name || 'Produk',
+          quantity: i.quantity,
+          price: i.price,
+          note: i.note ?? undefined,
+          vendorName: i.product?.vendor?.name,
+          vendorAddress: i.product?.vendor?.address,
+          vendorPhone: i.product?.vendor?.phone,
+          vendorLat: i.product?.vendor?.latitude ?? null,
+          vendorLng: i.product?.vendor?.longitude ?? null,
+        })),
+        notice: 'Penugasan otomatis: kurir tersedia setelah pesanan masuk.',
+      })
+    )
+
+    if (ord.customerPhone) {
+      await sendWhatsAppNotification(
+        ord.customerPhone,
+        buildBuyerStatusMessage({
+          baseUrl,
+          orderNumber: ord.orderNumber,
+          customerName: ord.customerName,
+          headline: 'KURIR TELAH DITUGASKAN',
+          body: `Pesanan Anda kini telah ditugaskan ke kurir (${rr.courier.name}) dan menunggu konfirmasi pengantaran. Terima kasih atas kesabarannya.`,
+        })
+      )
+    }
+
+    await sendAdminLogNotification(
+      adminPhone,
+      buildAdminProgressLogMessage({
+        orderNumber: ord.orderNumber,
+        customerName: ord.customerName,
+        stageLabel: 'Penugasan Kurir Otomatis',
+        detail: `Order tanpa kurir berhasil ditugaskan ke ${rr.courier.name} oleh sweep otomatis.`,
+      }),
+      rawSettings.isAdminWaLogEnabled === true
+    )
+
+    assignedCount++
+  }
+
+  return { assignedCount }
 }
 
 /**
@@ -324,6 +428,9 @@ export async function runOrderSopEvaluation(options: {
   // 1. Cek antrean kurir yang melewati batas menit respons lebih dulu
   const courierSkipRes = await runCourierTimeoutCheck({ dryRun, nowMs })
 
+  // 1b. Sweep penugasan ulang order processing tanpa kurir
+  const reassignRes = await runCourierReassignSweep({ dryRun, nowMs })
+
   // 2. Cek pesanan yang melewati batas waktu jam penyelesaian/pembatalan
   const openOrders = await fetchSopOpenOrders()
 
@@ -423,9 +530,10 @@ export async function runOrderSopEvaluation(options: {
         .slice(0, 10)
         .map((c) => `- ${c.orderNumber} (${c.customerName}): ${getHumanActionSummary(c)}`)
         .join('\n')
-      await sendWhatsAppNotification(
+      await sendAdminLogNotification(
         config.adminPhone,
-        `*PAWON PONDOKREJO - RINGKASAN PENUTUPAN OTOMATIS*\n--------------------------------\nTerdapat ${recentClosed.length} pesanan yang melewati batas waktu dan ditutup otomatis:\n${summaryLines}`
+        `*PAWON PONDOKREJO - RINGKASAN PENUTUPAN OTOMATIS*\n--------------------------------\nTerdapat ${recentClosed.length} pesanan yang melewati batas waktu dan ditutup otomatis:\n${summaryLines}`,
+        rawSettings.isAdminWaLogEnabled === true
       )
       waSent++
     }
@@ -452,6 +560,7 @@ export async function runOrderSopEvaluation(options: {
     config,
     candidates,
     courierSkippedCount: courierSkipRes.skippedCount,
+    courierReassignedCount: reassignRes.assignedCount,
     counts: {
       cancelPending,
       completeDelivered,

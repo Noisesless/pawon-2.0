@@ -45,6 +45,7 @@ interface AdminSettingsQrisTabProps {
     qrisNmid: string
     qrisStaticPayload: string
     isSopAutoEnabled?: boolean
+    isAdminWaLogEnabled?: boolean
     sopPendingCancelHours?: number
     sopStuckWarningHours?: number
     sopDeliveredCompleteHours?: number
@@ -890,6 +891,57 @@ export default function AdminSettingsQrisTab({
                   className="px-4 py-2 rounded-xl bg-[var(--vibe-text-main)] text-white text-xs font-black"
                 >
                   Simpan Aturan
+                </button>
+              </div>
+            </div>
+
+            {/* Card 4: Log WhatsApp Admin (Penghemat Kuota) */}
+            <div className="bg-[var(--vibe-surface)] p-6 rounded-2xl border border-[var(--vibe-border)] space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2 rounded-xl bg-[var(--vibe-accent-2-lt)] text-emerald-700">
+                    <MessageCircle className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-black text-[var(--vibe-text-main)]">
+                      Log WhatsApp ke Admin
+                    </h3>
+                    <p className="text-xs font-bold text-[var(--vibe-text-sub)]">
+                      Hemat kuota: progres pesanan cukup dilihat di Pusat Kendali
+                    </p>
+                  </div>
+                </div>
+
+                <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[var(--vibe-surface-sub)] text-xs font-black cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.isAdminWaLogEnabled === true}
+                    onChange={(e) =>
+                      updateForm((prev) => ({
+                        ...prev,
+                        isAdminWaLogEnabled: e.target.checked,
+                      }))
+                    }
+                  />
+                  <span>
+                    {form.isAdminWaLogEnabled === true ? 'Aktif' : 'Hemat (Nonaktif)'}
+                  </span>
+                </label>
+              </div>
+
+              <p className="text-xs font-bold text-[var(--vibe-text-sub)] leading-relaxed">
+                {form.isAdminWaLogEnabled === true
+                  ? 'Semua progres pesanan (checkout, kurir menerima tugas, diantar, tiba, tutup buku) dikirim ke admin. Boros kuota, pakai hanya saat butuh audit penuh.'
+                  : 'Hanya pesan kritis yang dikirim: verifikasi QRIS, refund, penugasan kurir manual, serta semua notifikasi pembeli, penjual, dan kurir. Riwayat lengkap tetap ada di Pusat Kendali.'}
+              </p>
+
+              <div className="flex justify-end pt-2 border-t border-[var(--vibe-border)]">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="px-4 py-2 rounded-xl bg-[var(--vibe-text-main)] text-white text-xs font-black"
+                >
+                  Simpan Pengaturan
                 </button>
               </div>
             </div>

@@ -7,6 +7,7 @@ import { CartItem } from '@/context/CartContext'
 import {
   formatOrderMessage,
   sendWhatsAppNotification,
+  sendAdminLogNotification,
   buildAdminCodLogMessage,
   buildAdminQrisVerifyMessage,
   buildAdminProgressLogMessage,
@@ -400,14 +401,27 @@ export async function createOrder(
             items: enrichedItems,
           })
           await sendWhatsAppNotification(roundRobinResult.courier.phone, courierMsg)
-        }
 
-        const adminLogMsg = buildAdminCodLogMessage({
-          baseMessage: baseOrderMessage,
-          courierName: roundRobinResult.courier?.name || null,
-          sellerNames,
-        })
-        await sendWhatsAppNotification(adminPhone, adminLogMsg)
+          const adminLogMsg = buildAdminCodLogMessage({
+            baseMessage: baseOrderMessage,
+            courierName: roundRobinResult.courier.name,
+            sellerNames,
+          })
+          await sendAdminLogNotification(adminPhone, adminLogMsg, settings?.isAdminWaLogEnabled === true)
+        } else {
+          // Alert kritis: semua kurir sibuk/tidak aktif saat checkout — admin wajib tahu
+          const itemsSummary = items
+            .map((i) => `- ${i.name} x${i.quantity}`)
+            .join('\n')
+          const noCourierAlert = buildAdminProgressLogMessage({
+            orderNumber,
+            customerName: formData.name,
+            stageLabel: 'PERLU TUGAS KURIR MANUAL',
+            detail: `Pesanan COD Rp${effectiveTotalAmount.toLocaleString('id-ID')} (${formData.name}) belum ada kurir yang bisa menerima giliran otomatis. Tugaskan kurir via Dasbor Admin; sweep otomatis akan menugaskan kurir begitu tersedia.`,
+            itemsSummary,
+          })
+          await sendWhatsAppNotification(adminPhone, noCourierAlert)
+        }
       }
     }
 
@@ -636,17 +650,30 @@ export async function updateOrderStatus(
       }
 
       // Log WA ke Admin (tanpa link)
-      const adminLog = buildAdminProgressLogMessage({
-        orderNumber,
-        customerName: order.customerName,
-        stageLabel:
-          newStatus === 'paid'
-            ? 'Pembayaran QRIS Terverifikasi & Diteruskan Otomatis'
-            : 'Pesanan COD Diteruskan Otomatis',
-        detail: `Penjual: ${sellerNames.join(', ') || '-'}. Kurir giliran: ${rr.courier?.name || 'Belum ada kurir aktif'}.`,
-        itemsSummary: itemsText,
-      })
-      await sendWhatsAppNotification(adminPhone, adminLog)
+      if (rr.courier) {
+        // Log info progres — digunting bila toggle admin WA log OFF
+        const adminLog = buildAdminProgressLogMessage({
+          orderNumber,
+          customerName: order.customerName,
+          stageLabel:
+            newStatus === 'paid'
+              ? 'Pembayaran QRIS Terverifikasi & Diteruskan Otomatis'
+              : 'Pesanan COD Diteruskan Otomatis',
+          detail: `Penjual: ${sellerNames.join(', ') || '-'}. Kurir giliran: ${rr.courier.name}.`,
+          itemsSummary: itemsText,
+        })
+        await sendAdminLogNotification(adminPhone, adminLog, settings?.isAdminWaLogEnabled === true)
+      } else {
+        // Kritis: tidak ada kurir tersedia — selalu kirim (butuh aksi admin)
+        const adminLog = buildAdminProgressLogMessage({
+          orderNumber,
+          customerName: order.customerName,
+          stageLabel: 'PERLU TUGAS KURIR MANUAL',
+          detail: `Penjual: ${sellerNames.join(', ') || '-'}. Belum ada kurir aktif — sweep otomatis akan menugaskan begitu kurir tersedia; atau tugaskan manual via Dasbor Admin.`,
+          itemsSummary: itemsText,
+        })
+        await sendWhatsAppNotification(adminPhone, adminLog)
+      }
 
       return { success: true }
     }
@@ -711,7 +738,7 @@ export async function updateOrderStatus(
           stageLabel: 'Pengalihan Kurir Otomatis',
           detail: `${prevCourierName} menolak tugas. Giliran dialihkan ke ${rrNext.courier.name}.`,
         })
-        await sendWhatsAppNotification(adminPhone, adminLog)
+        await sendAdminLogNotification(adminPhone, adminLog, settings?.isAdminWaLogEnabled === true)
 
         return {
           success: true,
@@ -843,14 +870,15 @@ export async function updateOrderStatus(
         })
       )
 
-      await sendWhatsAppNotification(
+      await sendAdminLogNotification(
         adminPhone,
         buildAdminProgressLogMessage({
           orderNumber,
           customerName: order.customerName,
           stageLabel: 'Kurir Menerima Tugas',
           detail: `${activeCourierName} menerima tugas dan sedang menjemput pesanan ke penjual.`,
-        })
+        }),
+        settings?.isAdminWaLogEnabled === true
       )
 
       return { success: true }
@@ -924,7 +952,7 @@ export async function updateOrderStatus(
         })
       )
 
-      await sendWhatsAppNotification(
+      await sendAdminLogNotification(
         adminPhone,
         buildAdminProgressLogMessage({
           orderNumber,
@@ -935,7 +963,8 @@ export async function updateOrderStatus(
           detail: stillWaitingCourier
             ? `Penjual sudah menyiapkan barang. Penawaran masih menunggu konfirmasi ${activeCourierName}.`
             : `${note || 'Barang telah disiapkan penjual dan berada di tangan kurir.'}`,
-        })
+        }),
+        settings?.isAdminWaLogEnabled === true
       )
 
       return { success: true }
@@ -993,7 +1022,7 @@ export async function updateOrderStatus(
         )
       }
 
-      await sendWhatsAppNotification(
+      await sendAdminLogNotification(
         adminPhone,
         buildAdminProgressLogMessage({
           orderNumber,
@@ -1001,7 +1030,8 @@ export async function updateOrderStatus(
           stageLabel: 'Sedang Diantar Kurir',
           detail: `${activeCourierName} sedang dalam perjalanan menuju alamat pembeli.`,
           itemsSummary: itemsText,
-        })
+        }),
+        settings?.isAdminWaLogEnabled === true
       )
 
       return { success: true }
@@ -1028,7 +1058,7 @@ export async function updateOrderStatus(
         })
       )
 
-      await sendWhatsAppNotification(
+      await sendAdminLogNotification(
         adminPhone,
         buildAdminProgressLogMessage({
           orderNumber,
@@ -1036,7 +1066,8 @@ export async function updateOrderStatus(
           stageLabel: 'Barang Tiba - Menunggu Konfirmasi Pembeli',
           detail: `${order.courier?.name || 'Kurir'} melaporkan barang sudah diterima warga. Menunggu pembeli menekan konfirmasi selesai.`,
           itemsSummary: itemsText,
-        })
+        }),
+        settings?.isAdminWaLogEnabled === true
       )
 
       return { success: true }
@@ -1152,7 +1183,7 @@ export async function updateOrderStatus(
       await atomicPatch(patchUpdates)
     }
 
-    await sendWhatsAppNotification(
+    await sendAdminLogNotification(
       adminPhone,
       buildAdminProgressLogMessage({
         orderNumber,
@@ -1160,7 +1191,8 @@ export async function updateOrderStatus(
         stageLabel: getStatusLabelId(newStatus),
         detail: note || `Status pesanan diperbarui menjadi ${getStatusLabelId(newStatus)}.`,
         itemsSummary: itemsText,
-      })
+      }),
+      settings?.isAdminWaLogEnabled === true
     )
 
     return { success: true }

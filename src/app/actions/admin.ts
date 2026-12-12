@@ -13,6 +13,7 @@ import {
 import { syncDailyCourierSettlements } from '@/lib/courierSettlementSync'
 import {
   sendWhatsAppNotification,
+  sendAdminLogNotification,
   buildBuyerStatusMessage,
   buildCourierOfferMessage,
   buildCourierNextStepMessage,
@@ -212,6 +213,7 @@ export async function fetchAdminDashboardData() {
       qrisNmid: rawAppSettings.qrisNmid || 'ID1026654710957',
       qrisStaticPayload: rawAppSettings.qrisStaticPayload || DEFAULT_PAWON_STATIC_QRIS,
       isSopAutoEnabled: rawAppSettings.isSopAutoEnabled,
+      isAdminWaLogEnabled: rawAppSettings.isAdminWaLogEnabled,
       sopPendingCancelHours: rawAppSettings.sopPendingCancelHours,
       sopStuckWarningHours: rawAppSettings.sopStuckWarningHours,
       sopDeliveredCompleteHours: rawAppSettings.sopDeliveredCompleteHours,
@@ -362,6 +364,7 @@ export async function saveAppSettings(data: {
   qrisNmid: string
   qrisStaticPayload: string
   isSopAutoEnabled?: boolean
+  isAdminWaLogEnabled?: boolean
   sopPendingCancelHours?: number
   sopStuckWarningHours?: number
   sopDeliveredCompleteHours?: number
@@ -443,6 +446,7 @@ export async function saveAppSettings(data: {
         data.qrisNmid.trim() || parsed.summary?.nmid || 'ID1026654710957',
       qrisStaticPayload: cleanPayload,
       isSopAutoEnabled: data.isSopAutoEnabled !== false,
+      isAdminWaLogEnabled: data.isAdminWaLogEnabled === true,
       sopPendingCancelHours: Math.max(1, Number(data.sopPendingCancelHours) || 24),
       sopStuckWarningHours: Math.max(1, Number(data.sopStuckWarningHours) || 4),
       sopDeliveredCompleteHours: Math.max(
@@ -997,14 +1001,15 @@ export async function adminRecoverCancelledQrisOrder(params: {
       )
     }
 
-    await sendWhatsAppNotification(
+    await sendAdminLogNotification(
       adminPhone,
       buildAdminProgressLogMessage({
         orderNumber: order.orderNumber,
         customerName: order.customerName || 'Warga',
         stageLabel: 'Pesanan QRIS Dipulihkan Admin',
         detail: `Penjual: ${sellerNames.join(', ') || '-'}. Kurir giliran: ${queuedCourierName || 'Belum ada kurir aktif'}.`,
-      })
+      }),
+      settings.isAdminWaLogEnabled === true
     )
 
     return {

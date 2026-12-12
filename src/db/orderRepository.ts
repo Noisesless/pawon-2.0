@@ -1479,6 +1479,127 @@ export async function fetchOfferedCourierOrders(): Promise<OfferedCourierOrder[]
   })
 }
 
+export interface UnassignedCourierOrder {
+  _id: string
+  orderNumber: string
+  customerName: string
+  customerPhone: string | null
+  deliveryAddress: string
+  paymentMethod: string
+  totalAmount: number
+  productSubtotal: number | null
+  rejectedCourierIds: string[]
+  items: Array<{
+    quantity: number
+    price: number
+    note: string | null
+    product: {
+      name: string
+      vendor: {
+        name: string
+        address: string | null
+        phone: string
+        latitude: number | null
+        longitude: number | null
+      } | null
+    } | null
+  }>
+}
+
+/**
+ * Pesanan `processing` yang belum memiliki kurir (courier_id NULL) — kandidat
+ * sweep penugasan ulang saat kurir giliran menjadi available.
+ */
+export async function fetchUnassignedCourierOrders(): Promise<UnassignedCourierOrder[]> {
+  const orderRows = await db
+    .select({
+      id: orders.id,
+      orderNumber: orders.orderNumber,
+      customerName: orders.customerName,
+      customerPhone: orders.customerPhone,
+      deliveryAddress: orders.deliveryAddress,
+      paymentMethod: orders.paymentMethod,
+      totalAmount: orders.totalAmount,
+      productSubtotal: orders.productSubtotal,
+      rejectedCourierIds: orders.rejectedCourierIds,
+    })
+    .from(orders)
+    .where(
+      sql`status = 'processing' AND courier_id IS NULL AND order_category != 'service'`
+    )
+
+  if (orderRows.length === 0) return []
+
+  const itemRows = await db
+    .select({
+      orderId: orderItems.orderId,
+      quantity: orderItems.quantity,
+      price: orderItems.price,
+      note: orderItems.note,
+      productName: products.name,
+      vendorName: vendors.name,
+      vendorAddress: vendors.address,
+      vendorPhone: vendors.phone,
+      vendorLat: vendors.latitude,
+      vendorLng: vendors.longitude,
+    })
+    .from(orderItems)
+    .leftJoin(products, eq(orderItems.productId, products.id))
+    .leftJoin(vendors, eq(products.vendorId, vendors.id))
+    .where(inArray(orderItems.orderId, orderRows.map((r) => r.id)))
+
+  const itemsByOrder = new Map<number, UnassignedCourierOrder['items']>()
+  for (const it of itemRows) {
+    const list = itemsByOrder.get(it.orderId) || []
+    list.push({
+      quantity: it.quantity,
+      price: Number(it.price || 0),
+      note: it.note,
+      product: it.productName
+        ? {
+            name: it.productName,
+            vendor: it.vendorName
+              ? {
+                  name: it.vendorName,
+                  address: it.vendorAddress ?? null,
+                  phone: it.vendorPhone ?? '',
+                  latitude: n(it.vendorLat),
+                  longitude: n(it.vendorLng),
+                }
+              : null,
+          }
+        : null,
+    })
+    itemsByOrder.set(it.orderId, list)
+  }
+
+  return orderRows.map((r) => {
+    let rejected: string[] = []
+    if (Array.isArray(r.rejectedCourierIds)) {
+      rejected = r.rejectedCourierIds.map((v: unknown) => String(v))
+    } else if (typeof r.rejectedCourierIds === 'string') {
+      try {
+        const parsed = JSON.parse(r.rejectedCourierIds)
+        if (Array.isArray(parsed)) rejected = parsed.map((v: unknown) => String(v))
+      } catch {
+        rejected = []
+      }
+    }
+    return {
+      _id: String(r.id),
+      orderNumber: r.orderNumber,
+      customerName: r.customerName,
+      customerPhone: r.customerPhone,
+      deliveryAddress: r.deliveryAddress,
+      paymentMethod: r.paymentMethod,
+      totalAmount: n(r.totalAmount) ?? 0,
+      productSubtotal: n(r.productSubtotal),
+      rejectedCourierIds: rejected,
+      items: itemsByOrder.get(r.id) || [],
+    }
+  })
+}
+
 /**
  * Klaim atomik auto-skip kurir (pengganti _rev CAS): hanya menang bila
  * `courier_offered_at` masih persis sama dengan nilai yang dibaca worker.
