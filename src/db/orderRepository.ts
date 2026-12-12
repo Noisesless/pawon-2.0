@@ -63,6 +63,7 @@ export interface ProductOrderMeta {
     name: string
     phone: string
     address?: string | null
+    dusun?: string | null
     isOpen: boolean
     closingMessage?: string | null
     latitude: number | null
@@ -84,6 +85,7 @@ export async function fetchProductOrderMeta(
       vendorName: vendors.name,
       vendorPhone: vendors.phone,
       vendorAddress: vendors.address,
+      vendorDusun: vendors.dusun,
       vendorIsOpen: vendors.isOpen,
       vendorClosingMessage: vendors.closingMessage,
       vendorLatitude: vendors.latitude,
@@ -101,6 +103,7 @@ export async function fetchProductOrderMeta(
       name: r.vendorName,
       phone: r.vendorPhone,
       address: r.vendorAddress,
+      dusun: r.vendorDusun,
       isOpen: b(r.vendorIsOpen),
       closingMessage: r.vendorClosingMessage,
       latitude: n(r.vendorLatitude),
@@ -165,6 +168,7 @@ export interface CreateOrderInput {
   isDistanceBasedShipping?: boolean
   destinationLat?: number | null
   destinationLng?: number | null
+  destinationDusun?: string | null
   items: CreateOrderItemInput[]
 }
 
@@ -220,6 +224,7 @@ export async function createProductOrderTx(
         input.destinationLng !== null && input.destinationLng !== undefined
           ? String(input.destinationLng)
           : undefined,
+      destinationDusun: input.destinationDusun ?? undefined,
       rejectedCourierIds: [],
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -275,6 +280,7 @@ const PATCHABLE_COLUMNS: Record<string, string> = {
   isDistanceBasedShipping: 'is_distance_based_shipping',
   destinationLat: 'destination_lat',
   destinationLng: 'destination_lng',
+  destinationDusun: 'destination_dusun',
   courierNotes: 'courier_notes',
   autoResolutionReason: 'auto_resolution_reason',
   settlementId: 'settlement_id',
@@ -1155,6 +1161,7 @@ export async function insertVendorRegistration(input: {
   slug: string
   phone: string
   address?: string | null
+  dusun?: string | null
   description?: string | null
   businessType: string
   logo?: string | null
@@ -1175,6 +1182,7 @@ export async function insertVendorRegistration(input: {
     slug,
     phone: input.phone,
     address: input.address ?? undefined,
+    dusun: input.dusun ?? undefined,
     description: input.description ?? undefined,
     logo: input.logo ?? undefined,
     businessType: input.businessType,

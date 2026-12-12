@@ -68,6 +68,7 @@ export async function updateVendorProfile(
     isOpen: boolean
     closingMessage?: string
     description?: string
+    dusun?: string | null
     latitude?: number | null
     longitude?: number | null
   }
@@ -77,12 +78,14 @@ export async function updateVendorProfile(
       isOpen: boolean
       closingMessage?: string
       description?: string
+      dusun?: string | null
       latitude?: number | null
       longitude?: number | null
     } = {
       isOpen: data.isOpen,
       closingMessage: data.closingMessage || '',
       description: data.description || '',
+      dusun: data.dusun ?? null,
     }
     if (
       typeof data.latitude === 'number' &&

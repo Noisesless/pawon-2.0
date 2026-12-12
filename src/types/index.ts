@@ -9,6 +9,7 @@ export interface Vendor {
   slug: string;
   phone: string;
   address?: string;
+  dusun?: string | null;
   logo?: string;
   description?: string;
   isVerified?: boolean;

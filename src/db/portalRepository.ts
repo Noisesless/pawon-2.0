@@ -453,6 +453,8 @@ export interface PortalVendor {
   _id: string
   name: string
   phone: string
+  address: string | null
+  dusun: string | null
   description: string | null
   isOpen: boolean
   closingMessage: string | null
@@ -471,6 +473,8 @@ const vendorProjection = {
   name: vendors.name,
   phone: vendors.phone,
   pin: vendors.pin,
+  address: vendors.address,
+  dusun: vendors.dusun,
   description: vendors.description,
   isOpen: vendors.isOpen,
   closingMessage: vendors.closingMessage,
@@ -488,6 +492,8 @@ function mapVendorAuth(r: any): PortalVendorAuth {
     name: r.name,
     phone: r.phone,
     pin: r.pin ?? null,
+    address: r.address ?? null,
+    dusun: r.dusun ?? null,
     description: r.description ?? null,
     isOpen: b(r.isOpen),
     closingMessage: r.closingMessage ?? null,
@@ -525,13 +531,14 @@ export async function fetchVendorPortal(vendorId: string | number): Promise<Port
   return rest
 }
 
-/** Update profil operasional vendor (Buka/Tutup & Deskripsi & koordinat). */
+/** Update profil operasional vendor (Buka/Tutup & Deskripsi & dusun & koordinat). */
 export async function updateVendorPortalProfile(
   vendorId: string | number,
   data: {
     isOpen: boolean
     closingMessage?: string
     description?: string
+    dusun?: string | null
     latitude?: number | null
     longitude?: number | null
   }
@@ -544,6 +551,7 @@ export async function updateVendorPortalProfile(
       isOpen: data.isOpen,
       closingMessage: data.closingMessage || '',
       description: data.description || '',
+      dusun: data.dusun ?? undefined,
       latitude: data.latitude != null ? String(data.latitude) : undefined,
       longitude: data.longitude != null ? String(data.longitude) : undefined,
       updatedAt: new Date(),

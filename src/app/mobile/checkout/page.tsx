@@ -170,7 +170,8 @@ export default function MobileCheckoutPage() {
       effectiveGrandTotal,
       effectiveShippingFee,
       customerRes.customerId,
-      destinationPoint
+      destinationPoint,
+      selectedDusun || null
     )
 
     if (result.success && result.orderNumber) {

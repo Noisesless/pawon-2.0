@@ -22,7 +22,7 @@ import {
 } from '@/lib/whatsapp'
 import { notifyVendorsGrouped } from '@/lib/orderNotifications'
 import { computeOrderEtaInfo } from '@/lib/orderEta'
-import { resolveLocationPoint } from '@/lib/shippingCalculator'
+import { resolveLocationPoint, resolveDusunName } from '@/lib/shippingCalculator'
 import { sanitizeSlug } from '@/lib/slug'
 import {
   createPortalSessionToken,
@@ -1351,6 +1351,7 @@ export async function saveVendor(data: {
   phone: string
   pin: string
   address: string
+  dusun?: string | null
   description: string
   businessType: 'product' | 'service'
   isOpen: boolean
@@ -1388,6 +1389,7 @@ export async function saveVendor(data: {
       phone: cleanPhone,
       pin: cleanStr(data.pin) || '123456',
       address: cleanStr(data.address),
+      dusun: cleanStr(data.dusun) || resolveDusunName({ address: data.address }) || null,
       description: cleanStr(data.description),
       businessType: data.businessType || 'product',
       isOpen: Boolean(data.isOpen),

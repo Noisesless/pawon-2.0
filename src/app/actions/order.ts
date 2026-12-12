@@ -43,7 +43,13 @@ import {
   computeOrderFinanceSnapshot,
 } from '@/lib/courierFinanceEngine'
 import { getStoreOperatingStatus } from '@/lib/operatingHours'
-import { calculateDistanceShipping, GeoPoint } from '@/lib/shippingCalculator'
+import {
+  calculateDistanceShipping,
+  calculateDusunShipping,
+  resolveDusunName,
+  GeoPoint,
+  DistanceShippingResult,
+} from '@/lib/shippingCalculator'
 import { computeOrderEtaInfo } from '@/lib/orderEta'
 import { sanitizeItemNote, formatWaItemNoteSuffix } from '@/lib/orderItemNote'
 
@@ -96,9 +102,9 @@ export async function getPublicPaymentSettings() {
         defaultShippingFee: settings?.defaultShippingFee ?? 6000,
         operatingStatus: opStatus,
         isDistanceShippingEnabled: Boolean(settings?.isDistanceShippingEnabled),
-        shippingBaseKm: settings?.shippingBaseKm ?? 2,
-        shippingExtraFeePerKm: settings?.shippingExtraFeePerKm ?? 2000,
-        shippingMaxFee: settings?.shippingMaxFee ?? 15000,
+        shippingBaseKm: settings?.shippingBaseKm ?? 1.5,
+        shippingExtraFeePerKm: settings?.shippingExtraFeePerKm ?? 1500,
+        shippingMaxFee: settings?.shippingMaxFee ?? 20000,
         qrisTimeoutMinutes: Math.max(1, Number(settings?.sopQrisTimeoutMinutes) || 20),
       },
     }
@@ -115,9 +121,9 @@ export async function getPublicPaymentSettings() {
         defaultShippingFee: 6000,
         operatingStatus: { isOpen: true, reason: null, openHour: 7, closeHour: 16 },
         isDistanceShippingEnabled: false,
-        shippingBaseKm: 2,
-        shippingExtraFeePerKm: 2000,
-        shippingMaxFee: 15000,
+        shippingBaseKm: 1.5,
+        shippingExtraFeePerKm: 1500,
+        shippingMaxFee: 20000,
         qrisTimeoutMinutes: 20,
       },
     }
@@ -136,13 +142,35 @@ export async function estimateOrderShipping(
       numericIds.length === 0
         ? []
         : await db
-            .select({ lat: vendorsTable.latitude, lng: vendorsTable.longitude })
+            .select({
+              lat: vendorsTable.latitude,
+              lng: vendorsTable.longitude,
+              dusun: vendorsTable.dusun,
+              address: vendorsTable.address,
+            })
             .from(products)
             .innerJoin(vendorsTable, eq(products.vendorId, vendorsTable.id))
             .where(inArray(products.id, numericIds))
     const vendorPoints = vendorRows
       .map((v) => ({ lat: Number(v.lat), lng: Number(v.lng) }))
       .filter((v) => Number.isFinite(v.lat) && Number.isFinite(v.lng))
+
+    const dusunNames = vendorRows
+      .map((v) => resolveDusunName({ dusun: v.dusun, address: v.address }))
+      .filter((d): d is string => Boolean(d))
+    const dusunCalc = calculateDusunShipping(dusunNames, settings)
+    if (dusunCalc.dusunCount > 0) {
+      return {
+        success: true,
+        data: {
+          shippingFee: dusunCalc.shippingFee,
+          courierCommissionAmount: dusunCalc.courierCommissionAmount,
+          kalurahanFeeAmount: dusunCalc.kalurahanFeeAmount,
+          distanceKm: dusunCalc.spreadKm,
+          isDistanceBased: true,
+        },
+      }
+    }
 
     const calc = calculateDistanceShipping({
       vendorPoints,
@@ -165,7 +193,8 @@ export async function createOrder(
   totalAmount: number,
   shippingFee: number,
   customerId?: string,
-  destinationCoords?: GeoPoint | null
+  destinationCoords?: GeoPoint | null,
+  destinationDusun?: string | null
 ) {
   try {
     const settings = await getAppSettings()
@@ -237,11 +266,27 @@ export async function createOrder(
         lng: p.vendor.longitude as number,
       }))
 
-    const distCalc = calculateDistanceShipping({
-      vendorPoints,
-      destinationPoint: destinationCoords,
-      config: settings,
-    })
+    // Ongkir multi-padukuhan: 6.000 x jumlah padukuhan unik + tambahan jarak
+    const vendorDusunNames = productsWithVendorStatus
+      .map((p: any) => resolveDusunName({ dusun: p.vendor?.dusun, address: p.vendor?.address }))
+      .filter((d): d is string => Boolean(d))
+
+    const dusunCalc = calculateDusunShipping(vendorDusunNames, settings)
+    const useDusunShipping = dusunCalc.dusunCount > 0
+
+    const distCalc: DistanceShippingResult = useDusunShipping
+      ? {
+          shippingFee: dusunCalc.shippingFee,
+          courierCommissionAmount: dusunCalc.courierCommissionAmount,
+          kalurahanFeeAmount: dusunCalc.kalurahanFeeAmount,
+          distanceKm: dusunCalc.spreadKm,
+          isDistanceBased: true,
+        }
+      : calculateDistanceShipping({
+          vendorPoints,
+          destinationPoint: destinationCoords,
+          config: settings,
+        })
 
     const effectiveShippingFee = distCalc.isDistanceBased ? distCalc.shippingFee : shippingFee
     const computedProductSubtotal = resolvedItems.reduce(
@@ -299,6 +344,7 @@ export async function createOrder(
         destinationCoords && typeof destinationCoords.lng === 'number'
           ? destinationCoords.lng
           : undefined,
+      destinationDusun: destinationDusun || resolveDusunName({ address: formData.address }) || null,
       items: resolvedItems,
     })
     const orderId = created.orderId

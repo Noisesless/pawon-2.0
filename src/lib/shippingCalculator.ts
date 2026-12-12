@@ -8,35 +8,19 @@ export interface DusunOption extends GeoPoint {
 }
 
 /**
- * Titik pusat dusun/pedukuhan di Kalurahan Pondokrejo (bersumber dari public/geo/pondokrejo-toponimi.geojson)
+ * 9 padukuhan resmi Kalurahan Pondokrejo yang dipakai perhitungan ongkir.
+ * Koordinat adalah titik pusat dusun (sumber: public/geo/pondokrejo-toponimi.geojson).
  */
 export const PONDOKREJO_DUSUNS: DusunOption[] = [
-  { name: 'Badalan', lat: -7.66067, lng: 110.31087 },
-  { name: 'Balan', lat: -7.66859, lng: 110.29877 },
   { name: 'Banjararjo', lat: -7.66388, lng: 110.30827 },
-  { name: 'Cemororejo', lat: -7.6748, lng: 110.30295 },
   { name: 'Dukuh', lat: -7.66588, lng: 110.31646 },
-  { name: 'Gaten', lat: -7.67344, lng: 110.30044 },
   { name: 'Glagahombo', lat: -7.66948, lng: 110.30856 },
-  { name: 'Jenengan', lat: -7.66953, lng: 110.30295 },
-  { name: 'Jetiswonolelo', lat: -7.67266, lng: 110.31427 },
   { name: 'Jlapan', lat: -7.66201, lng: 110.30262 },
   { name: 'Jlopo', lat: -7.65551, lng: 110.30785 },
   { name: 'Karanglo', lat: -7.6658, lng: 110.313 },
-  { name: 'Kragan', lat: -7.65955, lng: 110.31762 },
-  { name: 'Mlesen', lat: -7.6667, lng: 110.2994 },
-  { name: 'Ngemplak', lat: -7.67556, lng: 110.29802 },
   { name: 'Ngentak', lat: -7.65367, lng: 110.31106 },
-  { name: 'Pisangan', lat: -7.67229, lng: 110.30204 },
   { name: 'Plotengan', lat: -7.65564, lng: 110.31236 },
-  { name: 'Plotengan Wetan', lat: -7.659, lng: 110.31486 },
-  { name: 'Rebobong Lor', lat: -7.67396, lng: 110.3093 },
-  { name: 'Tanjung', lat: -7.66939, lng: 110.29751 },
-  { name: 'Tegal', lat: -7.67282, lng: 110.30371 },
-  { name: 'Tegaljetis', lat: -7.67116, lng: 110.31528 },
-  { name: 'Tegalkrasak', lat: -7.6533, lng: 110.31434 },
   { name: 'Watupecah', lat: -7.66813, lng: 110.30292 },
-  { name: 'Wonokerto', lat: -7.65632, lng: 110.31558 },
 ]
 
 export interface DistanceShippingConfig {
@@ -149,13 +133,116 @@ const DUSUNS_BY_LENGTH = [...PONDOKREJO_DUSUNS].sort(
   (a, b) => b.name.length - a.name.length
 )
 
+export interface DusunShippingConfig {
+  defaultShippingFee?: number
+  courierCommissionAmount?: number
+  kalurahanFeeAmount?: number
+  /** Jarak gratis antar padukuhan (km). Default 1.5 */
+  shippingBaseKm?: number
+  /** Tambahan per km melewati jarak gratis. Default 1500 */
+  shippingExtraFeePerKm?: number
+  /** Ongkir maksimum. Default 20000 */
+  shippingMaxFee?: number
+}
+
+export interface DusunShippingResult {
+  shippingFee: number
+  courierCommissionAmount: number
+  kalurahanFeeAmount: number
+  /** Jumlah padukuhan unik yang ikut ditanggung */
+  dusunCount: number
+  /** Jarak jalan terjauh antar padukuhan yang terlibat (km) */
+  spreadKm: number
+  /** Tambahan hasil komponen jarak (sudah dibulatkan) */
+  distanceSurcharge: number
+  dusuns: string[]
+}
+
+const FEE_ROUNDING_STEP = 500
+
+/**
+ * Ongkir multi-padukuhan: 6.000 x jumlah padukuhan unik, plus tambahan jarak
+ * bila jarak terjauh antar padukuhan melewati ambang gratis.
+ *
+ * Contoh (9 padukuhan resmi, sebaran maksimum 2,39 km):
+ *   1 dusun -> 6.000 | 2 dusun dekat -> 12.000 | 2 dusun terjauh -> 13.500
+ */
+export function calculateDusunShipping(
+  dusunNames: Array<string | null | undefined>,
+  config?: DusunShippingConfig | null
+): DusunShippingResult {
+  const cfg = config || {}
+  const baseFee = Math.max(0, Number(cfg.defaultShippingFee ?? 6000))
+  const kalurahanShare = Math.max(0, Number(cfg.kalurahanFeeAmount ?? 2000))
+  const courierShare = Math.max(
+    0,
+    Number(
+      cfg.courierCommissionAmount ??
+        Math.max(0, baseFee - kalurahanShare)
+    )
+  )
+  const thresholdKm = Math.max(0, Number(cfg.shippingBaseKm ?? 1.5))
+  const extraPerKm = Math.max(0, Number(cfg.shippingExtraFeePerKm ?? 1500))
+  const maxFee = Math.max(baseFee, Number(cfg.shippingMaxFee ?? 20000))
+
+  // Padukuhan unik yang dikenali sistem (nama tidak valid diabaikan)
+  const known = new Map<string, GeoPoint>(
+    PONDOKREJO_DUSUNS.map((d) => [d.name, { lat: d.lat, lng: d.lng }])
+  )
+  const uniqueDusun: string[] = []
+  for (const raw of dusunNames) {
+    if (typeof raw !== 'string') continue
+    const name = raw.trim()
+    if (!name || !known.has(name)) continue
+    if (!uniqueDusun.includes(name)) uniqueDusun.push(name)
+  }
+
+  const emptyResult = (fee: number): DusunShippingResult => ({
+    shippingFee: fee,
+    courierCommissionAmount: Math.min(courierShare, fee),
+    kalurahanFeeAmount: Math.min(kalurahanShare, fee),
+    dusunCount: uniqueDusun.length,
+    spreadKm: 0,
+    distanceSurcharge: 0,
+    dusuns: uniqueDusun,
+  })
+
+  if (uniqueDusun.length === 0) return emptyResult(baseFee)
+
+  // Jarak jalan terjauh antar padukuhan yang terlibat (bukan titik tengah)
+  let spreadKm = 0
+  for (let i = 0; i < uniqueDusun.length; i++) {
+    for (let j = i + 1; j < uniqueDusun.length; j++) {
+      const km =
+        haversineKm(known.get(uniqueDusun[i]!)!, known.get(uniqueDusun[j]!)!) *
+        VILLAGE_ROAD_FACTOR
+      if (km > spreadKm) spreadKm = km
+    }
+  }
+
+  const overKm = Math.max(0, spreadKm - thresholdKm)
+  const surcharge =
+    overKm > 0
+      ? Math.ceil((overKm * extraPerKm) / FEE_ROUNDING_STEP) * FEE_ROUNDING_STEP
+      : 0
+  const shippingFee = Math.min(maxFee, baseFee * uniqueDusun.length + surcharge)
+
+  return {
+    shippingFee,
+    courierCommissionAmount: Math.min(courierShare, shippingFee),
+    kalurahanFeeAmount: Math.min(kalurahanShare, shippingFee),
+    dusunCount: uniqueDusun.length,
+    spreadKm: Math.round(spreadKm * 100) / 100,
+    distanceSurcharge: surcharge,
+    dusuns: uniqueDusun,
+  }
+}
+
 const DUSUN_ALIASES: Array<[RegExp, string]> = [
   [/banjar\s*harjo/g, 'banjararjo'],
   [/banjar\s*arjo/g, 'banjararjo'],
   [/glagah\s*ombo/g, 'glagahombo'],
-  [/tegal\s*jetis/g, 'tegaljetis'],
-  [/jetis\s*wonolelo/g, 'jetiswonolelo'],
-  [/tegal\s*krasak/g, 'tegalkrasak'],
+  [/glagah\s*hombo/g, 'glagahombo'],
 ]
 
 export function resolveLocationPoint(entity?: {
@@ -193,6 +280,45 @@ export function resolveLocationPoint(entity?: {
     }
   }
   return null
+}
+
+/**
+ * Kembalikan nama dusun kanonik (sesuai `PONDOKREJO_DUSUNS`) dari teks alamat/bebas.
+ * Dipakai untuk normalisasi dusun pada vendor, order, dan backfill data lama.
+ * Mengembalikan `null` bila tidak ada dusun yang cocok.
+ */
+export function resolveDusunName(
+  entity?: { dusun?: string | null; address?: string | null } | null
+): string | null {
+  if (!entity) return null
+
+  const normalize = (raw: string): string => {
+    let out = raw.toLowerCase()
+    for (const [pattern, replacement] of DUSUN_ALIASES) {
+      out = out.replace(pattern, replacement)
+    }
+    return out
+  }
+
+  const pick = (haystack: string): string | null => {
+    if (!haystack) return null
+    for (const d of DUSUNS_BY_LENGTH) {
+      if (haystack.includes(d.name.toLowerCase())) {
+        return d.name
+      }
+    }
+    return null
+  }
+
+  // Dusun eksplisit (dari <select>) selalu menang atas tebakan teks alamat
+  if (typeof entity.dusun === 'string' && entity.dusun.trim()) {
+    const fromDusun = pick(normalize(entity.dusun))
+    if (fromDusun) return fromDusun
+  }
+
+  const addressText =
+    typeof entity.address === 'string' ? normalize(entity.address) : ''
+  return pick(addressText)
 }
 
 export function computeVendorOriginPoint(

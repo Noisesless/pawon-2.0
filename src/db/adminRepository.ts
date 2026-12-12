@@ -349,6 +349,7 @@ export async function fetchAdminVendors() {
         phone: v.phone,
         pin: v.pin,
         address: v.address,
+        dusun: v.dusun,
         description: v.description,
         businessType: v.businessType,
         isOpen: b(v.isOpen),
@@ -694,6 +695,7 @@ export async function upsertVendor(input: {
   phone: string
   pin: string
   address: string
+  dusun?: string | null
   description: string
   businessType: string
   isOpen: boolean
@@ -713,6 +715,7 @@ export async function upsertVendor(input: {
         phone: input.phone,
         pin: input.pin,
         address: input.address,
+        dusun: input.dusun ?? null,
         description: input.description,
         businessType: input.businessType,
         isOpen: input.isOpen,
@@ -732,6 +735,7 @@ export async function upsertVendor(input: {
     phone: input.phone,
     pin: input.pin,
     address: input.address,
+    dusun: input.dusun ?? null,
     description: input.description,
     businessType: input.businessType,
     isOpen: input.isOpen,

@@ -247,7 +247,7 @@ describe('Production Bug-Fix Regression Helpers', () => {
       lat: -7.66388,
       lng: 110.30827,
     })
-    expect(resolveLocationPoint({ dusun: 'Plotengan Wetan' })?.lat).toBe(-7.659)
+    expect(resolveLocationPoint({ dusun: 'Plotengan' })?.lat).toBe(-7.65564)
 
     const centroid = computeVendorOriginPoint([
       { latitude: -7.66, longitude: 110.3 },

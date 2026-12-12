@@ -234,6 +234,7 @@ export default function AdminPartnersTab({
                 phone: '',
                 pin: '123456',
                 address: '',
+                dusun: '',
                 description: '',
                 businessType: 'product',
                 isOpen: true,
@@ -782,6 +783,26 @@ export default function AdminPartnersTab({
                 </select>
               </div>
             </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[var(--vibe-text-sub)] mb-1">
+                  Pedukuhan / Dusun
+                </label>
+                <select
+                  value={vendorModal.dusun || ''}
+                  onChange={(e) =>
+                    setVendorModal({ ...vendorModal, dusun: e.target.value })
+                  }
+                  className="w-full p-2.5 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
+                >
+                  <option value="">-- Pilih Pedukuhan --</option>
+                  {PONDOKREJO_DUSUNS.map((d) => (
+                    <option key={d.name} value={d.name}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
               <div>
                 <label className="block text-xs font-bold text-[var(--vibe-text-sub)] mb-1">

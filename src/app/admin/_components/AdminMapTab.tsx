@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react'
 import { updateVendorLocationAction } from '@/app/actions/admin'
+import { PONDOKREJO_DUSUNS } from '@/lib/shippingCalculator'
 
 interface AdminMapTabProps {
   vendors: any[]
@@ -165,10 +166,15 @@ export default function AdminMapTab({ vendors, onRefresh }: AdminMapTabProps) {
 
         if (!cancelled && toponimiRes.ok) {
           const toponimiGeo = await toponimiRes.json()
+          // Hanya tampilkan label 9 padukuhan resmi (buang TEMPEL, PONDOKREJO, dusun non-aktif)
+          const officialNames = new Set(
+            PONDOKREJO_DUSUNS.map((d) => d.name.toUpperCase())
+          )
           for (const feat of toponimiGeo?.features || []) {
             const coords = feat?.geometry?.coordinates
             const label = feat?.properties?.NAMOBJ
             if (!Array.isArray(coords) || coords.length < 2 || !label) continue
+            if (!officialNames.has(String(label).trim().toUpperCase())) continue
             const icon = L.divIcon({
               className: 'pawon-toponimi-pin',
               html: `<div style="display:inline-block;padding:2px 7px;border-radius:9999px;background:rgba(255,255,255,0.9);border:1px solid #cbd5e1;color:#334155;font-size:10px;font-weight:800;white-space:nowrap;transform:translate(-50%,-50%);">${escapeHtml(label)}</div>`,

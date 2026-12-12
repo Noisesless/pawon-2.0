@@ -43,11 +43,11 @@ describe('shippingCalculator', () => {
   })
 
   it('adds extra km fee to courier commission while keeping kalurahan fee stable', () => {
-    const tegalkrasak = PONDOKREJO_DUSUNS.find((d) => d.name === 'Tegalkrasak')!
-    const ngemplak = PONDOKREJO_DUSUNS.find((d) => d.name === 'Ngemplak')!
+    const watupecah = PONDOKREJO_DUSUNS.find((d) => d.name === 'Watupecah')!
+    const ngentak = PONDOKREJO_DUSUNS.find((d) => d.name === 'Ngentak')!
     const res = calculateDistanceShipping({
-      vendorPoints: [{ lat: tegalkrasak.lat, lng: tegalkrasak.lng }],
-      destinationPoint: { lat: ngemplak.lat, lng: ngemplak.lng },
+      vendorPoints: [{ lat: watupecah.lat, lng: watupecah.lng }],
+      destinationPoint: { lat: ngentak.lat, lng: ngentak.lng },
       config: {
         isDistanceShippingEnabled: true,
         defaultShippingFee: 6000,

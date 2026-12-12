@@ -5,6 +5,7 @@ import { registerVendor } from '@/app/actions/vendor'
 import { Store, Loader2, CheckCircle2, ChevronRight, Upload, Briefcase } from 'lucide-react'
 import Link from 'next/link'
 import Image from 'next/image'
+import { PONDOKREJO_DUSUNS } from '@/lib/shippingCalculator'
 
 export default function RegisterVendorPage() {
   const [loading, setLoading] = useState(false)
@@ -143,6 +144,23 @@ export default function RegisterVendorPage() {
                 placeholder="081234567890" 
                 className="w-full p-5 bg-slate-50 border-2 border-slate-50 rounded-2xl focus:border-green-600 focus:bg-white outline-none transition-all font-medium"
               />
+            </div>
+
+            <div>
+              <label className="text-sm font-black text-slate-900 mb-3 block">Pedukuhan / Dusun</label>
+              <select
+                required
+                name="dusun"
+                defaultValue=""
+                className="w-full p-5 bg-slate-50 border-2 border-slate-50 rounded-2xl focus:border-green-600 focus:bg-white outline-none transition-all font-medium"
+              >
+                <option value="">-- Pilih Pedukuhan --</option>
+                {PONDOKREJO_DUSUNS.map((d) => (
+                  <option key={d.name} value={d.name}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div>

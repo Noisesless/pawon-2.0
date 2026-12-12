@@ -169,7 +169,8 @@ export default function CheckoutPage() {
       effectiveGrandTotal,
       effectiveShippingFee,
       customerRes.customerId,
-      destinationPoint
+      destinationPoint,
+      selectedDusun || null
     )
 
     if (result.success && result.orderNumber) {

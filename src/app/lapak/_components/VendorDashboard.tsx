@@ -7,6 +7,7 @@ import {
   vendorOrderTransition,
 } from '@/app/actions/vendor-portal'
 import { hasAssignedCourier, isCourierConfirmedForOrder } from '@/lib/courierAssigner'
+import { PONDOKREJO_DUSUNS } from '@/lib/shippingCalculator'
 import {
   Save,
   Power,
@@ -49,6 +50,7 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
   const [isOpen, setIsOpen] = useState(initialData.isOpen)
   const [closingMessage, setClosingMessage] = useState(initialData.closingMessage || '')
   const [description, setDescription] = useState(initialData.description || '')
+  const [dusun, setDusun] = useState(initialData.dusun || '')
   const [latitude, setLatitude] = useState<number | null>(
     typeof initialData.latitude === 'number' ? initialData.latitude : null
   )
@@ -96,6 +98,7 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
       isOpen,
       closingMessage,
       description,
+      dusun: dusun || null,
       latitude,
       longitude,
     })
@@ -533,6 +536,27 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
                   <AlignLeft className="w-5 h-5 text-blue-600" />
                 </div>
                 <h3 className="font-black text-slate-800">Profil Usaha</h3>
+              </div>
+
+              <div className="space-y-3 mb-5">
+                <label className="text-xs font-black text-slate-400 uppercase tracking-widest ml-1">
+                  Pedukuhan / Dusun
+                </label>
+                <select
+                  className="w-full p-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-blue-500 outline-none transition-all font-bold text-slate-900"
+                  value={dusun}
+                  onChange={(e) => setDusun(e.target.value)}
+                >
+                  <option value="">-- Pilih Pedukuhan --</option>
+                  {PONDOKREJO_DUSUNS.map((d) => (
+                    <option key={d.name} value={d.name}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[11px] font-bold text-slate-400 ml-1">
+                  Dusun dipakai untuk rekap omzet per padukuhan dan perhitungan ongkir.
+                </p>
               </div>
 
               <div className="space-y-3">
