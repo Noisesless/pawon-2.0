@@ -1,5 +1,6 @@
 import { getOrderForTrack } from '@/db/queries'
 import { hasAssignedCourier, isCourierConfirmedForOrder } from '@/lib/courierAssigner'
+import { resolveRefundDue } from '@/lib/partialCancel'
 import { notFound } from 'next/navigation'
 import {
   MapPin,
@@ -174,7 +175,7 @@ export default async function MobileOrderDetailPage({ params }: Props) {
             <div className="mb-6 rounded-[2rem] border border-purple-200 bg-purple-50 p-5 text-purple-900 space-y-1">
               <p className="text-xs font-black">Pengembalian Dana (Refund QRIS) Diproses</p>
               <p className="text-xs font-bold leading-relaxed">
-                Dana QRIS Rp{Number(order.totalAmount || 0).toLocaleString('id-ID')} sudah masuk,
+                Dana QRIS Rp{Number(resolveRefundDue(order)).toLocaleString('id-ID')} sudah masuk,
                 tetapi pesanan dibatalkan
                 {order.cancellationReason ? ` (${order.cancellationReason})` : ''}. Admin PAWON
                 akan segera memproses refund Anda.
@@ -186,7 +187,7 @@ export default async function MobileOrderDetailPage({ params }: Props) {
           <div className="mb-6 rounded-[2rem] border border-green-200 bg-green-50 p-5 text-green-900 space-y-1">
             <p className="text-xs font-black">Dana QRIS Sudah Direfund</p>
             <p className="text-xs font-bold leading-relaxed">
-              Dana Rp{Number(order.totalAmount || 0).toLocaleString('id-ID')} telah dikembalikan
+              Dana Rp{Number(resolveRefundDue(order)).toLocaleString('id-ID')} telah dikembalikan
               oleh Admin PAWON{order.refundNote ? ` (${order.refundNote})` : ''}.
             </p>
           </div>

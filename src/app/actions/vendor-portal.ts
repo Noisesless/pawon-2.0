@@ -240,13 +240,16 @@ export async function cancelVendorItems(
       const baseUrl = await resolveRuntimeBaseUrl()
 
       // Pembeli: kritis — pesanan & nilai refund berubah
+      // Pakai refund kumulatif: kalau toko lain sudah membatalkan lebih dulu,
+      // pembeli harus tahu total yang sudah ia berhak, bukan hanya putaran ini.
+      const totalRefund = result.totalRefundAmount ?? result.refundAmount!
       const buyerBody = result.allCancelled
-        ? `Penjual membatalkan pesanan Anda.\nAlasan: ${result.reason}\n\nDana sebesar ${rupiah(result.refundAmount!)} akan dikembalikan${
+        ? `Penjual membatalkan pesanan Anda.\nAlasan: ${result.reason}\n\nDana sebesar ${rupiah(totalRefund)} akan dikembalikan${
             result.paymentMethod === 'qris'
               ? ' setelah Admin memverifikasi pembatalan.'
               : ' saat pembayaran.'
           }`
-        : `Penjual membatalkan ${result.cancelledCount} item pada pesanan Anda (toko lain tetap diproses).\nAlasan: ${result.reason}\n\nRefund ${rupiah(result.refundAmount!)}${
+        : `Penjual membatalkan ${result.cancelledCount} item pada pesanan Anda (toko lain tetap diproses).\nAlasan: ${result.reason}\n\nRefund putaran ini ${rupiah(result.refundAmount!)}, total refund Anda ${rupiah(totalRefund)}${
             result.shippingRefund! > 0
               ? ` (termasuk selisih ongkir ${rupiah(result.shippingRefund!)})`
               : ''
@@ -282,7 +285,7 @@ export async function cancelVendorItems(
           `Info pembatalan sebagian:\n` +
             `Pesanan: ${result.orderNumber}\n` +
             `Item dibatalkan: ${result.cancelledCount}\n` +
-            `Refund: ${rupiah(result.refundAmount!)}\n` +
+            `Refund: ${rupiah(totalRefund)}\n` +
             `Total baru: ${rupiah(result.newTotalAmount!)}`,
           settings.isAdminWaLogEnabled === true
         )

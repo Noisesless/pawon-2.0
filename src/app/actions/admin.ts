@@ -22,6 +22,7 @@ import {
 } from '@/lib/whatsapp'
 import { notifyVendorsGrouped } from '@/lib/orderNotifications'
 import { computeOrderEtaInfo } from '@/lib/orderEta'
+import { resolveRefundDue } from '@/lib/partialCancel'
 import { resolveLocationPoint, resolveDusunName } from '@/lib/shippingCalculator'
 import { sanitizeSlug } from '@/lib/slug'
 import {
@@ -861,7 +862,7 @@ export async function adminRecoverCancelledQrisOrder(params: {
             orderNumber: order.orderNumber,
             customerName: order.customerName || 'Warga',
             headline: 'DANA QRIS DITEMUKAN - PROSES REFUND',
-            body: `Dana QRIS sebesar Rp${Math.round(order.totalAmount || 0).toLocaleString('id-ID')} sudah tercatat oleh Admin setelah batas waktu pesanan berakhir. Dana Anda masuk antrean refund dan akan segera dikembalikan oleh Admin PAWON Pondokrejo.`,
+            body: `Dana QRIS sebesar Rp${Math.round(resolveRefundDue(order)).toLocaleString('id-ID')} sudah tercatat oleh Admin setelah batas waktu pesanan berakhir. Dana Anda masuk antrean refund dan akan segera dikembalikan oleh Admin PAWON Pondokrejo.`,
           })
         )
       }
@@ -1089,7 +1090,7 @@ export async function adminMarkOrderRefunded(params: {
           orderNumber: order.orderNumber,
           customerName: order.customerName || 'Warga',
           headline: 'REFUND QRIS SELESAI',
-          body: `Pengembalian dana QRIS untuk pesanan ${order.orderNumber} sebesar Rp${Math.round(order.totalAmount || 0).toLocaleString('id-ID')} telah diproses Admin PAWON Pondokrejo (${refundNote}).`,
+          body: `Pengembalian dana QRIS untuk pesanan ${order.orderNumber} sebesar Rp${Math.round(resolveRefundDue(order)).toLocaleString('id-ID')} telah diproses Admin PAWON Pondokrejo (${refundNote}).`,
         })
       )
     }

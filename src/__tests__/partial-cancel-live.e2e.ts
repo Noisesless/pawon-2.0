@@ -284,4 +284,37 @@ describe('E2E LIVE — pembatalan sebagian per toko', () => {
     // Ongkir tidak boleh melebihi ongkir awal
     expect(Number(order!.shippingFee)).toBeLessThanOrEqual(twoDusunFee)
   })
+
+  it('nominal refund terbaca benar lewat jalur admin dan lacak pembeli', async () => {
+    const adminRepo = await import('@/db/adminRepository')
+    const queries = await import('@/db/queries')
+    const { resolveRefundDue } = await import('@/lib/partialCancel')
+
+    const order5 = await seedOrder('E')
+    const seeded = await getOrder(order5)
+    const originalTotal = Number(seeded!.totalAmount)
+
+    // Dua toko membatalkan berurutan: refund harus kumulatif
+    await orderRepo.cancelVendorItemsTx(order5, VENDOR_JAPANAN, 'Stok habis', 'penjual')
+    await orderRepo.cancelVendorItemsTx(order5, VENDOR_DUKUH, 'Toko tutup', 'penjual')
+
+    // Jalur admin: totalAmount sudah 0, refund tetap harus sebesar total awal
+    const seededRow = await getOrder(order5)
+    const adminOrder = await adminRepo.fetchAdminOrderForAction(seededRow!.id)
+    expect(adminOrder!.totalAmount).toBe(0)
+    expect(Number(adminOrder!.refundAmount)).toBe(originalTotal)
+    expect(resolveRefundDue(adminOrder!)).toBe(originalTotal)
+
+    // Jalur lacak pembeli: nominal yang ditampilkan ke pembeli harus sama
+    const tracked = await queries.getOrderForTrack(order5)
+    expect(tracked).not.toBeNull()
+    expect(resolveRefundDue(tracked!)).toBe(originalTotal)
+
+    // Tanpa pembatalan sama sekali, refund jatuh ke total penuh
+    const order6 = await seedOrder('F')
+    const plainRow = await getOrder(order6)
+    const plain = await adminRepo.fetchAdminOrderForAction(plainRow!.id)
+    expect(plain!.refundAmount).toBeNull()
+    expect(resolveRefundDue(plain!)).toBe(Number(plain!.totalAmount))
+  })
 })

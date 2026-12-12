@@ -1,5 +1,6 @@
 import { getOrderForTrack } from '@/db/queries'
 import { hasAssignedCourier, isCourierConfirmedForOrder } from '@/lib/courierAssigner'
+import { resolveRefundDue } from '@/lib/partialCancel'
 import { notFound } from 'next/navigation'
 import {
   MapPin,
@@ -235,7 +236,7 @@ export default async function OrderResultPage({ params }: Props) {
                     Pengembalian Dana (Refund QRIS) Sedang Diproses
                   </p>
                   <p className="text-xs font-bold leading-relaxed">
-                    Pembayaran QRIS sebesar Rp{Number(order.totalAmount || 0).toLocaleString('id-ID')}{' '}
+                    Pembayaran QRIS sebesar Rp{Number(resolveRefundDue(order)).toLocaleString('id-ID')}{' '}
                     sudah tercatat masuk, namun pesanan dibatalkan
                     {order.cancellationReason ? ` (${order.cancellationReason})` : ''}. Admin
                     PAWON Pondokrejo akan segera mengembalikan dana Anda.
@@ -247,7 +248,7 @@ export default async function OrderResultPage({ params }: Props) {
               <div className="mb-8 rounded-2xl border border-green-200 bg-green-50 p-5 text-green-900 space-y-1">
                 <p className="text-sm font-black">Dana QRIS Sudah Direfund</p>
                 <p className="text-xs font-bold leading-relaxed">
-                  Dana sebesar Rp{Number(order.totalAmount || 0).toLocaleString('id-ID')} telah
+                  Dana sebesar Rp{Number(resolveRefundDue(order)).toLocaleString('id-ID')} telah
                   dikembalikan oleh Admin PAWON Pondokrejo
                   {order.refundNote ? ` (${order.refundNote})` : ''}.
                 </p>

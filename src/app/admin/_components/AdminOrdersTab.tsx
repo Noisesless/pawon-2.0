@@ -30,6 +30,7 @@ import {
 import {
   getCourierBusyOrderMap,
 } from '@/lib/courierAssigner'
+import { resolveRefundDue } from '@/lib/partialCancel'
 import {
   adminConfirmAndAssignOrder,
   adminDirectAssignCourier,
@@ -685,8 +686,9 @@ export default function AdminOrdersTab({
   }
 
   const handleMarkRefunded = async (order: any) => {
+    const due = resolveRefundDue(order)
     const note = prompt(
-      `Konfirmasi dana QRIS ${order.orderNumber} (Rp${Number(order.totalAmount || 0).toLocaleString('id-ID')}) sudah dikembalikan ke pembeli.\n\nCatatan refund (opsional):`,
+      `Konfirmasi dana QRIS ${order.orderNumber} (Rp${due.toLocaleString('id-ID')}) sudah dikembalikan ke pembeli.\n\nCatatan refund (opsional):`,
       'Dana QRIS telah ditransfer kembali ke pembeli.'
     )
     if (note === null) return

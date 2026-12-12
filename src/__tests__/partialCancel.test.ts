@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { computePartialCancel } from '@/lib/partialCancel'
+import { computePartialCancel, resolveRefundDue } from '@/lib/partialCancel'
 import { calculateDusunShipping } from '@/lib/shippingCalculator'
 
 const ITEMS_JAPAN_KARANGLO = [
@@ -169,5 +169,25 @@ describe('computePartialCancel — ongkir multi-padukuhan', () => {
     expect(r.newCourierCommissionAmount + r.newKalurahanFeeAmount).toBe(r.newShippingFee)
     expect(r.newKalurahanFeeAmount).toBe(2000)
     expect(r.newCourierCommissionAmount).toBe(4000)
+  })
+})
+
+describe('resolveRefundDue — nominal yang harus dikembalikan', () => {
+  it('memakai refundAmount saat ada pembatalan sebagian', () => {
+    // Total tinggal 13.000 setelah Banjararjo batal, tapi yang dikembalikan 69.000
+    expect(resolveRefundDue({ refundAmount: '69000', totalAmount: '13000' })).toBe(69000)
+  })
+
+  it('memakai refundAmount setelah pembatalan penuh (totalAmount jadi 0)', () => {
+    expect(resolveRefundDue({ refundAmount: '75000', totalAmount: '0' })).toBe(75000)
+  })
+
+  it('jatuh ke totalAmount saat tidak ada pembatalan', () => {
+    expect(resolveRefundDue({ refundAmount: null, totalAmount: '63000' })).toBe(63000)
+    expect(resolveRefundDue({ refundAmount: undefined, totalAmount: '63000' })).toBe(63000)
+  })
+
+  it('mengembalikan 0 untuk order kosong', () => {
+    expect(resolveRefundDue({ refundAmount: null, totalAmount: null })).toBe(0)
   })
 })

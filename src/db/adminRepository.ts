@@ -58,6 +58,7 @@ export interface AdminOrderView {
   deliveryAddress: string
   totalAmount: number | null
   shippingFee: number | null
+  refundAmount: number | null
   shippingDistanceKm: number | null
   isDistanceBasedShipping: boolean
   paymentMethod: string
@@ -152,6 +153,7 @@ export async function fetchAdminOrders(): Promise<AdminOrderView[]> {
     deliveryAddress: o.deliveryAddress,
     totalAmount: n(o.totalAmount),
     shippingFee: n(o.shippingFee),
+    refundAmount: n(o.refundAmount),
     shippingDistanceKm: n(o.shippingDistanceKm),
     isDistanceBasedShipping: b(o.isDistanceBasedShipping),
     paymentMethod: o.paymentMethod,
@@ -212,6 +214,7 @@ export interface AdminOrderForAction {
   totalAmount: number | null
   productSubtotal: number | null
   shippingFee: number | null
+  refundAmount: number | null
   paymentMethod: string
   paymentStatus: string
   status: string
@@ -295,6 +298,7 @@ export async function fetchAdminOrderForAction(
     totalAmount: n(o.totalAmount),
     productSubtotal: n(o.productSubtotal),
     shippingFee: n(o.shippingFee),
+    refundAmount: n(o.refundAmount),
     paymentMethod: o.paymentMethod,
     paymentStatus: o.paymentStatus,
     status: o.status,

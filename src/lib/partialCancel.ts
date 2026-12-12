@@ -44,6 +44,22 @@ export interface PartialCancelResult {
 
 const round2 = (v: number): number => Math.round(v * 100) / 100
 
+/**
+ * Nominal yang wajib dikembalikan ke pembeli.
+ *
+ * Setelah pembatalan sebagian, totalAmount sudah turun ke sisa pesanan yang
+ * berlaku — bukan nominal refund. Nominal refund ada di orders.refund_amount
+ * (kumulatif). Tanpa pembatalan sama sekali, refund = totalAmount penuh.
+ */
+export function resolveRefundDue(order: {
+  refundAmount?: number | string | null
+  totalAmount?: number | string | null
+}): number {
+  const refunded = Number(order.refundAmount) || 0
+  if (refunded > 0) return Math.round(refunded)
+  return Math.round(Number(order.totalAmount) || 0)
+}
+
 const itemTotal = (it: PartialCancelItem): number =>
   (Number(it.price) || 0) * (Math.max(1, Number(it.quantity) || 1))
 

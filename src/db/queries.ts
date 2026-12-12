@@ -710,6 +710,7 @@ export interface TrackOrderView {
   customerPhone: string
   status: string
   totalAmount: number
+  refundAmount: number | null
   shippingFee: number | null
   shippingDistanceKm: number | null
   isDistanceBasedShipping: boolean
@@ -791,6 +792,7 @@ export async function getOrderForTrack(orderNumber: string): Promise<TrackOrderV
     customerPhone: o.customerPhone,
     status: o.status,
     totalAmount: n(o.totalAmount) ?? 0,
+    refundAmount: n(o.refundAmount),
     shippingFee: n(o.shippingFee),
     shippingDistanceKm: n(o.shippingDistanceKm),
     isDistanceBasedShipping: b(o.isDistanceBasedShipping),
