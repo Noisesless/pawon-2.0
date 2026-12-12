@@ -46,12 +46,12 @@
 
 ## 4. Checklist Pra-Deployment
 
-- [ ] Seluruh env rahasia (`DATABASE_URL`, `FONNTE_TOKEN`, `CRON_SECRET`) terpasang aman di server dan `.env*` tidak ter-track Git. Variabel Sanity sudah tidak diperlukan (Fase 4).
-- [ ] Database MySQL/MariaDB tersedia dan skema ter-apply (`db/init.sql`); data awal dari snapshot `published.ndjson` (re-export + re-import terbaru sebelum cutover).
+- [ ] Seluruh env rahasia (`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `FONNTE_TOKEN`, `CRON_SECRET`) terpasang aman di server dan `.env*` tidak ter-track Git. Variabel Sanity sudah tidak diperlukan (Fase 4).
+- [ ] Database MySQL/MariaDB tersedia dan skema ter-apply (`db/init.sql`); data awal dari snapshot `published.ndjson` (re-export + re-import terbaru sebelum cutover). Kolom `app_settings.is_admin_wa_log_enabled` (default `0`) wajib ada untuk pengetatan kuota WA admin.
 - [ ] Hanya 1 instance PM2 (`pawon-app`) aktif agar worker tidak mengirim WA ganda.
-- [ ] `npx tsc --noEmit`, `npx vitest run` (15 files / 55 tests), dan `npm run build` lulus 100%.
+- [ ] `npx tsc --noEmit`, `npx vitest run` (17 files / 63 tests), dan `npm run build` lulus 100%.
 - [ ] Jangan pernah menimpa atau menjalankan skrip reset data pada dataset Sanity `production` yang sedang berjalan.
-- [ ] Di `/admin` tab **Pengaturan & QRIS**, pastikan **Timeout QRIS (Menit)** (`20`), **Respons Kurir (Menit)**, **Estimasi Penyiapan/Pengiriman (Menit)** (`15`/`20`), tarif ongkir, dan **QRIS Statis resmi** sudah sesuai kebutuhan operasional. Gunakan tombol header **Tutup Serentak PAWON** bila ingin menghentikan sementara order baru.
+- [ ] Di `/admin` tab **Pengaturan & QRIS**, pastikan **Timeout QRIS (Menit)** (`20`), **Respons Kurir (Menit)**, **Estimasi Penyiapan/Pengiriman (Menit)** (`15`/`20`), tarif ongkir, dan **QRIS Statis resmi** sudah sesuai kebutuhan operasional. Biarkan **Log WhatsApp ke Admin** dalam posisi **Nonaktif** (hemat kuota); aktifkan sementara hanya saat butuh audit penuh. Gunakan tombol header **Tutup Serentak PAWON** bila ingin menghentikan sementara order baru.
 
 ---
 

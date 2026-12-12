@@ -1,7 +1,7 @@
 # Pelacak Isu & Catatan Teknis (Issues Tracker)
 
 **Pasar Warga Pondokrejo — Pelacakan Masalah, Bug, & Riwayat Penyelesaian**
-*Terakhir disinkronkan: 2026-12-12 (Fase 4 selesai — Sanity dicabut total; E2E live 10/10; audit dependensi)*
+*Terakhir disinkronkan: 2026-12-12 (Pengetatan kuota WA admin + sweep kurir otomatis; Fase 4 Sanity dicabut total; E2E live 10/10; audit dependensi)*
 
 ---
 
@@ -30,6 +30,14 @@
 ---
 
 ## RESOLVED ISSUES (Terbaru — FIFO Ringkas)
+
+### [ISS-032] Kuota Fonnte Menipis (±100 dari 227) — Pengetatan Log WA Admin & Sweep Kurir Otomatis
+- **Status**: RESOLVED (2026-12-12)
+- **Komponen**: `src/db/schema.ts` (kolom `is_admin_wa_log_enabled`), `src/lib/whatsapp.ts` (`sendAdminLogNotification`), `src/app/actions/order.ts`, `src/lib/orderSopEngine.ts`, `src/lib/courierSettlementSync.ts`, `src/app/actions/admin.ts`, `src/app/actions/service-order.ts`, `AdminSettingsQrisTab.tsx`
+- **Deskripsi**: Formula pemakaian `WA_bulan = 30 × [N × W + K × P] + 30 × N × r × E` (W = 19,8 WA/order campuran COD/QRIS, K = 6 kurir, P = 2 setoran/hari, r = 0,15, E = 3) memberi kapasitas ±16 order/hari pada kuota 10.000. Setelah pengetatan, kapasitas naik ke ±23 order/hari.
+- **Solusi**: 14 titik *log progres* admin dialihkan ke `sendAdminLogNotification` yang di-gate `is_admin_wa_log_enabled` (default `0` = hemat). Pesan kritis tetap terkirim: verifikasi QRIS, alert refund, `PERLU TUGAS KURIR MANUAL`, semua kurir menolak, notifikasi pembeli/penjual/kurir, pendaftaran UMKM/kurir, dan alert beku 48 jam. Toggle tersedia di **Pusat Kendali → Pengaturan → Log WhatsApp ke Admin** untuk mode audit.
+- **Perbaikan terkait (edge case kurir)**: `fetchUnassignedCourierOrders()` + `runCourierReassignSweep()` menugaskan ulang order `processing` tanpa kurir (kasus seluruh kurir nonaktif / round-robin habis) yang sebelumnya hanya dibatalkan otomatis setelah 48 jam; plus alert kritis saat checkout tanpa kurir tersedia.
+- **Verifikasi**: `tsc` 0 error, vitest 63/63, `verify-gate.sh --fix --smoke` PASSED.
 
 ### [ISS-031] Pengetesan E2E Live Fase 4 (DB nyata + gateway WA Fonnte nyata)
 - **Status**: RESOLVED (2026-12-12)

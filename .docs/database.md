@@ -27,7 +27,7 @@ Mulai Fase 0 (ADR-008), **MariaDB/MySQL + Drizzle ORM** adalah sumber kebenaran 
 | `articles` | `articles` | Kabar kalurahan |
 | `incubator_services` | `incubatorServices` | Layanan inkubator UMKM |
 | `incubator_settings` | `incubatorSettings` | Singleton pengaturan inkubator |
-| `app_settings` | `appSettings` | Singleton: tarif, keuangan kurir, QRIS, SOP (`sop_*`), jam operasional, `admin_pin`, `is_maintenance` |
+| `app_settings` | `appSettings` | Singleton: tarif, keuangan kurir, QRIS, SOP (`sop_*`), jam operasional, `admin_pin`, `is_maintenance`, `is_admin_wa_log_enabled` (default `0` = hemat kuota WA admin) |
 
 **Konvensi write-path (`src/db/orderRepository.ts`)**:
 - Pengganti CAS `_rev` Sanity: guard `WHERE status = <expected>` (`patchOrder`) dan klaim atomik CAS (`claimCourierTimeoutSkip` pada `courier_offered_at`, `cancelPendingQrisOrder`, `pickNextRoundRobinCourierSql` pada `last_assigned_at`).

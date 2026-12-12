@@ -13,7 +13,7 @@
 | `src/db/schema.ts` | Drizzle Schema (17 tabel) | Perubahan kolom memengaruhi seluruh query Drizzle, `db/init.sql`, dan seeder. |
 | `src/db/orderRepository.ts` | Write-path SQL + CAS | Semua mutasi order, kurir, settlement, dan worker bergantung pada guard status/claim atomik di sini. |
 | `src/db/queries.ts` | Read-path SQL (`getAppSettings`, katalog) | Konfigurasi aplikasi & etalase publik dikonsumsi oleh halaman dan server actions. |
-| `src/lib/whatsapp.ts` | Notification Formatter & Fonnte Client | Format pesan WA multi-channel bebas emoji & alamat jemput penjual ke `https://api.fonnte.com/send`. (Dipindah dari `src/sanity/lib/whatsapp.ts` — Fase 4.) |
+| `src/lib/whatsapp.ts` | Notification Formatter & Fonnte Client | Format pesan WA multi-channel bebas emoji & alamat jemput penjual ke `https://api.fonnte.com/send`, plus `sendAdminLogNotification` (gate kuota log admin via `is_admin_wa_log_enabled`). (Dipindah dari `src/sanity/lib/whatsapp.ts` — Fase 4.) |
 | `src/context/CartContext.tsx` | Global State Management | State keranjang (`localStorage`), guard hidrasi, dan estimasi ongkir. |
 | ~~`src/sanity/lib/client.ts` & `live.ts`~~ | *(dihapus — Fase 4)* Sanity Client & No-Store Fetch | Tidak lagi dipakai; seluruh read/write via Drizzle. |
 | ~~`src/sanity/lib/queries.ts`~~ | *(dihapus — Fase 4)* GROQ Query Library | Digantikan `src/db/queries.ts` (Drizzle). |
@@ -52,4 +52,4 @@
 - `src/app/api/version/route.ts`, `src/app/api/debug-couriers/route.ts`
 - `src/app/manual/{admin,kurir,pembeli,penjual}/page.tsx`
 - `src/app/info/page.tsx` & `[slug]/page.tsx`
-- `src/__tests__/*.test.ts` & `src/app/actions/order.test.ts` (15 berkas, 55 unit/contract test Vitest)
+- `src/__tests__/*.test.ts` & `src/app/actions/order.test.ts` (17 berkas, 63 unit/contract test Vitest)

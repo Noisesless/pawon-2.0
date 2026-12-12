@@ -39,7 +39,7 @@
 
 | Paket | Versi (`package.json`) | Fungsi Utama |
 |---|---|---|
-| `vitest` | `^4.1.6` | Test runner unit & contract test (`npx vitest run` — 15 berkas, 55 uji) |
+| `vitest` | `^4.1.6` | Test runner unit & contract test (`npx vitest run` — 17 berkas, 63 uji) |
 | `@testing-library/react` | `^16.3.2` | Uji komponen UI (`AddToCartButton.test.tsx`) |
 | `@testing-library/jest-dom` | `^6.9.1` | Assertion DOM untuk Vitest |
 | `@testing-library/user-event` | `^14.6.1` | Simulasi interaksi pengguna pada komponen React |

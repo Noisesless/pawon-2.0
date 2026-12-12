@@ -33,8 +33,8 @@
 - **Database**: MariaDB/MySQL + [Drizzle ORM](https://orm.drizzle.team/) + `mysql2` (`src/db/schema.ts`, 17 tabel) — migrasi dari Sanity selesai penuh Fase 0–4 (ADR-008): katalog, checkout, worker SOP & keuangan, Admin Center, portal kurir/vendor, sitemap
 - **Styling**: [Tailwind CSS v4](https://tailwindcss.com/) (`--vibe-*` tokens & Android 3M `--bp-android-*`)
 - **UI, Peta & QR**: [Lucide React](https://lucide.dev/) (0 raw emoji UI), [Leaflet](https://leafletjs.com/), [`qrcode.react`](https://www.npmjs.com/package/qrcode.react)
-- **Testing**: [Vitest v4](https://vitest.dev/) & React Testing Library (55 uji default + harness E2E live `src/__tests__/e2e-live.e2e.ts` yang menguji DB & gateway WA nyata)
-- **WhatsApp Gateway**: Fonnte API (teks bersih tanpa emoji UI, jeda acak `delay: '2-5'` detik anti-ban)
+- **Testing**: [Vitest v4](https://vitest.dev/) & React Testing Library (63 uji default + harness E2E live `src/__tests__/e2e-live.e2e.ts` yang menguji DB & gateway WA nyata)
+- **WhatsApp Gateway**: Fonnte API (teks bersih tanpa emoji UI, jeda acak `delay: '2-5'` detik anti-ban; log progres admin di-gate `is_admin_wa_log_enabled` untuk menghemat kuota — default nonaktif)
 - **Deployment**: Ubuntu VPS (CloudPanel + Nginx Reverse Proxy + PM2)
 
 ---
@@ -46,7 +46,7 @@
 3. [Spesifikasi API & Server Actions](.docs/api-spec.md) — Endpoint `/api/*`, library engines, & seluruh Server Actions.
 4. [Skema Database](.docs/database.md) — Skema MySQL/Drizzle (17 tabel) & ERD dokumen Sanity legacy.
 5. [Peta Rute & Middleware](.docs/routes.md) — Rute desktop, subpath `/mobile/*`, cron endpoint, & `instrumentation.ts`.
-6. [Tinjauan Kualitas Kode](.docs/quality_review.md) — Hasil `tsc`, Vitest (15 berkas / 55 uji), pengamanan endpoint, & catatan modernisasi Next.js 16.
+6. [Tinjauan Kualitas Kode](.docs/quality_review.md) — Hasil `tsc`, Vitest (17 berkas / 63 uji), pengamanan endpoint, & catatan modernisasi Next.js 16.
 7. [Graf Dependensi](.docs/dependency-graph.md) — Modul inti dan peta keterikatan komponen.
 8. [Panduan Deployment](.docs/deployment.md) — Mapping env public-safe, worker SOP produksi, & prosedur rollback.
 9. [Pelacak Isu Teknis](.docs/issues.md) — Isu terbuka (`ISS-*`) & riwayat penyelesaian terkini.
@@ -94,7 +94,7 @@
 
 ## Verifikasi & Pengetesan (2026-12-12)
 
-- **Unit test**: 55/55 lulus (15 berkas, `npx vitest run`).
+- **Unit test**: 63/63 lulus (17 berkas, `npx vitest run`).
 - **E2E live** (DB MariaDB nyata + gateway WA Fonnte nyata, data uji Toko/Kurir/Produk Dev Test): 10/10 lulus — alur COD lengkap (checkout → antrean kurir → selesai), QRIS (pending → paid → kurir ditugaskan, double-confirm ditolak), batal jual (COD & QRIS `refund_pending`), anti-stale magic link, round-robin kurir, perhitungan jarak ongkir, dan rute HTTP dev. Dijalankan dengan:
   ```bash
   npx vitest run e2e-live
@@ -102,6 +102,7 @@
   *Perhatian: harness ini mengirim pesan WhatsApp nyata dan menulis ke DB — tidak ikut `npm test` default (ekstensi `.e2e.ts`).*
 - **Audit keamanan dependensi** (`npm audit`): 13 kerentanan pada dependensi produksi (5 high, 7 moderate, 1 low), mayoritas di rantai build-time (`next-pwa` → `workbox-build` → `@rollup/plugin-terser`, `browserslist`, `glob`). Details: [ISS-030 di issues.md](.docs/issues.md).
 - **Temuan perilaku faktual**: stok berkurang saat order `completed` (bukan saat checkout — tanpa reservasi); refund hanya untuk QRIS yang sudah `paid`.
+- **Kuota WhatsApp**: log progres ke admin (14 titik) di-gate `app_settings.is_admin_wa_log_enabled` (default `0`/nonaktif) supaya kuota Fonnte cukup untuk ±23 order/hari pada paket 10.000 pesan. Pesan kritis (verifikasi QRIS, refund, penugasan kurir manual, serta seluruh notifikasi pembeli/penjual/kurir) tetap terkirim. Details: [ISS-032 di issues.md](.docs/issues.md).
 
 ---
 

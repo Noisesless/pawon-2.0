@@ -86,10 +86,11 @@ Mutasi transaksional (checkout, status order, registrasi, buyer login, worker) m
 
 ---
 
-## 4. Layanan Gateway WhatsApp Fonnte (`src/sanity/lib/whatsapp.ts`)
+## 4. Layanan Gateway WhatsApp Fonnte (`src/lib/whatsapp.ts`)
 
 Seluruh template pesan bebas emoji mentah UI dengan normalisasi nomor tujuan ke `628...` dan parameter anti-ban `delay: '2-5'` detik:
 - `sendWhatsAppNotification(target, message)`
+- `sendAdminLogNotification(target, message, isEnabled)` — *gate* kuota: log info admin hanya terkirim bila `is_admin_wa_log_enabled` aktif (default `false` = hemat). Pesan kritis (verifikasi QRIS, refund, penugasan kurir manual) **tidak** melewati helper ini.
 - `formatOrderMessage`, `formatServiceOrderMessage`
 - `buildCourierOfferMessage` *(memuat alamat jemput lapak, WA penjual, & tautan Google Maps)*, `buildCourierNextStepMessage` *(1-link `Ambil & Mulai Antar`)*
 - `buildBuyerStatusMessage`, `buildSellerOrderMessage`
