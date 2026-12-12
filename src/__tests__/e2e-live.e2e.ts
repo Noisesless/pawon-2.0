@@ -17,7 +17,9 @@ for (const line of envRaw.split('\n')) {
   const m = line.match(/^([A-Z_]+)=(.*)$/)
   if (m) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '')
 }
-process.env.NEXT_PUBLIC_BASE_URL = 'http://localhost:3333'
+// Base URL dev server: default port aman 3100 (bisa dioverride via E2E_BASE_URL)
+const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3100'
+process.env.NEXT_PUBLIC_BASE_URL = BASE_URL
 
 const { db } = await import('@/db')
 const schema = await import('@/db/schema')
@@ -431,10 +433,10 @@ describe('E2E LIVE Fase 4 (DB nyata + WA Fonnte nyata)', () => {
 
   it('HTTP dev server: halaman test data + sitemap + debug route', async () => {
     const checks: Array<[string, string[]]> = [
-      ['http://localhost:3333/product/produk-dev-test', ['Produk Dev Test']],
-      ['http://localhost:3333/vendor/toko-dev-test', ['Toko Dev Test']],
-      ['http://localhost:3333/sitemap.xml', ['produk-dev-test']],
-      ['http://localhost:3333/api/debug-couriers', ['Kurir Dev Test']],
+      [`${BASE_URL}/product/produk-dev-test`, ['Produk Dev Test']],
+      [`${BASE_URL}/vendor/toko-dev-test`, ['Toko Dev Test']],
+      [`${BASE_URL}/sitemap.xml`, ['produk-dev-test']],
+      [`${BASE_URL}/api/debug-couriers`, ['Kurir Dev Test']],
     ]
     for (const [url, needles] of checks) {
       const res = await fetch(url)

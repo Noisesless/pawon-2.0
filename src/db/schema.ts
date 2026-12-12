@@ -245,6 +245,8 @@ export const orders = mysqlTable(
     refundRequestedAt: datetime('refund_requested_at'),
     refundedAt: datetime('refunded_at'),
     refundNote: text('refund_note'),
+    /** Nominal refund proporsional saat penjual membatalkan sebagian item. */
+    refundAmount: decimal('refund_amount', { precision: 12, scale: 2 }),
     createdAt: datetime('created_at'),
     updatedAt: datetime('updated_at'),
   },
@@ -268,8 +270,17 @@ export const orderItems = mysqlTable(
     note: varchar('note', { length: 255 }),
     productNameSnapshot: varchar('product_name_snapshot', { length: 191 }),
     vendorNameSnapshot: varchar('vendor_name_snapshot', { length: 191 }),
+    /** Asal item — dasar pengelompokan pembatalan sebagian per toko. */
+    vendorId: int('vendor_id'),
+    cancelledAt: datetime('cancelled_at'),
+    cancelledBy: varchar('cancelled_by', { length: 32 }),
+    cancelReason: varchar('cancel_reason', { length: 255 }),
   },
-  (t) => [index('order_items_order_idx').on(t.orderId), index('order_items_product_idx').on(t.productId)]
+  (t) => [
+    index('order_items_order_idx').on(t.orderId),
+    index('order_items_product_idx').on(t.productId),
+    index('order_items_vendor_idx').on(t.vendorId),
+  ]
 )
 
 // ---------------------------------------------------------------------------

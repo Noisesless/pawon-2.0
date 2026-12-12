@@ -569,6 +569,10 @@ export interface PortalVendorOrderItem {
   note: string | null
   productNameSnapshot: string | null
   vendorNameSnapshot: string | null
+  /** Asal item — dasar pembatalan sebagian per toko. */
+  vendorId: string | null
+  cancelledAt: string | null
+  cancelReason: string | null
   product: {
     _id: string | null
     name: string | null
@@ -673,6 +677,9 @@ async function buildVendorOrderView(
       note: orderItems.note,
       productNameSnapshot: orderItems.productNameSnapshot,
       vendorNameSnapshot: orderItems.vendorNameSnapshot,
+      vendorId: orderItems.vendorId,
+      cancelledAt: orderItems.cancelledAt,
+      cancelReason: orderItems.cancelReason,
       productId: orderItems.productId,
       prodName: products.name,
       prodVendorId: products.vendorId,
@@ -692,6 +699,15 @@ async function buildVendorOrderView(
       note: it.note ?? null,
       productNameSnapshot: it.productNameSnapshot ?? null,
       vendorNameSnapshot: it.vendorNameSnapshot ?? null,
+      // vendor_id yang disimpan saat checkout jadi sumber utama; join produk hanya fallback
+      vendorId:
+        it.vendorId != null
+          ? String(it.vendorId)
+          : it.prodVendorId != null
+            ? String(it.prodVendorId)
+            : null,
+      cancelledAt: iso(it.cancelledAt),
+      cancelReason: it.cancelReason ?? null,
       product: it.productId != null && it.prodName
         ? {
             _id: String(it.productId),

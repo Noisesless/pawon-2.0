@@ -33,6 +33,31 @@ import {
   resolveLocationPoint,
 } from '@/lib/shippingCalculator'
 import { normalizePhoneTo62 } from '@/lib/actionToken'
+import { computePartialCancel } from '@/lib/partialCancel'
+
+export interface CancelVendorItemsResult {
+  ok: boolean
+  error?: string
+  allCancelled?: boolean
+  cancelledCount?: number
+  refundAmount?: number
+  /** Refund kumulatif sejak order dibuat (menjumlahkan pembatalan sebelumnya). */
+  totalRefundAmount?: number
+  shippingRefund?: number
+  newProductSubtotal?: number
+  newShippingFee?: number
+  newTotalAmount?: number
+  orderNumber?: string
+  customerName?: string | null
+  customerPhone?: string | null
+  courierId?: number | null
+  courierPhone?: string | null
+  paymentMethod?: string
+  status?: string
+  cancelledBy?: string
+  reason?: string
+  remainingDusuns?: string[]
+}
 
 const n = (v: unknown): number | null =>
   v === null || v === undefined ? null : Number(v)
@@ -140,6 +165,7 @@ export interface CreateOrderItemInput {
   note?: string
   productName?: string
   vendorName?: string
+  vendorId?: number | null
 }
 
 export interface CreateOrderInput {
@@ -244,6 +270,7 @@ export async function createProductOrderTx(
           note: it.note || null,
           productNameSnapshot: it.productName || null,
           vendorNameSnapshot: it.vendorName || null,
+          vendorId: it.vendorId ?? null,
         }))
       )
     }
@@ -270,6 +297,7 @@ const PATCHABLE_COLUMNS: Record<string, string> = {
   refundRequestedAt: 'refund_requested_at',
   refundNote: 'refund_note',
   refundedAt: 'refunded_at',
+  refundAmount: 'refund_amount',
   productSubtotal: 'product_subtotal',
   courierCommissionAmount: 'courier_commission_amount',
   kalurahanFeeAmount: 'kalurahan_fee_amount',
@@ -292,7 +320,7 @@ function toDbValue(key: string, value: unknown): unknown {
   if (key === 'rejectedCourierIds') return JSON.stringify(Array.isArray(value) ? value : [])
   if (key === 'exceededFloatCash' || key === 'isDistanceBasedShipping') return !!value
   if (
-    ['productSubtotal', 'courierCommissionAmount', 'kalurahanFeeAmount', 'shippingDistanceKm', 'destinationLat', 'destinationLng'].includes(key)
+    ['productSubtotal', 'courierCommissionAmount', 'kalurahanFeeAmount', 'shippingDistanceKm', 'destinationLat', 'destinationLng', 'refundAmount'].includes(key)
   ) {
     return value === null ? null : String(value)
   }
@@ -330,6 +358,176 @@ export async function patchOrder(
     return expectedStatus ? { ok: false, conflict: true } : { ok: false }
   }
   return { ok: true }
+}
+
+/**
+ * Pembatalan sebagian per toko dalam satu transaksi ACID:
+ * tandai item milik satu vendor, hitung ulang ongkir multi-padukuhan untuk vendor
+ * yang tersisa, catat refund proporsional, dan batalkan penuh bila tidak ada item tersisa.
+ *
+ * Guard status: hanya boleh selama order belum `completed`/`cancelled`.
+ */
+export async function cancelVendorItemsTx(
+  orderNumber: string,
+  targetVendorId: string | number,
+  reason: string,
+  cancelledBy: string
+): Promise<CancelVendorItemsResult> {
+  const targetId = cleanId(String(targetVendorId ?? ''))
+  if (!targetId) return { ok: false, error: 'Vendor tidak valid.' }
+  const cleanReason = String(reason || '').trim()
+  if (!cleanReason) return { ok: false, error: 'Alasan pembatalan wajib diisi.' }
+
+  const [order] = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.orderNumber, orderNumber))
+    .limit(1)
+  if (!order) return { ok: false, error: 'Pesanan tidak ditemukan.' }
+  if (['completed', 'cancelled'].includes(order.status)) {
+    return {
+      ok: false,
+      error: 'Pesanan yang sudah selesai atau batal tidak bisa dibatalkan sebagian.',
+    }
+  }
+
+  const itemRows = await db
+    .select({
+      id: orderItems.id,
+      vendorId: orderItems.vendorId,
+      productId: orderItems.productId,
+      quantity: orderItems.quantity,
+      price: orderItems.price,
+      cancelledAt: orderItems.cancelledAt,
+    })
+    .from(orderItems)
+    .where(eq(orderItems.orderId, order.id))
+
+  const mine = itemRows.filter(
+    (it) => String(it.vendorId ?? '') === targetId && !it.cancelledAt
+  )
+  if (mine.length === 0) {
+    return { ok: false, error: 'Tidak ada item aktif milik toko ini pada pesanan tersebut.' }
+  }
+
+  // Dusun tiap vendor yang terlibat, untuk menghitung ulang ongkir multi-padukuhan
+  const vendorIds = [
+    ...new Set(
+      itemRows
+        .map((it) => it.vendorId)
+        .filter((v): v is number => v != null)
+        .map(String)
+    ),
+  ]
+  const dusunRows =
+    vendorIds.length > 0
+      ? await db
+          .select({ id: vendors.id, dusun: vendors.dusun })
+          .from(vendors)
+          .where(inArray(vendors.id, vendorIds.map(Number)))
+      : []
+  const vendorDusuns = new Map<string, string | null>(
+    dusunRows.map((v) => [String(v.id), v.dusun ?? null])
+  )
+
+  const settings = await getAppSettings()
+  const result = computePartialCancel({
+    items: itemRows.map((it) => ({
+      id: it.id,
+      vendorId: it.vendorId != null ? String(it.vendorId) : null,
+      quantity: it.quantity,
+      price: n(it.price),
+      cancelledAt: it.cancelledAt ? new Date(it.cancelledAt).toISOString() : null,
+    })),
+    targetVendorId: targetId,
+    oldProductSubtotal: n(order.productSubtotal) ?? 0,
+    oldShippingFee: n(order.shippingFee) ?? 0,
+    oldTotalAmount: n(order.totalAmount) ?? 0,
+    oldCourierCommissionAmount: n(order.courierCommissionAmount),
+    oldKalurahanFeeAmount: n(order.kalurahanFeeAmount),
+    vendorDusuns,
+    shippingConfig: {
+      defaultShippingFee: settings.defaultShippingFee,
+      courierCommissionAmount: settings.courierCommissionAmount,
+      kalurahanFeeAmount: settings.kalurahanFeeAmount,
+      shippingBaseKm: settings.shippingBaseKm,
+      shippingExtraFeePerKm: settings.shippingExtraFeePerKm,
+      shippingMaxFee: settings.shippingMaxFee,
+    },
+    reason: cleanReason,
+    cancelledBy,
+  })
+
+  const nowIso = new Date().toISOString()
+  // Refund bersifat kumulatif: kalau dua toko membatalkan berurutan, refund
+  // pertama tidak boleh tertimpa oleh refund kedua.
+  const cumulativeRefund = (n(order.refundAmount) ?? 0) + result.refundAmount
+
+  await db.transaction(async (tx) => {
+    for (const it of mine) {
+      await tx
+        .update(orderItems)
+        .set({
+          cancelledAt: new Date(nowIso),
+          cancelledBy: cancelledBy,
+          cancelReason: cleanReason.slice(0, 255),
+        })
+        .where(eq(orderItems.id, it.id))
+    }
+
+    await tx
+      .update(orders)
+      .set({
+        status: result.allCancelled ? 'cancelled' : order.status,
+        productSubtotal: String(result.newProductSubtotal),
+        shippingFee: String(result.newShippingFee),
+        totalAmount: String(result.newTotalAmount),
+        courierCommissionAmount: String(result.newCourierCommissionAmount),
+        kalurahanFeeAmount: String(result.newKalurahanFeeAmount),
+        refundAmount: String(cumulativeRefund),
+        cancellationReason: result.allCancelled
+          ? cleanReason
+          : `Dibatalkan sebagian oleh penjual (${result.cancelledCount} item). Refund Rp${Math.round(result.refundAmount).toLocaleString('id-ID')}`,
+        // Refund hanya relevan untuk pesanan QRIS yang dananya sudah masuk
+        ...(order.paymentMethod === 'qris' && n(order.totalAmount)
+          ? { refundRequestedAt: new Date(nowIso) }
+          : {}),
+        updatedAt: new Date(nowIso),
+      })
+      .where(eq(orders.id, order.id))
+  })
+
+  let courierPhone: string | null = null
+  if (order.courierId) {
+    const [c] = await db
+      .select({ phone: couriers.phone })
+      .from(couriers)
+      .where(eq(couriers.id, order.courierId))
+      .limit(1)
+    courierPhone = c?.phone ?? null
+  }
+
+  return {
+    ok: true,
+    allCancelled: result.allCancelled,
+    cancelledCount: result.cancelledCount,
+    refundAmount: result.refundAmount,
+    totalRefundAmount: cumulativeRefund,
+    shippingRefund: result.shippingRefund,
+    newProductSubtotal: result.newProductSubtotal,
+    newShippingFee: result.newShippingFee,
+    newTotalAmount: result.newTotalAmount,
+    orderNumber: order.orderNumber,
+    customerName: order.customerName,
+    customerPhone: order.customerPhone,
+    courierId: order.courierId,
+    courierPhone,
+    paymentMethod: order.paymentMethod,
+    status: result.allCancelled ? 'cancelled' : order.status,
+    cancelledBy,
+    reason: cleanReason,
+    remainingDusuns: result.remainingDusuns,
+  }
 }
 
 /**

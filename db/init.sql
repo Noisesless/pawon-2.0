@@ -184,6 +184,7 @@ CREATE TABLE IF NOT EXISTS orders (
   refund_requested_at DATETIME,
   refunded_at DATETIME,
   refund_note TEXT,
+  refund_amount DECIMAL(12,2),
   created_at DATETIME,
   updated_at DATETIME,
   UNIQUE KEY orders_number_idx (order_number),
@@ -202,8 +203,13 @@ CREATE TABLE IF NOT EXISTS order_items (
   note VARCHAR(255),
   product_name_snapshot VARCHAR(191),
   vendor_name_snapshot VARCHAR(191),
+  vendor_id INT,
+  cancelled_at DATETIME,
+  cancelled_by VARCHAR(32),
+  cancel_reason VARCHAR(255),
   KEY order_items_order_idx (order_id),
-  KEY order_items_product_idx (product_id)
+  KEY order_items_product_idx (product_id),
+  KEY order_items_vendor_idx (vendor_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS reviews (

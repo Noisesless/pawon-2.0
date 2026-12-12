@@ -5,6 +5,7 @@ import {
   getVendorOrders,
   getVendorDailyHistory,
   vendorOrderTransition,
+  cancelVendorItems,
 } from '@/app/actions/vendor-portal'
 import { hasAssignedCourier, isCourierConfirmedForOrder } from '@/lib/courierAssigner'
 import { PONDOKREJO_DUSUNS } from '@/lib/shippingCalculator'
@@ -132,6 +133,32 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
     setBusyOrder(null)
   }
 
+  /**
+   * Batalkan hanya item milik toko ini. Dipakai saat pesanan memuat lebih dari satu
+   * toko agar toko lain tetap diproses, ongkir dihitung ulang, dan refund dicatat.
+   */
+  const handleCancelMyItems = async (orderNumber: string) => {
+    const reason = prompt(
+      `Batalkan hanya item toko Anda pada pesanan ${orderNumber}?\n` +
+        'Toko lain pada pesanan ini tetap diproses. Tulis alasannya:'
+    )
+    if (reason === null) return
+    const cleanReason = reason.trim()
+    if (!cleanReason) {
+      alert('Alasan pembatalan wajib diisi.')
+      return
+    }
+    setBusyOrder(orderNumber)
+    const res = await cancelVendorItems(orderNumber, String(initialData._id ?? ''), cleanReason)
+    if (!res.success) {
+      alert(res.error || 'Gagal membatalkan item pesanan.')
+    } else if (res.data?.allCancelled) {
+      alert('Pesanan dibatalkan penuh karena tidak ada item tersisa.')
+    }
+    await loadOrders()
+    setBusyOrder(null)
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 p-4 sm:p-6 pb-32">
       <div className="max-w-2xl mx-auto">
@@ -229,6 +256,18 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
               orders.map((ord) => {
                 const isBusy = busyOrder === ord.orderNumber
                 const isService = ord.orderCategory === 'service'
+                const myVendorId = String(initialData._id ?? '')
+                // Pesanan multi-toko: pembatalan hanya boleh menyentuh item toko ini
+                const distinctVendors = new Set(
+                  (ord.items || [])
+                    .map((it: any) => it.vendorId ?? it.product?.vendorId ?? null)
+                    .filter(Boolean)
+                    .map(String)
+                )
+                const isMultiVendor = distinctVendors.size > 1
+                const myActiveItems = (ord.items || []).filter(
+                  (it: any) => String(it.vendorId ?? it.product?.vendorId ?? '') === myVendorId && !it.cancelledAt
+                )
                 return (
                   <div
                     key={ord._id}
@@ -253,23 +292,42 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
                       </div>
                     ) : (
                       <div className="bg-slate-50 p-3.5 rounded-2xl space-y-2">
-                        {(ord.items || []).map((it: any, idx: number) => (
-                          <div key={idx} className="space-y-0.5">
-                            <div className="flex justify-between text-sm font-bold text-slate-700">
-                              <span>
-                                {it.product?.name || 'Produk'} (x{it.quantity})
-                              </span>
-                              <span>
-                                Rp{((it.price || 0) * (it.quantity || 1)).toLocaleString('id-ID')}
-                              </span>
+                        {(ord.items || []).map((it: any, idx: number) => {
+                          const isMine =
+                            String(it.vendorId ?? it.product?.vendorId ?? '') === myVendorId
+                          const itemCancelled = !!it.cancelledAt
+                          return (
+                            <div key={idx} className="space-y-0.5">
+                              <div
+                                className={`flex justify-between text-sm font-bold ${
+                                  itemCancelled ? 'text-slate-400 line-through' : 'text-slate-700'
+                                }`}
+                              >
+                                <span>
+                                  {it.product?.name || 'Produk'} (x{it.quantity})
+                                  {isMine && !itemCancelled && (
+                                    <span className="ml-2 text-[10px] font-black text-green-700 bg-green-50 border border-green-200 rounded px-1.5 py-0.5">
+                                      Toko Anda
+                                    </span>
+                                  )}
+                                </span>
+                                <span>
+                                  Rp{((it.price || 0) * (it.quantity || 1)).toLocaleString('id-ID')}
+                                </span>
+                              </div>
+                              {itemCancelled && (
+                                <p className="text-xs font-bold text-red-700 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1 inline-block">
+                                  Dibatalkan: {it.cancelReason || 'tanpa alasan'}
+                                </p>
+                              )}
+                              {it.note && !itemCancelled && (
+                                <p className="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1 inline-block">
+                                  Catatan: {it.note}
+                                </p>
+                              )}
                             </div>
-                            {it.note && (
-                              <p className="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1 inline-block">
-                                Catatan: {it.note}
-                              </p>
-                            )}
-                          </div>
-                        ))}
+                          )
+                        })}
                         <div className="border-t border-slate-200 pt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                           <span className="font-bold text-slate-500">
                             Dibayar tunai kurir saat ambil barang
@@ -277,6 +335,7 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
                           <span className="font-black text-slate-900">
                             Total Barang: Rp
                             {(ord.items || [])
+                              .filter((it: any) => !it.cancelledAt)
                               .reduce(
                                 (sum: number, it: any) =>
                                   sum + (Number(it.price) || 0) * (Number(it.quantity) || 1),
@@ -285,6 +344,12 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
                               .toLocaleString('id-ID')}
                           </span>
                         </div>
+                        {isMultiVendor && (
+                          <p className="text-[11px] font-bold text-slate-500">
+                            Pesanan dari {distinctVendors.size} toko — pembatalan hanya berlaku
+                            untuk item toko Anda.
+                          </p>
+                        )}
                       </div>
                     )}
 
@@ -394,20 +459,28 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
                           )}
                           <span>{isService ? 'Mulai Kerjakan' : 'Siap Diambil Kurir'}</span>
                         </button>
-                        <button
-                          disabled={isBusy}
-                          onClick={() =>
-                            handleOrderAction(
-                              ord.orderNumber,
-                              'cancelled',
-                              'Dibatalkan oleh penjual (stok kosong / berhalangan)'
-                            )
-                          }
-                          className="py-3.5 bg-red-50 text-red-600 font-black rounded-2xl text-xs uppercase tracking-wider flex items-center justify-center gap-2 disabled:opacity-50"
-                        >
-                          <XCircle className="w-4 h-4" />
-                          <span>Stok Kosong / Batal</span>
-                        </button>
+                        {myActiveItems.length > 0 && (
+                          <button
+                            disabled={isBusy}
+                            onClick={() =>
+                              isMultiVendor
+                                ? handleCancelMyItems(ord.orderNumber)
+                                : handleOrderAction(
+                                    ord.orderNumber,
+                                    'cancelled',
+                                    'Dibatalkan oleh penjual (stok kosong / berhalangan)'
+                                  )
+                            }
+                            className="py-3.5 bg-red-50 text-red-600 font-black rounded-2xl text-xs uppercase tracking-wider flex items-center justify-center gap-2 disabled:opacity-50"
+                          >
+                            {isBusy ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <XCircle className="w-4 h-4" />
+                            )}
+                            <span>{isMultiVendor ? 'Batalkan Item Saya' : 'Stok Kosong / Batal'}</span>
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>

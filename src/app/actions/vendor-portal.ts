@@ -5,8 +5,15 @@ import {
   createPortalSessionToken,
   verifyPortalSessionToken,
 } from '@/lib/actionToken'
-import { updateOrderStatus } from './order'
+import { updateOrderStatus, resolveRuntimeBaseUrl } from './order'
 import { getWibParts, wibDateHourToIso } from '@/lib/courierFinanceEngine'
+import { cancelVendorItemsTx } from '@/db/orderRepository'
+import { getAppSettings } from '@/db/queries'
+import {
+  sendWhatsAppNotification,
+  sendAdminLogNotification,
+  buildBuyerStatusMessage,
+} from '@/lib/whatsapp'
 
 function cleanId(id: string): string {
   return id.replace(/^drafts\./, '')
@@ -200,6 +207,106 @@ export async function vendorOrderTransition(
   note: string
 ) {
   return await updateOrderStatus(orderNumber, nextStatus, note)
+}
+
+/**
+ * Pembatalan sebagian oleh penjual: membatalkan item milik tokonya saja pada order
+ * multi-toko, menghitung ulang ongkir multi-padukuhan, dan mencatat refund proporsional.
+ *
+ * Hemat kuota WA: hanya pembeli & kurir yang sedang ditugasi yang menerima pesan kritis.
+ * Log ke admin memakai gate `is_admin_wa_log_enabled` (default OFF) karena informasinya
+ * sudah tersedia di panel admin.
+ */
+export async function cancelVendorItems(
+  orderNumber: string,
+  vendorId: string,
+  reason: string
+) {
+  const vendorIdClean = cleanId(vendorId)
+  try {
+    const result = await cancelVendorItemsTx(
+      orderNumber,
+      vendorIdClean,
+      reason,
+      'penjual'
+    )
+    if (!result.ok) {
+      return { success: false, error: result.error || 'Gagal membatalkan item.' }
+    }
+
+    const rupiah = (v: number) => `Rp${Math.round(v || 0).toLocaleString('id-ID')}`
+    try {
+      const settings = await getAppSettings()
+      const baseUrl = await resolveRuntimeBaseUrl()
+
+      // Pembeli: kritis — pesanan & nilai refund berubah
+      const buyerBody = result.allCancelled
+        ? `Penjual membatalkan pesanan Anda.\nAlasan: ${result.reason}\n\nDana sebesar ${rupiah(result.refundAmount!)} akan dikembalikan${
+            result.paymentMethod === 'qris'
+              ? ' setelah Admin memverifikasi pembatalan.'
+              : ' saat pembayaran.'
+          }`
+        : `Penjual membatalkan ${result.cancelledCount} item pada pesanan Anda (toko lain tetap diproses).\nAlasan: ${result.reason}\n\nRefund ${rupiah(result.refundAmount!)}${
+            result.shippingRefund! > 0
+              ? ` (termasuk selisih ongkir ${rupiah(result.shippingRefund!)})`
+              : ''
+          }.\nTotal pesanan baru: ${rupiah(result.newTotalAmount!)}`
+
+      await sendWhatsAppNotification(
+        result.customerPhone!,
+        buildBuyerStatusMessage({
+          baseUrl,
+          orderNumber: result.orderNumber!,
+          customerName: result.customerName || 'Pelanggan',
+          headline: result.allCancelled
+            ? 'Pesanan Dibatalkan Penjual'
+            : 'Sebagian Pesanan Dibatalkan Penjual',
+          body: buyerBody,
+        })
+      )
+
+      // Kurir yang sudah ditugasi: kritis — tugasnya berkurang
+      if (result.courierPhone) {
+        await sendWhatsAppNotification(
+          result.courierPhone,
+          `*PAWON PONDOKREJO - Penjual Membatalkan Sebagian Pesanan*\n` +
+            `Pesanan ${result.orderNumber} berkurang ${result.cancelledCount} item atas permintaan penjual.\n` +
+            `Silakan sesuaikan jumlah barang saat jemput.`
+        )
+      }
+
+      // Log admin: lewat gate agar hemat kuota (default OFF)
+      if (settings.adminPhone) {
+        await sendAdminLogNotification(
+          settings.adminPhone,
+          `Info pembatalan sebagian:\n` +
+            `Pesanan: ${result.orderNumber}\n` +
+            `Item dibatalkan: ${result.cancelledCount}\n` +
+            `Refund: ${rupiah(result.refundAmount!)}\n` +
+            `Total baru: ${rupiah(result.newTotalAmount!)}`,
+          settings.isAdminWaLogEnabled === true
+        )
+      }
+    } catch (notifyError) {
+      // Notifikasi gagal tidak membatalkan pembatalan yang sudah tersimpan
+      console.error('Notify partial cancel failed:', notifyError)
+    }
+
+    return {
+      success: true,
+      data: {
+        allCancelled: result.allCancelled,
+        cancelledCount: result.cancelledCount,
+        refundAmount: result.refundAmount,
+        shippingRefund: result.shippingRefund,
+        newTotalAmount: result.newTotalAmount,
+        status: result.status,
+      },
+    }
+  } catch (error) {
+    console.error('Cancel vendor items failed:', error)
+    return { success: false, error: 'Gagal membatalkan item pesanan.' }
+  }
 }
 
 /**

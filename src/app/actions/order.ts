@@ -56,7 +56,7 @@ import { sanitizeItemNote, formatWaItemNoteSuffix } from '@/lib/orderItemNote'
 /**
  * Mengambil base URL aktif (mendukung fallback IP LAN saat testing di mode pengembangan lokal).
  */
-async function resolveRuntimeBaseUrl(): Promise<string> {
+export async function resolveRuntimeBaseUrl(): Promise<string> {
   const configured = (process.env.NEXT_PUBLIC_BASE_URL || '').trim()
   if (process.env.NODE_ENV !== 'production') {
     try {
@@ -229,6 +229,7 @@ export async function createOrder(
     const resolvedItems = items.map((item) => {
       const cleanNote = sanitizeItemNote(item.note)
       const prodNum = Number(item._id.replace(/^drafts\./, ''))
+      const prodMeta = productMetaById.get(String(item._id))
       return {
         productId: Number.isFinite(prodNum) ? prodNum : null,
         quantity: item.quantity,
@@ -236,6 +237,8 @@ export async function createOrder(
         ...(cleanNote ? { note: cleanNote } : {}),
         productName: item.name,
         vendorName: item.vendorName,
+        // Disimpan agar pembatalan sebagian per toko bisa dikelompokkan setelah produk dihapus
+        vendorId: prodMeta?.vendor.id ?? null,
       }
     })
 
