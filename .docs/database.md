@@ -1,7 +1,7 @@
 # Skema Database: MySQL/Drizzle (SSOT) & Dokumen Sanity (Legacy)
 
 **Pasar Warga Pondokrejo — Desain Skema Relasional & Dokumen**
-*Terakhir disinkronkan: 2026-12-12 (Fase 4 selesai — Sanity dicabut total)*
+*Terakhir disinkronkan: 2026-12-12 (Pembatalan sebagian per toko + refund kumulatif)*
 
 Mulai Fase 0 (ADR-008), **MariaDB/MySQL + Drizzle ORM** adalah sumber kebenaran untuk order, keuangan, kurir, katalog publik, dan pengaturan aplikasi. Skema didefinisikan di `src/db/schema.ts` (17 tabel), inisialisasi via `db/init.sql`, dan data awal dari snapshot `published.ndjson` (`scripts/import-published.mjs`). **Sanity.io telah dicabut sepenuhnya di Fase 4** — seluruh read/write aplikasi berjalan via Drizzle; dokumen Sanity legacy hanya menjadi arsip snapshot `published.ndjson`.
 
@@ -19,8 +19,8 @@ Mulai Fase 0 (ADR-008), **MariaDB/MySQL + Drizzle ORM** adalah sumber kebenaran 
 | `service_categories` | `serviceCategories` | Many-to-many jasa↔kategori |
 | `couriers` | `couriers` | Kurir: pin, dusun, koordinat domisili, `last_assigned_at` (CAS round-robin), `custom_float_cash`, `is_settlement_blocked` |
 | `customers` | `customers` | Warga: pin, alamat, successfulOrders/failedOrders |
-| `orders` | `orders` | Order lengkap: snapshot finansial, status, payment_method/status, **`destination_dusun`**, `courier_offered_at`, `rejected_courier_ids` (array JSON), timestamp tahapan, ETA, `*NameSnapshot` |
-| `order_items` | `orderItems` | Item order + snapshot nama produk/toko + catatan per item |
+| `orders` | `orders` | Order lengkap: snapshot finansial, status, payment_method/status, **`destination_dusun`**, **`refund_amount`** (refund kumulatif), `courier_offered_at`, `rejected_courier_ids` (array JSON), timestamp tahapan, ETA, `*NameSnapshot` |
+| `order_items` | `orderItems` | Item order + snapshot nama produk/toko + catatan per item + **`vendor_id`** (asal toko, dasar pembatalan sebagian), **`cancelled_at`/`cancelled_by`/`cancel_reason`** |
 | `reviews` | `reviews` | Ulasan bintang 1–5 per order selesai (vendor/kurir) |
 | `courier_settlements` | `courierSettlements` | Buku kas harian kurir: `period_key`, `legacy_id` (`settlement-<courierId>-<date>`), cutoff/due, rincian kas, status (`waiting_settlement`/`overdue_warning`/`blocked_overdue`/`settled`) |
 | `banners` | `banners` | Banner beranda |
@@ -33,6 +33,24 @@ Mulai Fase 0 (ADR-008), **MariaDB/MySQL + Drizzle ORM** adalah sumber kebenaran 
 - Pengganti CAS `_rev` Sanity: guard `WHERE status = <expected>` (`patchOrder`) dan klaim atomik CAS (`claimCourierTimeoutSkip` pada `courier_offered_at`, `cancelPendingQrisOrder`, `pickNextRoundRobinCourierSql` pada `last_assigned_at`).
 - Kolom `decimal` dipetakan sebagai string; affected rows dibaca dari `result.affectedRows`.
 - Semua mutasi multi-write dibungkus transaksi SQL (ACID).
+
+### Pembatalan Sebagian per Toko (`cancelVendorItemsTx`)
+
+Order multi-toko bisa dibatalkan **per penjual**, bukan seluruh order. Satu transaksi ACID menandai item milik satu vendor, lalu menulis ulang order:
+
+| Kolom | Peran |
+|---|---|
+| `order_items.vendor_id` | Menandai asal item. Wajib terisi saat checkout — tanpa ini item tidak bisa dikelompokkan per toko. Index `order_items_vendor_idx`. |
+| `order_items.cancelled_at` / `cancelled_by` / `cancel_reason` | Jejak audit per item. `cancelled_at IS NOT NULL` = item batal. |
+| `orders.refund_amount` | **Refund kumulatif** — dijumlahkan antar pembatalan berurutan, bukan ditimpa. |
+
+**Aturan hitung** (`src/lib/partialCancel.ts`):
+- `refundAmount` = subtotal barang batal + selisih ongkir (bila ongkir turun).
+- Ongkir **tidak pernah naik** setelah pembatalan: `min(hasil_hitung_ulang, ongkir_lama)`.
+- Bila semua item batal → `status = 'cancelled'`, `total_amount = 0`, refund = total awal.
+- Guard: vendor tanpa item aktif (celah IDOR), alasan kosong, dan order `completed`/`cancelled` semuanya ditolak.
+
+**Invarian keuangan** (dijaga tes E2E): `refund_amount` kumulatif = `total_amount` awal − `total_amount` akhir. Setelah pembatalan, `total_amount` adalah **sisa tagihan**, bukan nominal refund — semua tampilan refund wajib memakai `resolveRefundDue()` yang membaca `refund_amount` lebih dulu.
 
 ---
 
@@ -152,7 +170,9 @@ erDiagram
 
 ---
 
-## 2. Katalog Skema Dokumen (`src/sanity/schemaTypes/*`)
+## 2. Arsip Skema Dokumen Sanity (`src/sanity/schemaTypes/*` — **sudah dihapus**, Fase 4)
+
+> **Catatan**: folder `src/sanity/` sudah tidak ada. Bagian ini disimpan murni sebagai arsip desain field. Sumber kebenaran aktif adalah **bagian 0** (Drizzle). Jangan mengikuti bagian ini saat menulis kode.
 
 ### 1. `product` (`productType.ts`)
 - `name` (String, Required), `slug` (Slug, Required), `price` (Number, Required, min: 0), `stock` (Number, Required, min: 0)
@@ -218,7 +238,9 @@ erDiagram
 
 ---
 
-## 3. GROQ Queries Utama (`src/sanity/lib/queries.ts`)
+## 3. Arsip GROQ Query Sanity (`src/sanity/lib/queries.ts` — **sudah dihapus**, Fase 4)
+
+> **Catatan**: GROQ tidak lagi dipakai. Kueri berikut kini setara dengan helper di `src/db/queries.ts` (`getProducts`, `getBestSellers`, `getPromoProducts`, `getAppSettings`, `getOrderForTrack`, `getBuyerOrdersByPhone`). Daftar ini hanya memetakan niat asli tiap kueri.
 
 1. **`PRODUCTS_QUERY`, `PROMO_PRODUCTS_QUERY`, `SERVICES_QUERY`, `VENDORS_QUERY`**: Otomatis menyaring toko yang sedang tutup (`vendor->isOpen != false` / `isOpen != false`) agar etalase utama hanya menampilkan lapak aktif.
 2. **`ORDER_PRODUCT_FREQUENCY_QUERY`**: Mengambil item pesanan non-batal untuk menyusun ranking dinamis seksi **Paling Laris** (`computeDynamicBestSellers`).

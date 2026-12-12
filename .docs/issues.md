@@ -1,7 +1,7 @@
 # Pelacak Isu & Catatan Teknis (Issues Tracker)
 
 **Pasar Warga Pondokrejo — Pelacakan Masalah, Bug, & Riwayat Penyelesaian**
-*Terakhir disinkronkan: 2026-12-12 (Pengetatan kuota WA admin + sweep kurir otomatis; Fase 4 Sanity dicabut total; E2E live 10/10; audit dependensi)*
+*Terakhir disinkronkan: 2026-12-12 (Pembatalan sebagian per toko + refund kumulatif; harness E2E diperbaiki; port dev 3100)*
 
 ---
 
@@ -18,8 +18,15 @@
 - **Status**: OPEN
 - **Prioritas**: Sedang (sebelum cutover produksi)
 - **Komponen**: rantai `@ducanh2912/next-pwa` → `workbox-build` → `@rollup/plugin-terser` → `serialize-javascript`, `browserslist`, `brace-expansion`, `fast-uri`, `source-map-js`, `terser`, `glob`
-- **Deskripsi**: Hasil `npm audit --omit=dev` 2026-12-12: 13 kerentanan (total dengan dev-dependencies: 26 — 9 high, 16 moderate, 1 low). Mayoritas berada di rantai build-time PWA (workbox/terser) dan toolchain browser (`browserslist`), bukan jalur runtime server. Tanpa fix tersedia untuk `glob` dan `serialize-javascript` pada versi terpasang.
+- **Deskripsi**: Hasil `npm audit --omit=dev` 2026-12-12: 13 kerentanan (total dengan dev-dependencies: 26 — 9 high, 16 moderate, 1 low). Mayoritas berada di rantai build-time PWA (workbox/terser) dan toolchain browser (`browserslist`), bukan jalur runtime server. Tanpa fix tersedia untuk `glob` dan `serialize-javascript` pada versi terpasang. `tar@7.5.23` punya safe-patch ke `7.5.24` yang belum diterapkan.
 - **Rencana Solusi**: Jalankan `npm audit fix` untuk yang tersedia fix, evaluasi ulang setelah `next-pwa` rilis versi baru; catat sebagai prasyarat sebelum deploy 5.4.
+
+### [ISS-034] Data produksi belum lengkap untuk ongkir berbasis jarak
+- **Status**: OPEN
+- **Prioritas**: Sedang (menutup cakupan Lapis 1–2 antrean kurir)
+- **Komponen**: tabel `couriers` (`dusun`, `latitude`, `longitude`), `vendors` (koordinat), `orders.destination_dusun`
+- **Deskripsi**: 5 kurir aktif belum terisi dusun/koordinat sehingga semuanya jatuh ke Lapis 3 (flat `Rp6.000`). 11 dari 22 vendor belum punya koordinat. Kolom `orders.destination_dusun` masih 0 baris terisi, sehingga laporan omzet per padukuhan dan jumlah pesanan per warga belum bisa dihitung andal.
+- **Rencana Solusi**: Lengkapi data mitra lewat `/admin` (tab Mitra & Peta UMKM) sebelum cutover; pastikan checkout selalu menulis `destination_dusun`.
 
 ### [ISS-002] Deprecation Ekspor Default `@sanity/image-url`
 - **Status**: RESOLVED (2026-12-11 — paket `@sanity/image-url` dan seluruh `src/sanity/` dihapus di Fase 4)
@@ -30,6 +37,39 @@
 ---
 
 ## RESOLVED ISSUES (Terbaru — FIFO Ringkas)
+
+### [ISS-038] Pembatalan Sebagian per Toko + Refund Proporsional
+- **Status**: RESOLVED (2026-12-12, commit `262f9e3`)
+- **Komponen**: `src/lib/partialCancel.ts` (baru), `src/db/orderRepository.ts` (`cancelVendorItemsTx`), `src/db/schema.ts` + `db/init.sql`, `src/db/portalRepository.ts`, `src/app/actions/vendor-portal.ts`, `VendorDashboard.tsx`, `src/__tests__/partialCancel.test.ts`, `src/__tests__/partial-cancel-live.e2e.ts`
+- **Deskripsi**: Pada order multi-toko, satu penjual yang kehabisan stok memaksa seluruh order dibatalkan — pembeli kehilangan semua barang padahal toko lain siap mengirim. Sebelum change ini `order_items` juga tidak punya penanda asal toko, sehingga item tidak bisa dikelompokkan per penjual.
+- **Solusi**:
+  1. Kolom `order_items.vendor_id` / `cancelled_at` / `cancelled_by` / `cancel_reason` dan `orders.refund_amount` ditambahkan (skema Drizzle + `init.sql` + ALTER DB; backfill `vendor_id` 53 dari 61 baris — 8 sisanya produknya sudah dihapus).
+  2. `computePartialCancel()` (murni, tanpa DB) menghitung ulang ongkir multi-padukuhan untuk vendor yang tersisa; ongkir **tidak pernah naik** setelah pembatalan.
+  3. `cancelVendorItemsTx()` menjalankan seluruh penulisan dalam satu transaksi ACID dengan guard: vendor tanpa item aktif (celah IDOR), alasan kosong, dan order `completed`/`cancelled` ditolak.
+  4. UI `/lapak`: tombol **Batalkan Item Saya** untuk order multi-toko, item batal dicoret dengan badge & alasan.
+  5. Notifikasi hemat kuota: hanya pembeli + kurir ditugasi yang menerima pesan kritis; log admin lewat gate `is_admin_wa_log_enabled`.
+- **Verifikasi**: `tsc` 0 error, 13 tes (9 unit + 11 E2E live), `verify-gate.sh --fix --smoke` PASSED.
+- **Tindak lanjut**: lihat [ISS-035](#iss-035-harness-e2e-live-tidak-pernah-bisa-dijalankan) dan [ISS-037](#iss-037-refund-tidak-kumulatif-pada-pembatalan-berurutan) yang ditemukan saat pengetesan.
+
+### [ISS-036] Nominal Refund Salah Terbaca Setelah Pembatalan Sebagian
+- **Status**: RESOLVED (2026-12-12, commit `784a4df`)
+- **Komponen**: `src/lib/partialCancel.ts` (`resolveRefundDue`), `src/db/adminRepository.ts`, `src/db/queries.ts`, `src/app/actions/{admin,vendor-portal}.ts`, `AdminOrdersTab.tsx`, `track/[orderNumber]/page.tsx`, `mobile/track/[orderNumber]/page.tsx`
+- **Deskripsi**: Setelah pembatalan sebagian, `orders.total_amount` berisi **sisa tagihan**, bukan uang yang harus dikembalikan. Enam titik baca (2 pesan WA admin, prompt konfirmasi admin, 4 blok info di halaman lacak pembeli & mobile) membaca `total_amount` langsung, sehingga pembeli diberi tahu "Rp0" pada pembatalan penuh dan sisa tagihan (bukan refund) pada pembatalan sebagian.
+- **Solusi**: `resolveRefundDue(order)` jadi satu-satunya sumber nominal — pakai `refund_amount` bila ada pembatalan, kalau tidak jatuh ke `total_amount`. Kolom `refund_amount` diekspos lewat `fetchAdminOrderForAction`, `fetchAdminOrders`, dan `getOrderForTrack` agar admin & pembeli membaca angka yang sama. Pesan WA penjual memakai `totalRefundAmount` kumulatif, bukan hanya putaran terakhir.
+- **Verifikasi**: `tsc` 0 error, 89 tes unit, 21 tes E2E live, `verify-gate.sh --fix --smoke` PASSED.
+
+### [ISS-035] Harness E2E Live Tidak Pernah Bisa Dijalankan
+- **Status**: RESOLVED (2026-12-12)
+- **Komponen**: `vitest.e2e.config.ts` (baru), `package.json` (script `test:e2e`), `src/__tests__/e2e-live.e2e.ts`
+- **Deskripsi**: Dua bug senyap sekaligus. (1) Include default Vitest `**/*.{test,spec}.?(c|m)[jt]s?(x)` tidak cocok dengan `*.e2e.ts`, jadi perintah terdokumentasi `npx vitest run e2e-live` tidak menemukan file apa pun — suite live tidak pernah berjalan. (2) Port `3333` di-hardcode sementara dev server jalan di `3100`, sehingga suite pun gagal `ECONNREFUSED` bila dijalankan paksa.
+- **Solusi**: `vitest.e2e.config.ts` dengan include `src/__tests__/**/*.e2e.ts` + script `npm run test:e2e`. Port jadi `process.env.E2E_BASE_URL || 'http://localhost:3100'`.
+- **Catatan**: tes kirim WA Fonnte masih bisa gagal bila perangkat gateway offline (`request invalid on disconnected device`) — itu kondisi infrastruktur, bukan bugs kode.
+
+### [ISS-037] Refund Tidak Kumulatif pada Pembatalan Berurutan
+- **Status**: RESOLVED (2026-12-12, commit `262f9e3`)
+- **Komponen**: `src/db/orderRepository.ts` (`cancelVendorItemsTx`)
+- **Deskripsi**: Saat dua toko membatalkan berurutan, `refund_amount` tulis kedua **menimpa** yang pertama — tes live menangkap `expected 19000 to be 75000`. Pembeli rugi, pembukuan kacau.
+- **Solusi**: `cumulativeRefund = refundLama + refundPutaranIni`, plus field hasil `totalRefundAmount` agar pemanggil tahu total sejak order dibuat. Invarian dijaga tes: `refund_amount` kumulatif = `total_amount` awal − `total_amount` akhir.
 
 ### [ISS-033] Normalisasi 9 Padukuhan Resmi & Formula Ongkir Multi-Padukuhan
 - **Status**: RESOLVED (2026-12-12)
@@ -120,6 +160,6 @@
 - **Status**: RESOLVED (2026-11-25 – 2026-12-02)
 - **Ringkasan**: Menambahkan portal pesanan `/lapak` & `/kurir` tahan format `08`/`628`, 1-link `Ambil & Mulai Antar` lengkap alamat/WA/Maps lapak penjual, `isCourierConfirmedForOrder` guard, pembukuan kas awal kurir `Rp100.000` & blokir `48 jam`, serta tab **Peta UMKM** (`Leaflet` + GeoJSON Pondokrejo).
 
-### [ISS-003] & [RES-001]–[RES-002] Migrasi `viewport.themeColor` & Setup Port Dev `3333`
+### [ISS-003] & [RES-001]–[RES-002] Migrasi `viewport.themeColor` & Setup Port Dev
 - **Status**: RESOLVED (2026-09-16 & 2026-12-02)
-- **Solusi**: `themeColor` dipindah ke `export const viewport: Viewport`; server pengembangan lokal distandarkan di port `3333`.
+- **Solusi**: `themeColor` dipindah ke `export const viewport: Viewport`. Port dev sempat distandarkan di `3333`; sejak 2026-12-12 dipakai **`3100`** (port aman sesuai konvensi) dan seluruh dokumentasi sudah diselaraskan.

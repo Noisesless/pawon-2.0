@@ -1,7 +1,7 @@
 # Panduan & Strategi Deployment PAWON
 
 **Pasar Warga Pondokrejo — Target Server, Environment, Worker SOP & Prosedur Rollback**
-*Terakhir disinkronkan: 2026-12-12 (Fase 4 selesai — env Sanity dihapus dari tabel)*
+*Terakhir disinkronkan: 2026-12-12 (Port dev 3100)*
 
 ---
 
@@ -9,7 +9,7 @@
 
 | Target | Tipe Lingkungan | Port Internal | Stack / Runtime | URL Akses |
 |---|---|---|---|---|
-| **Development** | Lokal (Windows / WSL) | `3333` | Node.js v20+, Turbopack (`npx next dev -p 3333`) | `http://localhost:3333` (atau `http://<LAN_IP>:3333` untuk uji HP) |
+| **Development** | Lokal (Linux / WSL) | `3100` | Node.js v20+, Turbopack (`npx next dev -p 3100`) | `http://localhost:3100` (atau `http://<LAN_IP>:3100` untuk uji HP) |
 | **Production** | Ubuntu VPS (CloudPanel) | PM2 port aktif | Node.js v22 LTS, Next.js 16 Turbopack build, Nginx Reverse Proxy, SSL Let's Encrypt | `https://pawon.pondokrejo.id` |
 
 ---
@@ -20,7 +20,7 @@
 |---|---|---|---|
 | `DATABASE_URL` | `mysql://<USER>:<PW>@localhost:3306/pawon` | `mysql://<USER>:<PW>@localhost:3306/pawon` (MariaDB CloudPanel) | **Rahasia Server** |
 | `DB_HOST` / `DB_PORT` / `DB_USER` / `DB_PASSWORD` / `DB_NAME` | Alternatif variabel terpisah | Sama | **Rahasia Server** |
-| `NEXT_PUBLIC_BASE_URL` | `http://localhost:3333` | `https://pawon.pondokrejo.id` | Publik (pembentukan link WA) |
+| `NEXT_PUBLIC_BASE_URL` | `http://localhost:3100` | `https://pawon.pondokrejo.id` | Publik (pembentukan link WA) |
 | `FONNTE_TOKEN` | `<FONNTE_TOKEN>` | `<FONNTE_TOKEN>` | **Rahasia Server** |
 | `CRON_SECRET` | *(Opsional di Dev)* | `<RANDOM_STRONG_SECRET>` | **Rahasia Operasional** |
 | `ENABLE_ORDER_SOP_WORKER` | `false` *(Default nonaktif)* | Tidak perlu diset *(Otomatis aktif di `production`)* | Guard worker SOP |

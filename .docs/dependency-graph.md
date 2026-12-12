@@ -1,7 +1,7 @@
 # Graf Dependensi & Analisis Dampak
 
 **Pasar Warga Pondokrejo — Peta Ketergantungan Modul & Komponen**
-*Terakhir disinkronkan: 2026-12-12 (Fase 4 selesai — modul `src/sanity/` dihapus)*
+*Terakhir disinkronkan: 2026-12-12 (menambah `partialCancel.ts`; modul `src/sanity/` sudah dihapus)*
 
 ---
 
@@ -40,7 +40,8 @@
 | `src/components/TrackQrisPaymentBox.tsx` | `DynamicQrisCard.tsx`, `order.ts` | `/track/[orderNumber]`, `/mobile/track/[orderNumber]` | **Sedang** | Menampilkan QRIS belum bayar pada link WA + auto-poll 4 detik & `router.refresh()`. |
 | `src/components/PwaInstallToast.tsx` | Browser PWA Events | `src/app/layout.tsx` | **Rendah** | Toast pasang aplikasi HP dengan preview `/pwa-toast.png`. |
 | `src/components/OutOfServiceBanner.tsx` | `order.ts` (`getPublicPaymentSettings`) | `src/app/layout.tsx` | **Sedang** | Banner & toast *Out of Service* saat `isMaintenance` aktif / di luar jam operasional. |
-| `src/app/actions/reviews.ts` & `OrderReviewForm.tsx` | `next-sanity`, `admin.ts` | `/track/[orderNumber]`, `/vendor/[slug]`, `/admin` | **Sedang** | Simpan & moderasi bintang 1–5 + ulasan toko/kurir serta agregasi cache `ratingAvg`. |
+| `src/app/actions/reviews.ts` & `OrderReviewForm.tsx` | `orderRepository.ts`, `admin.ts` | `/track/[orderNumber]`, `/vendor/[slug]`, `/admin` | **Sedang** | Simpan & moderasi bintang 1–5 + ulasan toko/kurir serta agregasi cache `ratingAvg`. |
+| `src/lib/partialCancel.ts` | `shippingCalculator.ts` (pure TS, tanpa DB) | `orderRepository.ts`, `admin.ts`, `vendor-portal.ts`, `AdminOrdersTab.tsx`, test | **Tinggi** | `computePartialCancel` (inti pembatalan sebagian) & `resolveRefundDue` (satu-satunya sumber nominal refund). Client-safe — tidak menarik mysql2. |
 | `src/lib/orderEta.ts` & `OrderEtaBanner.tsx` | Pure TS (`Asia/Jakarta`) | `order.ts`, `/track/[orderNumber]`, `/mobile/track/[orderNumber]` | **Rendah** | Hitung & tampilkan estimasi waktu selesai penyiapan/pengiriman (WIB). |
 | `src/lib/financeReport.ts` & `AdminFinancePrintReport.tsx` | `courierFinanceEngine.ts`, `formatDisplay.ts` | `AdminFinanceTab.tsx`, `admin/page.tsx` | **Sedang** | Pratinjau & cetak laporan kas formal ukuran kertas A4/F4 (Harian, Bulanan, Tahunan). |
 | `src/lib/bestSellers.ts` & `formatDisplay.ts` | Pure TS (`types`) | `page.tsx`, `mobile/page.tsx`, `vendors/*`, `vendor/*`, `product/*`, `service/*`, `track/*`, `CourierDashboard.tsx` | **Sedang** | Ranking Paling Laris dinamis & normalisasi Title Case, alamat RT/RW, bebas emoji UI, dan `wa.me` `628...`. |
@@ -52,4 +53,5 @@
 - `src/app/api/version/route.ts`, `src/app/api/debug-couriers/route.ts`
 - `src/app/manual/{admin,kurir,pembeli,penjual}/page.tsx`
 - `src/app/info/page.tsx` & `[slug]/page.tsx`
-- `src/__tests__/*.test.ts` & `src/app/actions/order.test.ts` (17 berkas, 63 unit/contract test Vitest)
+- `src/__tests__/*.test.ts`, `src/app/actions/order.test.ts`, `src/components/Cart/AddToCartButton.test.tsx` (19 berkas unit / 89 test Vitest)
+- `src/__tests__/*.e2e.ts` (2 berkas / 21 test, dijalankan terpisah via `npm run test:e2e`)

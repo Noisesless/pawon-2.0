@@ -15,6 +15,7 @@
   - **Dynamic QRIS**: QRIS dibuat otomatis setelah menekan **Buat Pesanan** (nominal terkunci TLV Tag `54` + CRC-16 + unduh kartu PNG). Halaman checkout maupun tautan lacak WA (`/track/[orderNumber]` & `/mobile/track/[orderNumber]`) menampilkan QRIS + timer mundur real-time + tombol cek status hingga Admin memverifikasi pembayaran `paid`.
   - **Timeout QRIS Otomatis (Dinamis Admin)**: Default **20 menit** (dapat diatur langsung dari `/admin`), dicek tiap 1 menit oleh worker server untuk membatalkan pesanan belum lunas dan memberi tahu pembeli lewat WhatsApp.
   - **Catatan Pesanan Per Item & Estimasi Waktu/Ulasan**: Pembeli dapat mengisi catatan bebas per item (misalnya tingkat kepedasan atau potongan), melihat perkiraan jam selesai penyiapan & pengiriman (WIB), info kendaraan/plat/WA kurir saat order diterima, serta memberi bintang & ulasan toko/kurir setelah pesanan selesai.
+- **Pembatalan Sebagian per Toko**: Pada order dari beberapa penjual, satu toko yang kehabisan stok hanya membatalkan **item miliknya sendiri** — toko lain tetap diproses. Ongkir dihitung ulang untuk vendor yang tersisa (tidak pernah naik), dan refund proporsional (barang batal + selisih ongkir) dicatat kumulatif di `orders.refund_amount`. Penjual pembatal memberi alasan, pembeli & kurir diberi tahu lewat WA; order yang sudah `completed` tidak bisa dibatalkan.
 - **Tampilan Publik Terstandar (`formatDisplay.ts`)**: Nama toko/produk, alamat RT/RW desa, dan tautan `wa.me` otomatis dirapikan dan dibersihkan dari ikon emoji mentah tanpa merusak data CMS.
 
 ### Pusat Kendali Admin Zero-Draft (`/admin`)
@@ -35,7 +36,7 @@
 - **Database**: MariaDB/MySQL + [Drizzle ORM](https://orm.drizzle.team/) + `mysql2` (`src/db/schema.ts`, 17 tabel) — migrasi dari Sanity selesai penuh Fase 0–4 (ADR-008): katalog, checkout, worker SOP & keuangan, Admin Center, portal kurir/vendor, sitemap
 - **Styling**: [Tailwind CSS v4](https://tailwindcss.com/) (`--vibe-*` tokens & Android 3M `--bp-android-*`)
 - **UI, Peta & QR**: [Lucide React](https://lucide.dev/) (0 raw emoji UI), [Leaflet](https://leafletjs.com/), [`qrcode.react`](https://www.npmjs.com/package/qrcode.react)
-- **Testing**: [Vitest v4](https://vitest.dev/) & React Testing Library (76 uji default + harness E2E live `src/__tests__/e2e-live.e2e.ts` yang menguji DB & gateway WA nyata)
+- **Testing**: [Vitest v4](https://vitest.dev/) & React Testing Library (89 uji unit + harness E2E live `npm run test:e2e` yang menguji DB & gateway WA nyata)
 - **WhatsApp Gateway**: Fonnte API (teks bersih tanpa emoji UI, jeda acak `delay: '2-5'` detik anti-ban; log progres admin di-gate `is_admin_wa_log_enabled` untuk menghemat kuota — default nonaktif)
 - **Deployment**: Ubuntu VPS (CloudPanel + Nginx Reverse Proxy + PM2)
 
@@ -48,7 +49,7 @@
 3. [Spesifikasi API & Server Actions](.docs/api-spec.md) — Endpoint `/api/*`, library engines, & seluruh Server Actions.
 4. [Skema Database](.docs/database.md) — Skema MySQL/Drizzle (17 tabel) & ERD dokumen Sanity legacy.
 5. [Peta Rute & Middleware](.docs/routes.md) — Rute desktop, subpath `/mobile/*`, cron endpoint, & `instrumentation.ts`.
-6. [Tinjauan Kualitas Kode](.docs/quality_review.md) — Hasil `tsc`, Vitest (18 berkas / 76 uji), pengamanan endpoint, & catatan modernisasi Next.js 16.
+6. [Tinjauan Kualitas Kode](.docs/quality_review.md) — Hasil `tsc`, Vitest (19 berkas / 89 uji unit + 21 uji E2E), pengamanan endpoint, & catatan modernisasi Next.js 16.
 7. [Graf Dependensi](.docs/dependency-graph.md) — Modul inti dan peta keterikatan komponen.
 8. [Panduan Deployment](.docs/deployment.md) — Mapping env public-safe, worker SOP produksi, & prosedur rollback.
 9. [Pelacak Isu Teknis](.docs/issues.md) — Isu terbuka (`ISS-*`) & riwayat penyelesaian terkini.
@@ -94,16 +95,16 @@ git tag -a v2.1 -m "..." && git push origin v2.1
    # atau variabel terpisah: DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME
 
    # Sanity sudah dicabut total (Fase 4) — tidak ada variabel Sanity yang dibutuhkan lagi
-   NEXT_PUBLIC_BASE_URL="http://localhost:3333"
+   NEXT_PUBLIC_BASE_URL="http://localhost:3100"
    FONNTE_TOKEN="<FONNTE_TOKEN>"
    CRON_SECRET="<CRON_SECRET_OPSIONAL>"
    ENABLE_ORDER_SOP_WORKER="false"
    ```
    Skema DB dibuat via `db/init.sql` + data awal dari `scripts/import-published.mjs` (snapshot `published.ndjson`).
 
-3. **Jalankan Server Pengembangan (Port `3333`)**:
+3. **Jalankan Server Pengembangan (Port `3100`)**:
    ```bash
-   npx next dev -p 3333
+   npx next dev -p 3100
    ```
 
 4. **Pemeriksaan Tipe & Unit Test**:
@@ -111,17 +112,21 @@ git tag -a v2.1 -m "..." && git push origin v2.1
    npx tsc --noEmit
    npx vitest run
    ```
+5. **E2E Live (opsional — menyentuh DB & gateway WA nyata)**:
+   ```bash
+   npm run test:e2e
+   ```
 
 ---
 
 ## Verifikasi & Pengetesan (2026-12-12)
 
-- **Unit test**: 63/63 lulus (17 berkas, `npx vitest run`).
-- **E2E live** (DB MariaDB nyata + gateway WA Fonnte nyata, data uji Toko/Kurir/Produk Dev Test): 10/10 lulus — alur COD lengkap (checkout → antrean kurir → selesai), QRIS (pending → paid → kurir ditugaskan, double-confirm ditolak), batal jual (COD & QRIS `refund_pending`), anti-stale magic link, round-robin kurir, perhitungan jarak ongkir, dan rute HTTP dev. Dijalankan dengan:
+- **Unit test**: 89/89 lulus (19 berkas, `npx vitest run`).
+- **E2E live** (DB MariaDB nyata + gateway WA Fonnte nyata, data uji Toko/Kurir/Produk Dev Test + vendor Banjararjo/Dukuh): 21/21 lulus — alur COD lengkap (checkout → antrean kurir → selesai), QRIS (pending → paid → kurir ditugaskan, double-confirm ditolak), batal jual (COD & QRIS `refund_pending`), anti-stale magic link, round-robin kurir, perhitungan jarak ongkir, pembatalan sebagian per toko (IDOR, idempoten, rollback ACID, refund kumulatif), dan rute HTTP dev. Dijalankan dengan:
   ```bash
-  npx vitest run e2e-live
+  npm run test:e2e
   ```
-  *Perhatian: harness ini mengirim pesan WhatsApp nyata dan menulis ke DB — tidak ikut `npm test` default (ekstensi `.e2e.ts`).*
+  *Perhatian: harness ini mengirim pesan WhatsApp nyata dan menulis ke DB — tidak ikut `npm test` default (ekstensi `.e2e.ts`). Butuh dev server di `http://localhost:3100` (bisa dioverride via `E2E_BASE_URL`).*
 - **Audit keamanan dependensi** (`npm audit`): 13 kerentanan pada dependensi produksi (5 high, 7 moderate, 1 low), mayoritas di rantai build-time (`next-pwa` → `workbox-build` → `@rollup/plugin-terser`, `browserslist`, `glob`). Details: [ISS-030 di issues.md](.docs/issues.md).
 - **Temuan perilaku faktual**: stok berkurang saat order `completed` (bukan saat checkout — tanpa reservasi); refund hanya untuk QRIS yang sudah `paid`.
 - **Kuota WhatsApp**: log progres ke admin (14 titik) di-gate `app_settings.is_admin_wa_log_enabled` (default `0`/nonaktif) supaya kuota Fonnte cukup untuk ±23 order/hari pada paket 10.000 pesan. Pesan kritis (verifikasi QRIS, refund, penugasan kurir manual, serta seluruh notifikasi pembeli/penjual/kurir) tetap terkirim. Details: [ISS-032 di issues.md](.docs/issues.md).

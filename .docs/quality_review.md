@@ -1,7 +1,7 @@
 # Tinjauan Kualitas Kode & Analisis Deprecation
 
 **Pasar Warga Pondokrejo — Evaluasi Arsitektur Next.js 16, Testing, & Sanity**
-*Terakhir disinkronkan: 2026-12-12 (Fase 4 selesai — Sanity dicabut total; E2E live 10/10)*
+*Terakhir disinkronkan: 2026-12-12 (89 unit + 21 E2E; harness E2E diperbaiki)*
 
 ---
 
@@ -13,7 +13,7 @@
 | **Server-First Architecture** | Baik | Pemisahan tegas antara Server Components, Client Components, dan Server Actions (`src/app/actions/*`). |
 | **Admin & Vendor Zero-Draft** | Baik | CRUD Admin (`/admin`) dan hapus katalog Penjual (`/lapak`) menjaga integritas transaksi lewat `*NameSnapshot`. |
 | **Dynamic QRIS, Shipping & SOP** | Teruji | Logika TLV EMVCo (`qrisEngine.ts`), klasifikasi SLA & QRIS timeout (`orderSopEngine.ts`), serta `shippingCalculator.ts` dipisahkan sebagai pure functions. |
-| **Automated Testing (Vitest)** | Baik | **18 file test** (**76 test case**: `adminWaLog`, `bestSellers`, `cart`, `categories`, `courierFinance`, `courierReassignSweep`, `dusunNormalisasi`, `financeReport`, `formatDisplay`, `operatingAndShipping`, `orderEta`, `orderItemNote`, `orderSopEngine`, `productionBugFixes`, `qrisEngine`, `workflowSync`, `order.test`, `AddToCartButton.test`) lulus 100%. |
+| **Automated Testing (Vitest)** | Baik | **19 berkas unit** (**89 test case**) lulus 100% — `adminWaLog`, `bestSellers`, `cart`, `categories`, `courierFinance`, `courierReassignSweep`, `dusunNormalisasi`, `financeReport`, `formatDisplay`, `operatingAndShipping`, `orderEta`, `orderItemNote`, `orderSopEngine`, `partialCancel`, `productionBugFixes`, `qrisEngine`, `workflowSync`, `order.test`, `AddToCartButton.test`. Ditambah **2 berkas E2E live** (**21 test case**) yang menyentuh DB MariaDB & gateway WA nyata. |
 | **UI Anti-Slop & Zero-Emoji UI** | Bersih | Pemindaian `src/` mengonfirmasi `0` raw Unicode UI emoji; seluruh ikon memakai `lucide-react`. |
 | **Next.js 16 Conventions** | Pantau | Peringatan deprecation non-blocking (`middleware.ts` ➜ `proxy.ts`, `@sanity/image-url` default export, `defineLive` log dev). |
 
@@ -35,4 +35,6 @@
 - **HMAC Magic Link & Sesi 14 Hari**: Seluruh link aksi WA (`?k=`) dan token sesi 14 hari (`/admin`, `/lapak`, `/kurir`, `/track`) diverifikasi di server tanpa menyimpan PIN mentah di `localStorage`.
 - **Pengamanan Endpoint Diagnostik & Sanitasi Input**: `GET /api/debug-couriers` diblokir (`404`) pada `NODE_ENV=production` dan dijaga `CRON_SECRET`; marker popup Leaflet disanitasi via `escapeHtml()`; mutasi order/admin seluruhnya via Drizzle dengan guard status (`patchOrder`/`finalizeCompletedOrderTx`); QRIS Statis tervalidasi checksum CRC-16; normalisasi link `wa.me` lewat `formatWhatsAppNumber()` diterapkan konsisten termasuk di `CourierDashboard` & halaman publik.
 - **Kunci Atomik Worker (CAS SQL)**: `runCourierTimeoutCheck()` memakai `claimCourierTimeoutSkip` (CAS `courier_offered_at`) dan `runQrisTimeoutCheck()` memakai `cancelPendingQrisOrder` (guard `status='pending'` + belum dibayar) untuk mencegah eksekusi ganda / dobel notifikasi WA — pengganti `_rev` Sanity (Fase 3).
-- **Guard Bundle Turbopack**: driver `mysql2` (modul `fs`/`net`) hanya boleh tertarik dari sisi server. Helper murni dipisah ke `sopClassifier.ts` & `courierFinanceEngine.ts` agar Client Component (`AdminOrdersTab`, `AdminFinanceTab`) tidak menarik layer DB ke bundle klien (`verify-gate` memverifikasi build).
+- **Guard Bundle Turbopack**: driver `mysql2` (modul `fs`/`net`) hanya boleh tertarik dari sisi server. Helper murni dipisah ke `sopClassifier.ts` & `courierFinanceEngine.ts` agar Client Component (`AdminOrdersTab`, `AdminFinanceTab`) tidak menarik layer DB ke bundle klien (`verify-gate` memverifikasi build). Prinsip sama berlaku untuk `partialCancel.ts` — murni tanpa DB, aman diimpor Client Component (`AdminOrdersTab` memakai `resolveRefundDue`).
+- **Pembatalan sebagian sebagai invarian keuangan**: `refund_amount` kumulatif = `total_amount` awal − `total_amount` akhir. Invarian ini dijaga tes E2E live, bukan hanya asumsi. Nominal refund tidak boleh dibaca dari `total_amount` setelah pembatalan.
+- **Harness E2E yang tidak pernah jalan adalah bug senyap**: include default Vitest (`**/*.{test,spec}.*`) tidak cocok dengan `*.e2e.ts`, sehingga suite live selama ini tidak bisa dijalankan lewat perintah terdokumentasi. Diperbaiki dengan `vitest.e2e.config.ts` + script `npm run test:e2e`. Port juga tidak lagi di-hardcode — default port aman `3100`, bisa dioverride `E2E_BASE_URL`.

@@ -18,7 +18,7 @@
 | `/info`, `/info/[slug]` | `src/app/info/...` | Kabar & panduan Kalurahan Pondokrejo | Publik | STABLE |
 | `/inkubator`, `/inkubator/[slug]` | `src/app/inkubator/...` | Layanan pendampingan Inkubator Bisnis UMKM | Publik | STABLE |
 | `/kurir` | `src/app/kurir/page.tsx` | Portal Kurir: Latar login `/hero.jpg`, tugas aktif (lokasi jemput + WA pembeli terformat `628...`), riwayat transaksi hari ini, kas awal & upah, tombol **Beranda** | Kurir WA + PIN (Sesi 14 hari) | STABLE |
-| `/lapak` | `src/app/lapak/page.tsx` | Portal Penjual: Latar login `/hero.jpg`, pesanan masuk (dengan catatan per item), riwayat transaksi hari ini, manajemen produk/jasa (Force Delete snapshot), GPS lapak, tombol **Beranda** | Penjual WA + PIN (Sesi 14 hari) | STABLE |
+| `/lapak` | `src/app/lapak/page.tsx` | Portal Penjual: Latar login `/hero.jpg`, pesanan masuk (dengan catatan per item, **tombol "Batalkan Item Saya"** untuk order multi-toko), riwayat transaksi hari ini, manajemen produk/jasa (Force Delete snapshot), GPS lapak, tombol **Beranda** | Penjual WA + PIN (Sesi 14 hari) | STABLE |
 | `/manual/admin`, `/manual/kurir`, `/manual/pembeli`, `/manual/penjual` | `src/app/manual/*/page.tsx` | Buku panduan operasional responsif mobile (`360px`+) & desktop | Sesuai peran | STABLE |
 | `/order/[orderNumber]/action` | `src/app/order/[orderNumber]/action/page.tsx` | Eksekusi Magic Link aksi pesanan via WhatsApp (token `?k=`) | HMAC Token | STABLE |
 | `/products`, `/product/[slug]` | `src/app/product...` | Katalog & detail produk UMKM | Publik | STABLE |
