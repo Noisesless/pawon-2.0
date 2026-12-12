@@ -25,8 +25,9 @@
 - **Status**: OPEN
 - **Prioritas**: Sedang (menutup cakupan Lapis 1–2 antrean kurir)
 - **Komponen**: tabel `couriers` (`dusun`, `latitude`, `longitude`), `vendors` (koordinat), `orders.destination_dusun`
-- **Deskripsi**: 5 kurir aktif belum terisi dusun/koordinat sehingga semuanya jatuh ke Lapis 3 (flat `Rp6.000`). 11 dari 22 vendor belum punya koordinat. Kolom `orders.destination_dusun` masih 0 baris terisi, sehingga laporan omzet per padukuhan dan jumlah pesanan per warga belum bisa dihitung andal.
-- **Rencana Solusi**: Lengkapi data mitra lewat `/admin` (tab Mitra & Peta UMKM) sebelum cutover; pastikan checkout selalu menulis `destination_dusun`.
+- **Deskripsi** (dihitung langsung dari DB, 2026-12-12): dari **5 kurir aktif hanya 1** yang punya dusun + koordinat, jadi 4 kurir lain selalu jatuh ke Lapis 3 (flat `Rp6.000`) dan antrean zona `1.5 km` tidak pernah aktif. **11 dari 22 vendor** belum punya koordinat (3 di antaranya juga belum terisi dusun). Kolom `orders.destination_dusun` masih **0 dari 82 order** terisi — write-path `createOrder` sudah ada (`resolveDusunName`), jadi ini murni soal data lama yang belum di-backfill; order baru akan terisi otomatis.
+- **Dampak produksi**: ongkir & prioritas kurir berjalan flat, bukan berbasis jarak. Tidak membuat order gagal, tapi formula multi-padukuhan belum benar-benar dipakai.
+- **Rencana Solusi**: Lengkapi dusun/koordinat mitra lewat `/admin` (tab Mitra & Peta UMKM) sebelum cutover.
 
 ### [ISS-002] Deprecation Ekspor Default `@sanity/image-url`
 - **Status**: RESOLVED (2026-12-11 — paket `@sanity/image-url` dan seluruh `src/sanity/` dihapus di Fase 4)
