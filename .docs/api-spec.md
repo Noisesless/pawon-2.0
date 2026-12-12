@@ -28,7 +28,7 @@ Aplikasi PAWON mengombinasikan **REST Route Handlers** (diagnostik & cron worker
 | `src/lib/sopClassifier.ts` | `classifyOrderForSop`, `getHumanActionSummary`, `DEFAULT_SOP`, tipe `SopConfig`/`SopCandidate`/`SopEvaluationResult` | Classifier SLA **murni** (tanpa DB) — aman dipakai Client Component (`AdminOrdersTab`) & test. |
 | `src/lib/courierFinanceEngine.ts` | `resolveFinanceConfig`, `assignOrderSettlementPeriodKey`, `isOrderEligibleForCashLedger`, `computeOrderFinanceSnapshot`, `computeCourierLedgerSummary`, `getWibParts`, `wibDateHourToIso` | Helper finance **murni**: kas awal kurir (`Rp100.000`), split ongkir (`4000:2000`), dana talangan, cutoff `16:00 WIB`, filter `financeLedgerStartedAt`. |
 | `src/lib/courierSettlementSync.ts` | `syncDailyCourierSettlements` | Sinkronisasi SQL buku kas harian: tutup buku `16:00 WIB`, peringatan `24 jam`, blokir `48 jam`, & flag `is_settlement_blocked` kurir. |
-| `src/lib/shippingCalculator.ts` | `PONDOKREJO_DUSUNS`, `calculateDistanceShipping` | Kalkulasi ongkir berbasis jarak GPS/Dusun pembeli ke titik koordinat lapak penjual. |
+| `src/lib/shippingCalculator.ts` | `PONDOKREJO_DUSUNS`, `calculateDusunShipping`, `calculateDistanceShipping`, `resolveDusunName` | Ongkir multi-padukuhan: `min(plafon, 6000 × N padukuhan unik + pembulatan500(max(0, jarakTerjauh − 1,5) × 1500))`. `resolveDusunName` menormalkan dusun dari `<select>` atau teks alamat. |
 | `src/lib/operatingHours.ts` | `getStoreOperatingStatus` | Validasi jam operasional PAWON (mode pemeliharaan & jam buka-tutup WIB). |
 | `src/lib/orderEta.ts` | `computeOrderEtaInfo`, `formatWibTime` | Menghitung estimasi waktu selesai penyiapan & pengiriman dalam zona waktu WIB (`Asia/Jakarta`). |
 | `src/lib/bestSellers.ts` | `computeDynamicBestSellers` | Mengurutkan produk toko buka berdasarkan frekuensi & kuantitas pesanan non-batal terbanyak. |
@@ -45,8 +45,8 @@ Mutasi transaksional (checkout, status order, registrasi, buyer login, worker) m
 | Fungsi | Parameter | Deskripsi |
 |---|---|---|
 | `getPublicPaymentSettings` | `-` | Mengembalikan status QRIS, merchant/NMID/payload, `qrisTimeoutMinutes` (default `20`), jam operasional, dan parameter ongkir jarak. |
-| `estimateOrderShipping` | `productIds, destinationPoint?` | Menghitung estimasi jarak & tarif ongkir dinamis dari koordinat toko & pembeli. |
-| `createOrder` | `formData, items, totalAmount, shippingFee, customerId?, destinationCoords?` | Validasi buka/tutup toko, snapshot finansial & ongkir, COD otomatis Round-Robin + WA lengkap alamat jemput lapak, QRIS menunggu verifikasi Admin, dan mengembalikan `buyerSessionToken` untuk auto-login riwayat pembeli. |
+| `estimateOrderShipping` | `productIds, destinationPoint?` | Menghitung estimasi ongkir: memakai `calculateDusunShipping` bila vendor punya padukuhan resmi, fallback ke `calculateDistanceShipping` berbasis koordinat. |
+| `createOrder` | `formData, items, totalAmount, shippingFee, customerId?, destinationCoords?, destinationDusun?` | Validasi buka/tutup toko, snapshot finansial & ongkir multi-padukuhan, COD otomatis Round-Robin + WA lengkap alamat jemput lapak, QRIS menunggu verifikasi Admin, dan mengembalikan `buyerSessionToken` untuk auto-login riwayat pembeli. |
 | `updateOrderStatus` | `orderNumber, newStatus, note?, courierId?, courierPhoneParam?, actionGuard?` | Validasi token `?k=...`, kelola terima/tolak kurir, alur 1-link `Ambil & Mulai Antar` (`delivering`), pengurangan stok saat `completed`, dan broadcast WA. |
 | `getOrderPaymentStatus` | `orderNumber` | Mengecek `status` dan `paymentStatus` real-time (dipakai polling checkout & `TrackQrisPaymentBox`). |
 | `getOrderPickupDetails` | `orderNumber` | Mengambil kelompok titik penjemputan penjual (nama toko, alamat, WA, koordinat `lat`/`lng`, daftar barang). |

@@ -13,7 +13,7 @@
 | **Server-First Architecture** | Baik | Pemisahan tegas antara Server Components, Client Components, dan Server Actions (`src/app/actions/*`). |
 | **Admin & Vendor Zero-Draft** | Baik | CRUD Admin (`/admin`) dan hapus katalog Penjual (`/lapak`) menjaga integritas transaksi lewat `*NameSnapshot`. |
 | **Dynamic QRIS, Shipping & SOP** | Teruji | Logika TLV EMVCo (`qrisEngine.ts`), klasifikasi SLA & QRIS timeout (`orderSopEngine.ts`), serta `shippingCalculator.ts` dipisahkan sebagai pure functions. |
-| **Automated Testing (Vitest)** | Baik | **17 file test** (**63 test case**: `adminWaLog`, `bestSellers`, `cart`, `categories`, `courierFinance`, `courierReassignSweep`, `financeReport`, `formatDisplay`, `operatingAndShipping`, `orderEta`, `orderItemNote`, `orderSopEngine`, `productionBugFixes`, `qrisEngine`, `workflowSync`, `order.test`, `AddToCartButton.test`) lulus 100%. |
+| **Automated Testing (Vitest)** | Baik | **18 file test** (**76 test case**: `adminWaLog`, `bestSellers`, `cart`, `categories`, `courierFinance`, `courierReassignSweep`, `dusunNormalisasi`, `financeReport`, `formatDisplay`, `operatingAndShipping`, `orderEta`, `orderItemNote`, `orderSopEngine`, `productionBugFixes`, `qrisEngine`, `workflowSync`, `order.test`, `AddToCartButton.test`) lulus 100%. |
 | **UI Anti-Slop & Zero-Emoji UI** | Bersih | Pemindaian `src/` mengonfirmasi `0` raw Unicode UI emoji; seluruh ikon memakai `lucide-react`. |
 | **Next.js 16 Conventions** | Pantau | Peringatan deprecation non-blocking (`middleware.ts` ➜ `proxy.ts`, `@sanity/image-url` default export, `defineLive` log dev). |
 

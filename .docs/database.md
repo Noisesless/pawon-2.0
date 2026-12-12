@@ -11,7 +11,7 @@ Mulai Fase 0 (ADR-008), **MariaDB/MySQL + Drizzle ORM** adalah sumber kebenaran 
 
 | Tabel | Drizzle Export | Isi Utama |
 |---|---|---|
-| `vendors` | `vendors` | UMKM: nama, slug, phone, address, pin, latitude/longitude, isVerified, isOpen, ratingAvg/ratingCount |
+| `vendors` | `vendors` | UMKM: nama, slug, phone, address, **`dusun`** (padukuhan resmi), pin, latitude/longitude, isVerified, isOpen, ratingAvg/ratingCount |
 | `categories` | `categories` | Kategori produk/jasa |
 | `products` | `products` | Katalog produk + snapshot harga/stok, FK vendor & kategori (via `product_categories`) |
 | `product_categories` | `productCategories` | Many-to-many produk↔kategori |
@@ -19,7 +19,7 @@ Mulai Fase 0 (ADR-008), **MariaDB/MySQL + Drizzle ORM** adalah sumber kebenaran 
 | `service_categories` | `serviceCategories` | Many-to-many jasa↔kategori |
 | `couriers` | `couriers` | Kurir: pin, dusun, koordinat domisili, `last_assigned_at` (CAS round-robin), `custom_float_cash`, `is_settlement_blocked` |
 | `customers` | `customers` | Warga: pin, alamat, successfulOrders/failedOrders |
-| `orders` | `orders` | Order lengkap: snapshot finansial, status, payment_method/status, `courier_offered_at`, `rejected_courier_ids` (array JSON), timestamp tahapan, ETA, `*NameSnapshot` |
+| `orders` | `orders` | Order lengkap: snapshot finansial, status, payment_method/status, **`destination_dusun`**, `courier_offered_at`, `rejected_courier_ids` (array JSON), timestamp tahapan, ETA, `*NameSnapshot` |
 | `order_items` | `orderItems` | Item order + snapshot nama produk/toko + catatan per item |
 | `reviews` | `reviews` | Ulasan bintang 1–5 per order selesai (vendor/kurir) |
 | `courier_settlements` | `courierSettlements` | Buku kas harian kurir: `period_key`, `legacy_id` (`settlement-<courierId>-<date>`), cutoff/due, rincian kas, status (`waiting_settlement`/`overdue_warning`/`blocked_overdue`/`settled`) |
@@ -205,7 +205,7 @@ erDiagram
 ### 8. `appSettings` (`appSettingsType.ts`)
 - **Identitas & Operasional**: `adminPhone`, `siteName`, `isMaintenance`, `adminPin`, `isOperatingHoursEnabled`, `operatingOpenHour`, `operatingCloseHour`, `operatingClosedMessage`.
 - **Tarif & Keuangan Kurir**: `defaultShippingFee` (`6000`), `courierCommissionAmount` (`4000`), `kalurahanFeeAmount` (`2000`), `defaultCourierFloatCash` (`100000`), `dailySettlementCutoffHour` (`16`), `maxSettlementDelayHours` (`48`), `financeLedgerStartedAt`.
-- **Ongkir Berbasis Jarak**: `isDistanceShippingEnabled`, `shippingBaseKm` (`2`), `shippingExtraFeePerKm` (`2000`), `shippingMaxFee` (`15000`).
+- **Ongkir Multi-Padukuhan**: `isDistanceShippingEnabled`, `shippingBaseKm` (`1.5` — ambang gratis antar padukuhan), `shippingExtraFeePerKm` (`1500`), `shippingMaxFee` (`20000` — plafon ongkir).
 - **Dynamic QRIS EMVCo Settings**: `isQrisEnabled`, `qrisMerchantName`, `qrisNmid`, `qrisStaticPayload` (validasi `validateCRC16`).
 - **Order SOP, Timeout & ETA Settings**: `isSopAutoEnabled`, `sopPendingCancelHours` (`24` jam), `sopStuckWarningHours` (`4` jam), `sopDeliveredCompleteHours` (`24` jam), `sopProcessingCancelHours` (`48` jam), `sopCourierTimeoutMinutes` (`5` menit), **`sopQrisTimeoutMinutes` (`20` menit — batas bayar QRIS)**, **`estimatedPrepMinutes` (`15` menit)**, **`estimatedDeliveryMinutes` (`20` menit)**, `sopLastRunAt`.
 

@@ -31,6 +31,19 @@
 
 ## RESOLVED ISSUES (Terbaru — FIFO Ringkas)
 
+### [ISS-033] Normalisasi 9 Padukuhan Resmi & Formula Ongkir Multi-Padukuhan
+- **Status**: RESOLVED (2026-12-12)
+- **Komponen**: `src/lib/shippingCalculator.ts` (`PONDOKREJO_DUSUNS`, `calculateDusunShipping`, `resolveDusunName`), `src/db/schema.ts` (`vendors.dusun`, `orders.destination_dusun`), `db/init.sql`, `src/db/orderRepository.ts`, `src/db/portalRepository.ts`, `src/db/adminRepository.ts`, `src/db/queries.ts`, `src/app/actions/{order,admin,vendor,vendor-portal}.ts`, `AdminMapTab.tsx`, `AdminPartnersTab.tsx`, `VendorDashboard.tsx`, `register-vendor` & `mobile/register-vendor`
+- **Deskripsi**: Sebelumnya daftar dusun tersebar (26 entri lama termasuk `TEMPEL` kecamatan dan `PONDOKREJO` desa yang bukan padukuhan) dan ongkir selalu flat `Rp6.000` berapa pun jumlah toko. Data `dusun` juga belum ada di `vendors`/`orders` sehingga laporan per padukuhan dan prioritas zona kurir tidak bisa dihitung andal.
+- **Solusi**:
+  1. `PONDOKREJO_DUSUNS` dipangkas jadi **9 padukuhan resmi**: Banjararjo, Dukuh, Glagahombo, Jlapan, Jlopo, Karanglo, Ngentak, Plotengan, Watupecah. Alias ejaan (`banjar harjo`→`banjararjo`, `glagah ombo`→`glagahombo`) dipertahankan; alias dusun yang sudah tidak dipakai dihapus.
+  2. Kolom `vendors.dusun` dan `orders.destination_dusun` ditambahkan (skema Drizzle + `init.sql` + ALTER/backfill produksi). `resolveDusunName()` memprioritaskan dusun eksplisit dari `<select>` di atas tebakan teks alamat.
+  3. `calculateDusunShipping()`: `min(20.000, 6.000 × N padukuhan unik + pembulatan500(max(0, jarakTerjauh − 1,5) × 1.500))`. Basis jarak adalah **jarak terjauh antar padukuhan**, bukan centroid — sebelumnya `computeVendorOriginPoint` memakai titik tengah sehingga beban kurir order multi-toko di-estimate rendah.
+  4. `app_settings` diselaraskan: `shipping_base_km` `2`→`1.5`, `shipping_extra_fee_per_km` `2000`→`1500`, `shipping_max_fee` `15000`→`20000`, plus tarif `6000/4000/2000` sesuai dokumen resmi `Penjelasan_Sistem_Antrean_dan_Keuangan_Kurir_PAWON.docx`.
+  5. Label peta admin (`AdminMapTab`) difilter terhadap `PONDOKREJO_DUSUNS` sehingga hanya 9 padukuhan resmi yang muncul dari 28 fitur GeoJSON.
+- **Verifikasi**: `tsc` 0 error, vitest **76/76** (termasuk `dusunNormalisasi.test.ts` 13 tes), `verify-gate.sh --fix --smoke` PASSED, select dusun terverifikasi menampilkan tepat 9 opsi.
+- **Catatan**: data produksi masih perlu dilengkapi — 11 dari 22 vendor punya koordinat, dan kurir aktif belum terisi dusun/koordinat (semuanya masuk Lapis 3 antrean).
+
 ### [ISS-032] Kuota Fonnte Menipis (±100 dari 227) — Pengetatan Log WA Admin & Sweep Kurir Otomatis
 - **Status**: RESOLVED (2026-12-12)
 - **Komponen**: `src/db/schema.ts` (kolom `is_admin_wa_log_enabled`), `src/lib/whatsapp.ts` (`sendAdminLogNotification`), `src/app/actions/order.ts`, `src/lib/orderSopEngine.ts`, `src/lib/courierSettlementSync.ts`, `src/app/actions/admin.ts`, `src/app/actions/service-order.ts`, `AdminSettingsQrisTab.tsx`
@@ -42,7 +55,7 @@
 ### [ISS-031] Pengetesan E2E Live Fase 4 (DB nyata + gateway WA Fonnte nyata)
 - **Status**: RESOLVED (2026-12-12)
 - **Komponen**: `src/__tests__/e2e-live.e2e.ts` (commit `2e4aa7f`), `src/app/actions/order.ts`, `src/lib/whatsapp.ts`, `src/lib/shippingCalculator.ts`, `src/db/orderRepository.ts`
-- **Deskripsi**: Harness E2E live dengan data uji Toko/Kurir/Produk Dev Test: 10/10 lulus — checkout COD (status `processing`, kurir giliran + `courierOfferedAt`, stok tidak berkurang saat checkout), lifecycle COD lengkap sampai `completed` (stok berkurang 50→48, komisi 4000 + kalurahan 1000), anti-stale link WA ditolak, QRIS pending→paid→processing + double-confirm ditolak, batal COD (stok tidak restor), batal QRIS paid → `refund_pending` + `refundRequestedAt`, round-robin kurir + `last_assigned_at`, perhitungan jarak (flat 5000; 1,4 km → 5000 split 4000/1000; 3,9 km → 9000), dan 4 rute HTTP dev (200). Gateway Fonnte nyata: 41 pesan per run, dedupe 60 detik berfungsi.
+- **Deskripsi**: Harness E2E live dengan data uji Toko/Kurir/Produk Dev Test: 10/10 lulus — checkout COD (status `processing`, kurir giliran + `courierOfferedAt`, stok tidak berkurang saat checkout), lifecycle COD lengkap sampai `completed` (stok berkurang 50→48, komisi 4000 + kalurahan 1000), anti-stale link WA ditolak, QRIS pending→paid→processing + double-confirm ditolak, batal COD (stok tidak restor), batal QRIS paid → `refund_pending` + `refundRequestedAt`, round-robin kurir + `last_assigned_at`, perhitungan jarak (flat 6000 split 4000/2000; 1,4 km → 6000; 3,9 km → 9000), dan 4 rute HTTP dev (200). Gateway Fonnte nyata: 41 pesan per run, dedupe 60 detik berfungsi.
 - **Catatan**: Harness memakai ekstensi `.e2e.ts` agar tidak ikut `npm test` default (mengirim WA nyata).
 
 ### [ISS-029] Regresi Bundle Turbopack: `mysql2` Tertarik ke Bundle Client Component

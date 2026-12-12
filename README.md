@@ -2,6 +2,8 @@
 
 **PAWON** adalah platform marketplace digital resmi milik **Kalurahan Pondokrejo** yang menghubungkan produk UMKM, hasil bumi, dan layanan jasa profesional warga langsung ke pembeli dengan kurir kalurahan terintegrasi.
 
+> **Versi**: `v2.1` · **Branch kerja**: `main` (satu-satunya branch aktif — lihat [Konvensi Versi & Branch](#konvensi-versi--branch))
+
 ---
 
 ## Fitur Utama
@@ -9,7 +11,7 @@
 ### Marketplace Produk UMKM & Jasa Warga
 - **Katalog Toko Buka, Paling Laris Dinamis & Inkubator**: Produk dan jasa toko tutup (`isOpen == false`) otomatis disembunyikan dari etalase utama; seksi **Paling Laris** terisi otomatis berdasarkan frekuensi order nyata warga.
 - **Checkout COD & Dynamic QRIS (EMVCo)**:
-  - Formulir **Alamat dan Ciri-Ciri / Patokan Rumah** + estimasi ongkir flat atau berbasis jarak (`Dusun` / `GPS`).
+  - Formulir **Alamat dan Ciri-Ciri / Patokan Rumah** + **ongkir multi-padukuhan**: `min(20.000, 6.000 × N padukuhan unik + pembulatan500(max(0, jarakTerjauh − 1,5 km) × 1.500))`. Beberapa order dari satu padukuhan tetap `Rp6.000`; beda padukuhan menambah tarif per padukuhan plus tambahan jarak bila melewati ambang `1,5 km`.
   - **Dynamic QRIS**: QRIS dibuat otomatis setelah menekan **Buat Pesanan** (nominal terkunci TLV Tag `54` + CRC-16 + unduh kartu PNG). Halaman checkout maupun tautan lacak WA (`/track/[orderNumber]` & `/mobile/track/[orderNumber]`) menampilkan QRIS + timer mundur real-time + tombol cek status hingga Admin memverifikasi pembayaran `paid`.
   - **Timeout QRIS Otomatis (Dinamis Admin)**: Default **20 menit** (dapat diatur langsung dari `/admin`), dicek tiap 1 menit oleh worker server untuk membatalkan pesanan belum lunas dan memberi tahu pembeli lewat WhatsApp.
   - **Catatan Pesanan Per Item & Estimasi Waktu/Ulasan**: Pembeli dapat mengisi catatan bebas per item (misalnya tingkat kepedasan atau potongan), melihat perkiraan jam selesai penyiapan & pengiriman (WIB), info kendaraan/plat/WA kurir saat order diterima, serta memberi bintang & ulasan toko/kurir setelah pesanan selesai.
@@ -33,7 +35,7 @@
 - **Database**: MariaDB/MySQL + [Drizzle ORM](https://orm.drizzle.team/) + `mysql2` (`src/db/schema.ts`, 17 tabel) — migrasi dari Sanity selesai penuh Fase 0–4 (ADR-008): katalog, checkout, worker SOP & keuangan, Admin Center, portal kurir/vendor, sitemap
 - **Styling**: [Tailwind CSS v4](https://tailwindcss.com/) (`--vibe-*` tokens & Android 3M `--bp-android-*`)
 - **UI, Peta & QR**: [Lucide React](https://lucide.dev/) (0 raw emoji UI), [Leaflet](https://leafletjs.com/), [`qrcode.react`](https://www.npmjs.com/package/qrcode.react)
-- **Testing**: [Vitest v4](https://vitest.dev/) & React Testing Library (63 uji default + harness E2E live `src/__tests__/e2e-live.e2e.ts` yang menguji DB & gateway WA nyata)
+- **Testing**: [Vitest v4](https://vitest.dev/) & React Testing Library (76 uji default + harness E2E live `src/__tests__/e2e-live.e2e.ts` yang menguji DB & gateway WA nyata)
 - **WhatsApp Gateway**: Fonnte API (teks bersih tanpa emoji UI, jeda acak `delay: '2-5'` detik anti-ban; log progres admin di-gate `is_admin_wa_log_enabled` untuk menghemat kuota — default nonaktif)
 - **Deployment**: Ubuntu VPS (CloudPanel + Nginx Reverse Proxy + PM2)
 
@@ -46,13 +48,33 @@
 3. [Spesifikasi API & Server Actions](.docs/api-spec.md) — Endpoint `/api/*`, library engines, & seluruh Server Actions.
 4. [Skema Database](.docs/database.md) — Skema MySQL/Drizzle (17 tabel) & ERD dokumen Sanity legacy.
 5. [Peta Rute & Middleware](.docs/routes.md) — Rute desktop, subpath `/mobile/*`, cron endpoint, & `instrumentation.ts`.
-6. [Tinjauan Kualitas Kode](.docs/quality_review.md) — Hasil `tsc`, Vitest (17 berkas / 63 uji), pengamanan endpoint, & catatan modernisasi Next.js 16.
+6. [Tinjauan Kualitas Kode](.docs/quality_review.md) — Hasil `tsc`, Vitest (18 berkas / 76 uji), pengamanan endpoint, & catatan modernisasi Next.js 16.
 7. [Graf Dependensi](.docs/dependency-graph.md) — Modul inti dan peta keterikatan komponen.
 8. [Panduan Deployment](.docs/deployment.md) — Mapping env public-safe, worker SOP produksi, & prosedur rollback.
 9. [Pelacak Isu Teknis](.docs/issues.md) — Isu terbuka (`ISS-*`) & riwayat penyelesaian terkini.
 10. [Sistem Desain Visual](.docs/design-system.md) — Token CSS `:root`, tipografi, ikonografi `lucide-react`, & Android 3M.
 
-*(Dokumen panduan Word operasional tersedia di [`SOP_PAWON_Admin_Penjual_Kurir.docx`](SOP_PAWON_Admin_Penjual_Kurir.docx).)*
+*(Dokumen panduan Word operasional tersedia di [`SOP_PAWON_Admin_Penjual_Kurir.docx`](SOP_PAWON_Admin_Penjual_Kurir.docx) dan [`Penjelasan_Sistem_Antrean_dan_Keuangan_Kurir_PAWON.docx`](Penjelasan_Sistem_Antrean_dan_Keuangan_Kurir_PAWON.docx).)*
+
+---
+
+## Konvensi Versi & Branch
+
+| Versi | Tag Git | Titik Acuan |
+|---|---|---|
+| `v2.0` | `v2.0` | Commit `70ee49b` — batas era Sanity: migrasi SOP & settlement ke MySQL/Drizzle dengan CAS atomik (Fase 3). Sanity resmi dicabut pada Fase 4 (`5f421a3`). |
+| `v2.1` | `v2.1` | Normalisasi **9 padukuhan resmi**, formula ongkir multi-padukuhan, & filter label peta admin (ISS-033). |
+
+**Aturan branch**: seluruh pekerjaan sekarang dikerjakan langsung di **`main`** — satu-satunya branch aktif. Branch fitur lama (`feat/sql-migration`) sudah dihapus setelah di-merge. Branch `dependabot/*` dari remote tidak dipakai.
+
+```bash
+# Alur kerja yang benar
+git checkout main
+git pull
+# ... kerjakan & commit ...
+git push origin main
+git tag -a v2.1 -m "..." && git push origin v2.1
+```
 
 ---
 
