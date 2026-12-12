@@ -1,7 +1,7 @@
 # Spesifikasi API & Server Actions PAWON
 
 **Pasar Warga Pondokrejo — Integrasi Endpoint, Engine, & Logika Server**
-*Terakhir disinkronkan: 2026-12-11 (Fase 3 — worker & keuangan SQL)*
+*Terakhir disinkronkan: 2026-12-12 (Fase 4 selesai — semua mutasi via Drizzle)*
 
 Aplikasi PAWON mengombinasikan **REST Route Handlers** (diagnostik & cron worker), **Core Library Engines** (`src/lib/*`), dan **Next.js Server Actions** (`'use server'`).
 
@@ -39,7 +39,7 @@ Aplikasi PAWON mengombinasikan **REST Route Handlers** (diagnostik & cron worker
 
 ## 3. Katalog Server Actions (`src/app/actions/*`)
 
-Mutasi transaksional (checkout, status order, registrasi, buyer login, worker) menulis ke **MariaDB/MySQL via Drizzle** (Fase 1–3). Mutasi Admin Center & Portal Penjual/Kurir masih menulis ke dokumen *published* Sanity via `SANITY_API_WRITE_TOKEN` sampai Fase 4/cutover.
+Mutasi transaksional (checkout, status order, registrasi, buyer login, worker) menulis ke **MariaDB/MySQL via Drizzle**. Sejak Fase 4, mutasi Admin Center & Portal Penjual/Kurir juga via Drizzle — write-path Sanity (`SANITY_API_WRITE_TOKEN`) sudah dicabut sepenuhnya.
 
 ### A. Pesanan Barang & Konfigurasi Pembayaran (`order.ts`)
 | Fungsi | Parameter | Deskripsi |

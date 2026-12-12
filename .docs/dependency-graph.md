@@ -1,7 +1,7 @@
 # Graf Dependensi & Analisis Dampak
 
 **Pasar Warga Pondokrejo — Peta Ketergantungan Modul & Komponen**
-*Terakhir disinkronkan: 2026-12-11 (Fase 3 — worker & keuangan SQL)*
+*Terakhir disinkronkan: 2026-12-12 (Fase 4 selesai — modul `src/sanity/` dihapus)*
 
 ---
 
@@ -13,11 +13,11 @@
 | `src/db/schema.ts` | Drizzle Schema (17 tabel) | Perubahan kolom memengaruhi seluruh query Drizzle, `db/init.sql`, dan seeder. |
 | `src/db/orderRepository.ts` | Write-path SQL + CAS | Semua mutasi order, kurir, settlement, dan worker bergantung pada guard status/claim atomik di sini. |
 | `src/db/queries.ts` | Read-path SQL (`getAppSettings`, katalog) | Konfigurasi aplikasi & etalase publik dikonsumsi oleh halaman dan server actions. |
-| `src/sanity/lib/client.ts` & `live.ts` | Sanity Client & No-Store Fetch (legacy) | Koneksi read/query sisa Admin Center & portal (Fase 4). |
-| `src/sanity/lib/queries.ts` | GROQ Query Library (legacy) | Proyeksi field yang dikonsumsi jalur Sanity yang belum dimigrasi. |
-| `src/sanity/lib/whatsapp.ts` | Notification Formatter & Fonnte Client | Format pesan WA multi-channel bebas emoji & alamat jemput penjual ke `https://api.fonnte.com/send`. |
+| `src/lib/whatsapp.ts` | Notification Formatter & Fonnte Client | Format pesan WA multi-channel bebas emoji & alamat jemput penjual ke `https://api.fonnte.com/send`. (Dipindah dari `src/sanity/lib/whatsapp.ts` — Fase 4.) |
 | `src/context/CartContext.tsx` | Global State Management | State keranjang (`localStorage`), guard hidrasi, dan estimasi ongkir. |
-| `src/sanity/lib/image.ts` | Sanity Image Asset Builder | Generator URL CDN gambar responsif (legacy; aset kini self-host `public/uploads/`). |
+| ~~`src/sanity/lib/client.ts` & `live.ts`~~ | *(dihapus — Fase 4)* Sanity Client & No-Store Fetch | Tidak lagi dipakai; seluruh read/write via Drizzle. |
+| ~~`src/sanity/lib/queries.ts`~~ | *(dihapus — Fase 4)* GROQ Query Library | Digantikan `src/db/queries.ts` (Drizzle). |
+| ~~`src/sanity/lib/image.ts`~~ | *(dihapus — Fase 4)* Sanity Image Asset Builder | Aset kini self-host `public/uploads/` via helper path `/uploads`. |
 
 ---
 

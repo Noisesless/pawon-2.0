@@ -1,7 +1,7 @@
 # Tinjauan Kualitas Kode & Analisis Deprecation
 
 **Pasar Warga Pondokrejo — Evaluasi Arsitektur Next.js 16, Testing, & Sanity**
-*Terakhir disinkronkan: 2026-12-11 (Fase 3 — worker & keuangan SQL)*
+*Terakhir disinkronkan: 2026-12-12 (Fase 4 selesai — Sanity dicabut total; E2E live 10/10)*
 
 ---
 
@@ -22,9 +22,9 @@
 ## 2. Temuan Deprecation & Modernisasi (Next.js 16 & Sanity v5)
 
 1. **`src/middleware.ts` ➜ `proxy.ts` (`[ISS-001]`)**: Next.js 16 menampilkan deprecation notice; dipertahankan sementara sampai migrasi resmi dievaluasi penuh.
-2. **`src/sanity/lib/image.ts` (`[ISS-002]`)**: Menggunakan default export `@sanity/image-url`; dapat bermigrasi ke `createImageUrlBuilder`.
+2. **`src/sanity/lib/image.ts` (`[ISS-002]`)**: ~~Default export `@sanity/image-url`~~ — **Resolved**: paket & seluruh `src/sanity/` dihapus di Fase 4; aset kini self-host `public/uploads/`.
 3. **`src/app/layout.tsx` (`themeColor`)**: **Selesai** — sudah dipindahkan ke `export const viewport: Viewport`.
-4. **`src/sanity/lib/live.ts` (`[ISS-004]`)**: `sanityFetch()` sudah memakai `connection()` + `cache: 'no-store'` agar data order & QRIS selalu segar tanpa caching statis.
+4. **`src/sanity/lib/live.ts` (`[ISS-004]`)**: ~~`sanityFetch()` no-store~~ — **Resolved**: dihapus di Fase 4; seluruh read/write via Drizzle (MariaDB), tidak ada lagi jalur Sanity.
 
 ---
 
@@ -33,6 +33,6 @@
 - **Sanitasi Nomor WhatsApp, Anti-Ban & Varian Lookup**: Normalisasi `08...` ↔ `628...` ↔ `+628...` diterapkan seragam di `actionToken.ts`, `vendor-portal.ts`, `courier-portal.ts`, `buyer.ts`, dan `whatsapp.ts`, disertai parameter jeda acak Fonnte (`delay: '2-5'` detik).
 - **Anti-Spam Ulasan**: Penilaian bintang & ulasan (`reviews.ts`) hanya diperbolehkan 1 kali per order berstatus `completed` (`hasSubmittedReview`), dilengkapi moderasi Admin (`adminDeleteReview`).
 - **HMAC Magic Link & Sesi 14 Hari**: Seluruh link aksi WA (`?k=`) dan token sesi 14 hari (`/admin`, `/lapak`, `/kurir`, `/track`) diverifikasi di server tanpa menyimpan PIN mentah di `localStorage`.
-- **Pengamanan Endpoint Diagnostik & Sanitasi Input**: `GET /api/debug-couriers` diblokir (`404`) pada `NODE_ENV=production` dan dijaga `CRON_SECRET`; marker popup Leaflet disanitasi via `escapeHtml()`; mutasi order/admin memakai `SANITY_API_WRITE_TOKEN` server-only; QRIS Statis tervalidasi checksum CRC-16; normalisasi link `wa.me` lewat `formatWhatsAppNumber()` diterapkan konsisten termasuk di `CourierDashboard` & halaman publik.
+- **Pengamanan Endpoint Diagnostik & Sanitasi Input**: `GET /api/debug-couriers` diblokir (`404`) pada `NODE_ENV=production` dan dijaga `CRON_SECRET`; marker popup Leaflet disanitasi via `escapeHtml()`; mutasi order/admin seluruhnya via Drizzle dengan guard status (`patchOrder`/`finalizeCompletedOrderTx`); QRIS Statis tervalidasi checksum CRC-16; normalisasi link `wa.me` lewat `formatWhatsAppNumber()` diterapkan konsisten termasuk di `CourierDashboard` & halaman publik.
 - **Kunci Atomik Worker (CAS SQL)**: `runCourierTimeoutCheck()` memakai `claimCourierTimeoutSkip` (CAS `courier_offered_at`) dan `runQrisTimeoutCheck()` memakai `cancelPendingQrisOrder` (guard `status='pending'` + belum dibayar) untuk mencegah eksekusi ganda / dobel notifikasi WA — pengganti `_rev` Sanity (Fase 3).
 - **Guard Bundle Turbopack**: driver `mysql2` (modul `fs`/`net`) hanya boleh tertarik dari sisi server. Helper murni dipisah ke `sopClassifier.ts` & `courierFinanceEngine.ts` agar Client Component (`AdminOrdersTab`, `AdminFinanceTab`) tidak menarik layer DB ke bundle klien (`verify-gate` memverifikasi build).

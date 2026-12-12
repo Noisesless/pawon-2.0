@@ -1,7 +1,7 @@
 # Inventaris Tech Stack & Dependensi PAWON
 
 **Pasar Warga Pondokrejo — Package Inventory, Lockfile Integrity, & Runtime Baseline**
-*Terakhir disinkronkan: 2026-12-11 (Fase 3 — worker & keuangan SQL)*
+*Terakhir disinkronkan: 2026-12-12 (Fase 4 selesai — Sanity dicabut total)*
 
 ---
 
@@ -12,10 +12,10 @@
 | **Framework Web** | `next@^16.5.1` (Turbopack build) | App Router, Server Components, Server Actions, `instrumentation.ts` |
 | **UI Library** | `react@19.2.4`, `react-dom@19.2.4` | Strict TypeScript & Hooks |
 | **Database (SSOT)** | `drizzle-orm@^0.45.4`, `mysql2@^3.26.6` (MariaDB/MySQL) | Skema 17 tabel di `src/db/schema.ts`; read `src/db/queries.ts`, write `src/db/orderRepository.ts` |
-| **CMS Legacy** | `sanity@^5.25.1`, `next-sanity@^12.4.5` | Masih tersisa untuk Admin Center & portal sampai Fase 4/cutover (ADR-008) |
+| **CMS Legacy** | *(dihapus — Fase 4)* | `sanity`, `next-sanity`, `@sanity/icons`, `@sanity/vision`, `styled-components` dicabut; seluruh read/write via Drizzle (ADR-008) |
 | **Styling Engine** | `tailwindcss@^4`, `@tailwindcss/postcss@^4` | Design tokens `:root --vibe-*` & `--bp-android-*` di `src/app/globals.css` |
 | **Bahasa Pemrograman** | `typescript@^5` (`npx tsc --noEmit` wajib 0 error) | Kontrak entitas di `src/types/index.ts` |
-| **Lockfile SHA-256** | `package-lock.json` | `729ACEF70997437839DDD27FE4D1DDAB77474C5B81C444AEDC5919378038EBB2` |
+| **Lockfile SHA-256** | `package-lock.json` | `FA17438B3B3E7EF9209F71F44EAA8A9E53F295AD66FF2F2C8F325FEDF616646C` |
 
 ---
 
@@ -25,13 +25,9 @@
 |---|---|---|
 | `next` | `^16.5.1` | App Router SSR/RSC, middleware adaptive mobile, Route Handlers |
 | `react` / `react-dom` | `19.2.4` | Rendering UI client & server |
-| `next-sanity` | `^12.4.5` | Client Sanity legacy (sisa Admin Center & portal — Fase 4) |
-| `sanity` | `^5.25.1` | Embedded Sanity Studio CMS (`/studio`) — dihapus di Fase 4.3 |
 | `drizzle-orm` | `^0.45.4` | ORM SQL: query builder & transaksi Drizzle ke MariaDB/MySQL |
 | `mysql2` | `^3.26.6` | Driver koneksi MySQL (pool; hanya sisi server — tidak boleh masuk bundle klien) |
 | `@portabletext/react` | `^6.2.0` | Renderer konten rich-text Kabar Kalurahan & Inkubator |
-| `@sanity/icons` | `^3.7.4` | Ikon internal konfigurasi Studio Sanity |
-| `@sanity/vision` | `^5.25.1` | Plugin kueri GROQ interaktif di Studio `/studio` |
 | `@ducanh2912/next-pwa` | `^10.2.9` | Paket pendukung PWA (service worker runtime saat ini memakai `public/sw.js` native) |
 | `leaflet` | `^1.9.4` | Peta interaktif sebaran UMKM & batas wilayah GeoJSON Pondokrejo (`/admin`) |
 | `lucide-react` | `^1.16.0` | Pustaka ikon UI tunggal di seluruh komponen React (0 raw emoji UI) |

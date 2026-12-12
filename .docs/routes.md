@@ -1,7 +1,7 @@
 # Peta Rute & Middleware PAWON
 
 **Pasar Warga Pondokrejo — Navigasi Halaman, API, & Device Routing**
-*Terakhir disinkronkan: 2026-12-11 (Fase 3 — worker & keuangan SQL)*
+*Terakhir disinkronkan: 2026-12-12 (Fase 4 selesai — `/studio` dihapus, admin via `/admin`)*
 
 ---
 
@@ -24,7 +24,7 @@
 | `/products`, `/product/[slug]` | `src/app/product...` | Katalog & detail produk UMKM | Publik | STABLE |
 | `/register-courier`, `/register-vendor` | `src/app/register-...` | Registrasi mitra kurir & lapak UMKM baru | Publik | STABLE |
 | `/services`, `/service/[slug]` | `src/app/service...` | Katalog & detail layanan jasa warga | Publik | STABLE |
-| `/studio/[[...tool]]` | `src/app/studio/[[...tool]]/page.tsx` | Embedded Sanity Studio CMS (akan dihapus Fase 4.3) | Admin Kalurahan | STABLE |
+| `/studio/[[...tool]]` | ~~`src/app/studio/[[...tool]]/page.tsx`~~ | *(dihapus — Fase 4)* Embedded Sanity Studio CMS; admin kini via `/admin` | — | REMOVED |
 | `/track` | `src/app/track/page.tsx` | Lacak ID order + Dasbor Riwayat Pembeli (auto-login 14 hari dari checkout atau WA + PIN), tombol **Beranda** | Publik / Warga | STABLE |
 | `/track/[orderNumber]` | `src/app/track/[orderNumber]/page.tsx` | Detail, estimasi waktu WIB (`OrderEtaBanner`), kartu QRIS (`TrackQrisPaymentBox`), info & bintang kurir, & form ulasan | Publik | STABLE |
 | `/vendors`, `/vendor/[slug]` | `src/app/vendor...` | Direktori toko buka, profil UMKM, rating bintang, & daftar ulasan warga | Publik | STABLE |
