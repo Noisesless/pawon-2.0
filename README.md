@@ -30,11 +30,10 @@
 ## Tech Stack
 
 - **Framework**: [Next.js 16](https://nextjs.org/) (App Router + Turbopack, TypeScript 5)
-- **Database**: MariaDB/MySQL + [Drizzle ORM](https://orm.drizzle.team/) + `mysql2` (`src/db/schema.ts`, 17 tabel) — migrasi bertahap dari Sanity (ADR-008, Fase 0–3 selesai: katalog, checkout, worker SOP & keuangan)
-- **CMS Legacy**: Sanity.io v5 (masih dipakai Admin Center & portal sampai Fase 4/cutover)
+- **Database**: MariaDB/MySQL + [Drizzle ORM](https://orm.drizzle.team/) + `mysql2` (`src/db/schema.ts`, 17 tabel) — migrasi dari Sanity selesai penuh Fase 0–4 (ADR-008): katalog, checkout, worker SOP & keuangan, Admin Center, portal kurir/vendor, sitemap
 - **Styling**: [Tailwind CSS v4](https://tailwindcss.com/) (`--vibe-*` tokens & Android 3M `--bp-android-*`)
 - **UI, Peta & QR**: [Lucide React](https://lucide.dev/) (0 raw emoji UI), [Leaflet](https://leafletjs.com/), [`qrcode.react`](https://www.npmjs.com/package/qrcode.react)
-- **Testing**: [Vitest v4](https://vitest.dev/) & React Testing Library
+- **Testing**: [Vitest v4](https://vitest.dev/) & React Testing Library (55 uji default + harness E2E live `src/__tests__/e2e-live.e2e.ts` yang menguji DB & gateway WA nyata)
 - **WhatsApp Gateway**: Fonnte API (teks bersih tanpa emoji UI, jeda acak `delay: '2-5'` detik anti-ban)
 - **Deployment**: Ubuntu VPS (CloudPanel + Nginx Reverse Proxy + PM2)
 
@@ -90,6 +89,19 @@
    npx tsc --noEmit
    npx vitest run
    ```
+
+---
+
+## Verifikasi & Pengetesan (2026-12-12)
+
+- **Unit test**: 55/55 lulus (15 berkas, `npx vitest run`).
+- **E2E live** (DB MariaDB nyata + gateway WA Fonnte nyata, data uji Toko/Kurir/Produk Dev Test): 10/10 lulus — alur COD lengkap (checkout → antrean kurir → selesai), QRIS (pending → paid → kurir ditugaskan, double-confirm ditolak), batal jual (COD & QRIS `refund_pending`), anti-stale magic link, round-robin kurir, perhitungan jarak ongkir, dan rute HTTP dev. Dijalankan dengan:
+  ```bash
+  npx vitest run e2e-live
+  ```
+  *Perhatian: harness ini mengirim pesan WhatsApp nyata dan menulis ke DB — tidak ikut `npm test` default (ekstensi `.e2e.ts`).*
+- **Audit keamanan dependensi** (`npm audit`): 13 kerentanan pada dependensi produksi (5 high, 7 moderate, 1 low), mayoritas di rantai build-time (`next-pwa` → `workbox-build` → `@rollup/plugin-terser`, `browserslist`, `glob`). Details: [ISS-030 di issues.md](.docs/issues.md).
+- **Temuan perilaku faktual**: stok berkurang saat order `completed` (bukan saat checkout — tanpa reservasi); refund hanya untuk QRIS yang sudah `paid`.
 
 ---
 

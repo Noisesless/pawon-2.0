@@ -1,7 +1,7 @@
 # Pelacak Isu & Catatan Teknis (Issues Tracker)
 
 **Pasar Warga Pondokrejo — Pelacakan Masalah, Bug, & Riwayat Penyelesaian**
-*Terakhir disinkronkan: 2026-12-11 (Fase 3 — worker & keuangan SQL)*
+*Terakhir disinkronkan: 2026-12-12 (Fase 4 selesai — Sanity dicabut total; E2E live 10/10; audit dependensi)*
 
 ---
 
@@ -14,22 +14,28 @@
 - **Deskripsi**: Build Next.js menampilkan notice: `The "middleware" file convention is deprecated. Please use "proxy" instead.`
 - **Rencana Solusi**: Migrasi ke konvensi `proxy.ts` saat seluruh adapter stabil.
 
-### [ISS-002] Deprecation Ekspor Default `@sanity/image-url`
+### [ISS-030] Kerentanan Dependensi dari `npm audit` (13 produksi: 5 high, 7 moderate, 1 low)
 - **Status**: OPEN
-- **Prioritas**: Rendah (Non-blocking)
-- **Komponen**: `src/sanity/lib/image.ts`
-- **Deskripsi**: Peringatan build `The default export of @sanity/image-url has been deprecated.`
-- **Rencana Solusi**: Ganti ke named export `{ createImageUrlBuilder }`.
+- **Prioritas**: Sedang (sebelum cutover produksi)
+- **Komponen**: rantai `@ducanh2912/next-pwa` → `workbox-build` → `@rollup/plugin-terser` → `serialize-javascript`, `browserslist`, `brace-expansion`, `fast-uri`, `source-map-js`, `terser`, `glob`
+- **Deskripsi**: Hasil `npm audit --omit=dev` 2026-12-12: 13 kerentanan (total dengan dev-dependencies: 26 — 9 high, 16 moderate, 1 low). Mayoritas berada di rantai build-time PWA (workbox/terser) dan toolchain browser (`browserslist`), bukan jalur runtime server. Tanpa fix tersedia untuk `glob` dan `serialize-javascript` pada versi terpasang.
+- **Rencana Solusi**: Jalankan `npm audit fix` untuk yang tersedia fix, evaluasi ulang setelah `next-pwa` rilis versi baru; catat sebagai prasyarat sebelum deploy 5.4.
+
+### [ISS-002] Deprecation Ekspor Default `@sanity/image-url`
+- **Status**: RESOLVED (2026-12-11 — paket `@sanity/image-url` dan seluruh `src/sanity/` dihapus di Fase 4)
 
 ### [ISS-004] Penanganan Log Token Live Sanity di Dev
-- **Status**: OPEN
-- **Prioritas**: Rendah
-- **Komponen**: `src/sanity/lib/live.ts`
-- **Deskripsi**: Log opsional ketiadaan token live preview saat dijalankan lokal.
+- **Status**: RESOLVED (2026-12-11 — `src/sanity/lib/live.ts` dihapus di Fase 4)
 
 ---
 
 ## RESOLVED ISSUES (Terbaru — FIFO Ringkas)
+
+### [ISS-031] Pengetesan E2E Live Fase 4 (DB nyata + gateway WA Fonnte nyata)
+- **Status**: RESOLVED (2026-12-12)
+- **Komponen**: `src/__tests__/e2e-live.e2e.ts` (commit `2e4aa7f`), `src/app/actions/order.ts`, `src/lib/whatsapp.ts`, `src/lib/shippingCalculator.ts`, `src/db/orderRepository.ts`
+- **Deskripsi**: Harness E2E live dengan data uji Toko/Kurir/Produk Dev Test: 10/10 lulus — checkout COD (status `processing`, kurir giliran + `courierOfferedAt`, stok tidak berkurang saat checkout), lifecycle COD lengkap sampai `completed` (stok berkurang 50→48, komisi 4000 + kalurahan 1000), anti-stale link WA ditolak, QRIS pending→paid→processing + double-confirm ditolak, batal COD (stok tidak restor), batal QRIS paid → `refund_pending` + `refundRequestedAt`, round-robin kurir + `last_assigned_at`, perhitungan jarak (flat 5000; 1,4 km → 5000 split 4000/1000; 3,9 km → 9000), dan 4 rute HTTP dev (200). Gateway Fonnte nyata: 41 pesan per run, dedupe 60 detik berfungsi.
+- **Catatan**: Harness memakai ekstensi `.e2e.ts` agar tidak ikut `npm test` default (mengirim WA nyata).
 
 ### [ISS-029] Regresi Bundle Turbopack: `mysql2` Tertarik ke Bundle Client Component
 - **Status**: RESOLVED (2026-12-11)
