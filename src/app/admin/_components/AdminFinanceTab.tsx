@@ -29,6 +29,7 @@ import {
   getDefaultReportSelectors,
 } from '@/lib/financeReport'
 import AdminFinancePrintReport from '@/components/AdminFinancePrintReport'
+import { formatWibDateTime } from '@/lib/formatDisplay'
 import {
   syncCourierSettlementsAction,
   confirmCourierSettlementAction,
@@ -575,7 +576,7 @@ export default function AdminFinanceTab({
                       <p className="text-xs font-bold text-[var(--vibe-text-sub)] mt-1">
                         {st.orderCount} pesanan selesai | Batas akhir:{' '}
                         {st.dueAt
-                          ? new Date(st.dueAt).toLocaleString('id-ID', {
+                          ? formatWibDateTime(st.dueAt, {
                               dateStyle: 'medium',
                               timeStyle: 'short',
                             })
@@ -785,7 +786,7 @@ export default function AdminFinanceTab({
                         </td>
                         <td className="py-3 text-[var(--vibe-text-sub)]">
                           {h.settledAt
-                            ? new Date(h.settledAt).toLocaleString('id-ID', {
+                            ? formatWibDateTime(h.settledAt, {
                                 dateStyle: 'short',
                                 timeStyle: 'short',
                               })

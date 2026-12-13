@@ -1,4 +1,5 @@
 import { normalizePhoneTo62, buildOrderActionUrl } from '@/lib/actionToken'
+import { formatWibDateTime } from '@/lib/formatDisplay'
 import { formatWaItemNoteSuffix } from '@/lib/orderItemNote'
 
 const LINE = '--------------------------------'
@@ -111,10 +112,7 @@ export function formatServiceOrderMessage(
   serviceDate: string,
   price: number
 ): string {
-  const dateStr = new Date(serviceDate).toLocaleString('id-ID', {
-    dateStyle: 'full',
-    timeStyle: 'short',
-  })
+  const dateStr = formatWibDateTime(serviceDate, { dateStyle: 'full', timeStyle: 'short' })
   return `*PAWON PONDOKREJO - PEMESANAN JASA BARU*
 ${LINE}
 No. Pesanan : ${orderNumber}

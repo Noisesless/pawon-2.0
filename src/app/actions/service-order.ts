@@ -2,6 +2,7 @@
 
 import { headers } from 'next/headers'
 import { buildOrderActionUrl } from '@/lib/actionToken'
+import { formatWibDateTime } from '@/lib/formatDisplay'
 import { fetchServiceForOrder, createProductOrderTx } from '@/db/orderRepository'
 import { getAppSettings } from '@/db/queries'
 
@@ -108,7 +109,7 @@ No. Pesanan : ${orderNumber}
 Pemesan     : ${data.customerName}
 WhatsApp    : ${data.customerPhone}
 Alamat      : ${data.deliveryAddress}
-Jadwal      : ${new Date(data.serviceDate).toLocaleString('id-ID', { dateStyle: 'full', timeStyle: 'short' })}
+Jadwal      : ${formatWibDateTime(data.serviceDate, { dateStyle: 'full', timeStyle: 'short' })}
 Layanan     : ${service.name}
 --------------------------------
 Pilihan tindakan penyedia jasa:

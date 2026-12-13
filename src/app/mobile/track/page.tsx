@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import TrackOrderForm from '@/components/TrackOrderForm'
 import { Package, User, LogOut, Loader2, KeyRound, ChevronLeft, Truck } from 'lucide-react'
 import { loginBuyer, verifyBuyerSession, getBuyerOrders, changeBuyerPin } from '@/app/actions/buyer'
+import { formatWibDate } from '@/lib/formatDisplay'
 import Link from 'next/link'
 
 export default function MobileTrackLandingPage() {
@@ -237,7 +238,7 @@ export default function MobileTrackLandingPage() {
                           {order.orderNumber}
                         </span>
                         <div className="text-xs text-slate-400 font-bold mt-1">
-                          {new Date(order._createdAt).toLocaleDateString('id-ID', { dateStyle: 'short' })}
+                          {formatWibDate(order._createdAt, { dateStyle: 'short' })}
                         </div>
                       </div>
                       <div className={`px-2 py-1 rounded-md text-[10px] font-black uppercase tracking-widest border ${getStatusColor(order.status, order.paymentMethod, order.paymentStatus)}`}>

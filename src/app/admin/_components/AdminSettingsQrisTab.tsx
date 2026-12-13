@@ -19,6 +19,7 @@ import {
   DEFAULT_PAWON_STATIC_QRIS,
 } from '@/lib/qrisEngine'
 import DynamicQrisCard from '@/components/DynamicQrisCard'
+import { formatWibDateTime } from '@/lib/formatDisplay'
 
 interface AdminSettingsQrisTabProps {
   initialSettings: {
@@ -881,7 +882,7 @@ export default function AdminSettingsQrisTab({
                   Pengecekan otomatis terakhir:{' '}
                   <strong className="text-[var(--vibe-text-main)]">
                     {form.sopLastRunAt
-                      ? new Date(form.sopLastRunAt).toLocaleString('id-ID')
+                      ? formatWibDateTime(form.sopLastRunAt)
                       : 'Belum pernah berjalan'}
                   </strong>
                 </span>

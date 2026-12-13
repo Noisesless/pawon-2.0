@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import TrackOrderForm from '@/components/TrackOrderForm'
 import { Package, User, LogOut, Loader2, KeyRound, CheckCircle, AlertTriangle, Truck, Clock, CreditCard, Edit3, BookOpen, ArrowLeft } from 'lucide-react'
 import { loginBuyer, verifyBuyerSession, getBuyerOrders, changeBuyerPin } from '@/app/actions/buyer'
+import { formatWibDate } from '@/lib/formatDisplay'
 import Link from 'next/link'
 
 export default function TrackLandingPage() {
@@ -241,7 +242,7 @@ export default function TrackLandingPage() {
                       {order.orderNumber}
                     </span>
                     <span className="text-slate-400 text-xs font-bold">
-                      {new Date(order._createdAt).toLocaleDateString('id-ID', { dateStyle: 'medium' })}
+                      {formatWibDate(order._createdAt)}
                     </span>
                   </div>
                   <ul className="text-sm font-bold text-slate-700 space-y-1 mb-4">

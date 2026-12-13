@@ -351,7 +351,7 @@ export async function patchOrder(
   const setSql = sql.join(fragments, sql`, `)
   const guard = expectedStatus ? sql`AND status = ${expectedStatus}` : sql``
   const result: any = await db.execute(
-    sql`UPDATE orders SET ${setSql}, updated_at = NOW() WHERE id = ${id} ${guard}`
+    sql`UPDATE orders SET ${setSql}, updated_at = ${new Date()} WHERE id = ${id} ${guard}`
   )
   const affected = result?.affectedRows ?? result?.[0]?.affectedRows ?? 0
   if (affected === 0) {
@@ -555,9 +555,10 @@ export async function finalizeCompletedOrderTx(
   const setSql = sql.join(fragments, sql`, `)
 
   const result = await db.transaction(async (tx) => {
+    const now = new Date()
     const guard = expectedStatus ? sql`AND status = ${expectedStatus}` : sql``
     const upd: any = await tx.execute(
-      sql`UPDATE orders SET ${setSql}, updated_at = NOW() WHERE id = ${id} ${guard}`
+      sql`UPDATE orders SET ${setSql}, updated_at = ${now} WHERE id = ${id} ${guard}`
     )
     const affected = upd?.affectedRows ?? upd?.[0]?.affectedRows ?? 0
     if (affected === 0) return { ok: false, conflict: false }
@@ -565,7 +566,7 @@ export async function finalizeCompletedOrderTx(
     const custId = Number(customerId ?? 0)
     if (Number.isFinite(custId) && custId > 0) {
       await tx.execute(
-        sql`UPDATE customers SET successful_orders = successful_orders + 1, updated_at = NOW() WHERE id = ${custId}`
+        sql`UPDATE customers SET successful_orders = successful_orders + 1, updated_at = ${now} WHERE id = ${custId}`
       )
     }
     for (const it of items) {
@@ -1826,7 +1827,7 @@ export async function claimCourierTimeoutSkip(
       courier_id = ${nextCourierNum != null && Number.isFinite(nextCourierNum) ? nextCourierNum : null},
       courier_offered_at = ${nextOfferedAt},
       rejected_courier_ids = ${JSON.stringify(rejectedCourierIds)},
-      updated_at = NOW()
+      updated_at = ${new Date()}
       WHERE id = ${id} AND courier_offered_at = ${expectedOfferedAt}`
   )
   const affected = result?.affectedRows ?? result?.[0]?.affectedRows ?? 0
@@ -1846,7 +1847,7 @@ export async function cancelPendingQrisOrder(
       status = 'cancelled',
       auto_resolution_reason = ${reason},
       courier_offered_at = NULL,
-      updated_at = NOW()
+      updated_at = ${new Date()}
       WHERE id = ${id} AND status = 'pending' AND payment_method = 'qris' AND payment_status != 'paid'`
   )
   const affected = result?.affectedRows ?? result?.[0]?.affectedRows ?? 0

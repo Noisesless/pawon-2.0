@@ -31,6 +31,7 @@ import {
   getCourierBusyOrderMap,
 } from '@/lib/courierAssigner'
 import { resolveRefundDue } from '@/lib/partialCancel'
+import { formatWibDateTime } from '@/lib/formatDisplay'
 import {
   adminConfirmAndAssignOrder,
   adminDirectAssignCourier,
@@ -769,7 +770,7 @@ export default function AdminOrdersTab({
               .join('; ')
       return [
         o.orderNumber,
-        new Date(o._createdAt).toLocaleString('id-ID'),
+        formatWibDateTime(o._createdAt),
         o.orderCategory || 'product',
         o.customerName,
         o.customerPhone,
@@ -876,7 +877,7 @@ export default function AdminOrdersTab({
                 {order.orderNumber}
               </span>
               <span className="text-xs font-bold text-[var(--vibe-text-sub)]">
-                {new Date(order._createdAt).toLocaleString('id-ID', {
+                {formatWibDateTime(order._createdAt, {
                   dateStyle: 'medium',
                   timeStyle: 'short',
                 })}

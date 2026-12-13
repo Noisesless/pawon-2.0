@@ -186,3 +186,35 @@ export function formatDescriptionText(raw?: string | null): string {
   const combined = [...paragraphs, ...bullets]
   return combined.join('\n').trim()
 }
+
+/** Zona waktu tunggal untuk seluruh tampilan — pasar hanya beroperasi di WIB. */
+export const DISPLAY_TIMEZONE = 'Asia/Jakarta'
+
+const safeDate = (raw?: string | number | Date | null): Date | null => {
+  if (raw === null || raw === undefined || raw === '') return null
+  const d = raw instanceof Date ? raw : new Date(raw)
+  return Number.isNaN(d.getTime()) ? null : d
+}
+
+/**
+ * Format tanggal + jam dalam WIB. Tanpa `timeZone` eksplisit, hasil ikut zona
+ * browser pengguna, sehingga pembeli di luar WIB melihat jam yang bergeser.
+ */
+export function formatWibDateTime(
+  raw?: string | number | Date | null,
+  opts: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }
+): string {
+  const d = safeDate(raw)
+  if (!d) return '-'
+  return new Intl.DateTimeFormat('id-ID', { ...opts, timeZone: DISPLAY_TIMEZONE }).format(d)
+}
+
+/** Format tanggal saja dalam WIB. */
+export function formatWibDate(
+  raw?: string | number | Date | null,
+  opts: Intl.DateTimeFormatOptions = { dateStyle: 'medium' }
+): string {
+  const d = safeDate(raw)
+  if (!d) return '-'
+  return new Intl.DateTimeFormat('id-ID', { ...opts, timeZone: DISPLAY_TIMEZONE }).format(d)
+}

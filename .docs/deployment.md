@@ -24,7 +24,17 @@
 | `FONNTE_TOKEN` | `<FONNTE_TOKEN>` | `<FONNTE_TOKEN>` | **Rahasia Server** |
 | `CRON_SECRET` | *(Opsional di Dev)* | `<RANDOM_STRONG_SECRET>` | **Rahasia Operasional** |
 | `ENABLE_ORDER_SOP_WORKER` | `false` *(Default nonaktif)* | Tidak perlu diset *(Otomatis aktif di `production`)* | Guard worker SOP |
+| `TZ` | `Asia/Jakarta` *(via `npm run dev`)* | `Asia/Jakarta` *(env PM2 / CloudPanel)* | Konfigurasi runtime |
 | `NODE_ENV` | `development` | `production` | Flag runtime |
+
+**Zona waktu (wajib sama di dev & production)**
+
+Kolom `datetime` MariaDB tidak menyimpan zona, jadi nilai yang tertulis bergantung pada zona proses. VPS biasanya berjalan dalam UTC — tanpa pemakuan, satu Instant tercatat 7 jam lebih awal dibandingkan mesin dev.
+
+- `package.json` sudah memaku `TZ=Asia/Jakarta` pada skrip `dev`, `build`, dan `start`. Jangan hapus prefix ini.
+- `src/db/index.ts` memaku opsi mysql2 `timezone: '+07:00'`. Nilainya harus offset numerik — mysql2 menolak string zona seperti `Asia/Jakarta` dan mundur diam-diam ke UTC.
+- Semua penulisan waktu memakai `new Date()` dari Node (bukan SQL `NOW()`), sehingga tidak bergantung pada `time_zone` sesi DB.
+- Seluruh tampilan memakai `formatWibDateTime`/`formatWibDate` dari `src/lib/formatDisplay.ts`, yang memaku `Asia/Jakarta` lewat `Intl.DateTimeFormat`. Jangan pakai `toLocaleString('id-ID')` tanpa `timeZone` — hasilnya mengikuti zona browser.
 
 *Catatan: variabel Sanity (`NEXT_PUBLIC_SANITY_PROJECT_ID`, `NEXT_PUBLIC_SANITY_DATASET`, `SANITY_API_WRITE_TOKEN`) sudah **tidak dibutuhkan** — Sanity dicabut total di Fase 4. Hapus dari environment server pasca-cutover.*
 
@@ -49,6 +59,7 @@
 - [ ] Seluruh env rahasia (`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `FONNTE_TOKEN`, `CRON_SECRET`) terpasang aman di server dan `.env*` tidak ter-track Git. Variabel Sanity sudah tidak diperlukan (Fase 4).
 - [ ] Database MySQL/MariaDB tersedia dan skema ter-apply (`db/init.sql`); data awal dari snapshot `published.ndjson` (re-export + re-import terbaru sebelum cutover). Kolom `app_settings.is_admin_wa_log_enabled` (default `0`) wajib ada untuk pengetatan kuota WA admin.
 - [ ] Hanya 1 instance PM2 (`pawon-app`) aktif agar worker tidak mengirim WA ganda.
+- [ ] `TZ=Asia/Jakarta` terpasang di environment server (PM2 `ecosystem.config.js` / env CloudPanel) agar jam produksi sama dengan jam dev.
 - [ ] `npx tsc --noEmit`, `npx vitest run` (17 files / 63 tests), dan `npm run build` lulus 100%.
 - [ ] Jangan pernah menimpa atau menjalankan skrip reset data pada dataset Sanity `production` yang sedang berjalan.
 - [ ] Di `/admin` tab **Pengaturan & QRIS**, pastikan **Timeout QRIS (Menit)** (`20`), **Respons Kurir (Menit)**, **Estimasi Penyiapan/Pengiriman (Menit)** (`15`/`20`), tarif ongkir, dan **QRIS Statis resmi** sudah sesuai kebutuhan operasional. Biarkan **Log WhatsApp ke Admin** dalam posisi **Nonaktif** (hemat kuota); aktifkan sementara hanya saat butuh audit penuh. Gunakan tombol header **Tutup Serentak PAWON** bila ingin menghentikan sementara order baru.

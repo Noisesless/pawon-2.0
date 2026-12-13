@@ -1,4 +1,5 @@
 import { Star } from 'lucide-react'
+import { formatWibDate } from '@/lib/formatDisplay'
 
 interface PublicReview {
   _id: string
@@ -54,9 +55,7 @@ export default function VendorReviewsSection({
               </p>
             )}
             <p className="text-[11px] font-bold text-slate-400">
-              {new Date(rev._createdAt).toLocaleDateString('id-ID', {
-                dateStyle: 'medium',
-              })}
+              {formatWibDate(rev._createdAt, { dateStyle: 'medium' })}
             </p>
           </div>
         ))}

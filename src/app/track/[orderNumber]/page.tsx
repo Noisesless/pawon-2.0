@@ -24,7 +24,7 @@ import CompleteOrderButton from '@/components/CompleteOrderButton'
 import TrackQrisPaymentBox from '@/components/TrackQrisPaymentBox'
 import OrderEtaBanner from '@/components/OrderEtaBanner'
 import OrderReviewForm from '@/components/OrderReviewForm'
-import { formatDisplayTitle, formatWhatsAppNumber } from '@/lib/formatDisplay'
+import { formatDisplayTitle, formatWhatsAppNumber, formatWibDateTime } from '@/lib/formatDisplay'
 import RatingBadge from '@/components/RatingBadge'
 import { getPublicPaymentSettings } from '@/lib/paymentSettings'
 
@@ -324,10 +324,7 @@ export default async function OrderResultPage({ params }: Props) {
                     <Clock className="w-4 h-4" /> Waktu Pesanan
                   </h3>
                   <p className="text-gray-600">
-                    {new Date(order._createdAt).toLocaleString('id-ID', {
-                      dateStyle: 'long',
-                      timeStyle: 'short',
-                    })}
+                    {formatWibDateTime(order._createdAt, { dateStyle: 'long', timeStyle: 'short' })}
                   </p>
                 </div>
 
@@ -337,10 +334,7 @@ export default async function OrderResultPage({ params }: Props) {
                       <Clock className="w-4 h-4" /> Jadwal Kedatangan
                     </h3>
                     <p className="font-black text-slate-800 text-lg">
-                      {new Date(order.serviceDate).toLocaleString('id-ID', {
-                        dateStyle: 'full',
-                        timeStyle: 'short',
-                      })}
+                      {formatWibDateTime(order.serviceDate, { dateStyle: 'full', timeStyle: 'short' })}
                     </p>
                   </div>
                 )}

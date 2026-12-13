@@ -24,6 +24,7 @@ import {
   verifyAdminSession,
   adminToggleOutOfService,
 } from '@/app/actions/admin'
+import { formatWibDateTime } from '@/lib/formatDisplay'
 import AdminOrdersTab from './_components/AdminOrdersTab'
 import AdminFinanceTab from './_components/AdminFinanceTab'
 import AdminPartnersTab from './_components/AdminPartnersTab'
@@ -580,10 +581,7 @@ export default function AdminDashboardPage() {
           </h1>
           <p className="text-slate-500 font-bold mt-2">
             PAWON Pondokrejo - Dicetak pada{' '}
-            {new Date().toLocaleString('id-ID', {
-              dateStyle: 'long',
-              timeStyle: 'short',
-            })}
+            {formatWibDateTime(new Date(), { dateStyle: 'long', timeStyle: 'short' })}
           </p>
         </div>
 
@@ -607,10 +605,7 @@ export default function AdminDashboardPage() {
               <tr key={order._id} className="border-b border-slate-200">
                 <td className="py-4 px-3 font-black">{order.orderNumber}</td>
                 <td className="py-4 px-3">
-                  {new Date(order._createdAt).toLocaleString('id-ID', {
-                    dateStyle: 'short',
-                    timeStyle: 'short',
-                  })}
+                  {formatWibDateTime(order._createdAt, { dateStyle: 'short', timeStyle: 'short' })}
                 </td>
                 <td className="py-4 px-3">
                   <div className="font-bold">{order.customerName}</div>
