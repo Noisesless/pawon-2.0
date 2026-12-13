@@ -4,7 +4,7 @@
  * Bentuk data dikembalikan kompatibel dengan proyeksi GROQ lama agar UI portal
  * tidak perlu diubah.
  */
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { db } from '@/db'
 import {
   courierSettlements,
@@ -193,7 +193,14 @@ export async function fetchCourierPortalOrders(courierId: string | number): Prom
     .from(orderItems)
     .leftJoin(products, eq(orderItems.productId, products.id))
     .leftJoin(vendors, eq(products.vendorId, vendors.id))
-    .where(inArray(orderItems.orderId, orderRows.map((r) => r.o.id)))
+    // Item yang dibatalkan penjual tidak ikut diantar, jadi tidak boleh
+    // muncul di daftar tugas kurir.
+    .where(
+      and(
+        inArray(orderItems.orderId, orderRows.map((r) => r.o.id)),
+        isNull(orderItems.cancelledAt)
+      )
+    )
 
   const itemsByOrder = new Map<number, PortalCourierOrderItem[]>()
   for (const it of itemRows) {
@@ -320,7 +327,13 @@ export async function fetchCourierFinanceData(
         price: orderItems.price,
       })
       .from(orderItems)
-      .where(inArray(orderItems.orderId, orderRows.map((r) => r.o.id)))
+      // Sama seperti daftar tugas: item batal tidak dihitung dalam kas kurir.
+      .where(
+        and(
+          inArray(orderItems.orderId, orderRows.map((r) => r.o.id)),
+          isNull(orderItems.cancelledAt)
+        )
+      )
 
     const itemsByOrder = new Map<number, Array<{ quantity: number; price: number }>>()
     for (const it of itemRows) {
