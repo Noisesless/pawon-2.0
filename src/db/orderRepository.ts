@@ -1876,36 +1876,46 @@ export async function updateSopLastRunAt(ranAt: Date): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// Gateway WhatsApp (Fonnte): token & webhook URL dikelola dari menu Admin
+// Gateway WhatsApp (Fonnte): token dikelola dari menu Admin
 // ---------------------------------------------------------------------------
 
-export async function getFonnteSettings(): Promise<{
-  token: string | null
-  webhookUrl: string | null
-}> {
+export async function getFonnteSettings(): Promise<{ token: string | null }> {
   const [row] = await db
-    .select({
-      fonnteToken: appSettings.fonnteToken,
-      fonnteWebhookUrl: appSettings.fonnteWebhookUrl,
-    })
+    .select({ fonnteToken: appSettings.fonnteToken })
     .from(appSettings)
     .where(eq(appSettings.id, 1))
     .limit(1)
-  return {
-    token: row?.fonnteToken ?? null,
-    webhookUrl: row?.fonnteWebhookUrl ?? null,
-  }
+  return { token: row?.fonnteToken ?? null }
 }
 
 export async function updateFonnteSettings(input: {
   token?: string | null
-  webhookUrl?: string | null
 }): Promise<void> {
-  const updates: Record<string, string | null> = {}
-  if (input.token !== undefined) updates.fonnteToken = input.token || null
-  if (input.webhookUrl !== undefined) updates.fonnteWebhookUrl = input.webhookUrl || null
-  if (Object.keys(updates).length === 0) return
-  await db.update(appSettings).set(updates).where(eq(appSettings.id, 1))
+  if (input.token === undefined) return
+  await db
+    .update(appSettings)
+    .set({ fonnteToken: input.token || null })
+    .where(eq(appSettings.id, 1))
+}
+
+/**
+ * Salin `FONNTE_TOKEN` dari environment ke DB, hanya bila kolomnya masih kosong
+ * dan `SEED_FONNTE_TOKEN` memang dinyalakan.
+ *
+ * Fail-closed: tanpa flag eksplisit tidak ada yang ditulis, sehingga token yang
+ * sudah diisi lewat panel admin tidak pernah tertimpa diam-diam oleh seed.
+ */
+export async function seedFonnteTokenFromEnv(): Promise<boolean> {
+  if (process.env.SEED_FONNTE_TOKEN !== 'true') return false
+
+  const token = (process.env.FONNTE_TOKEN || process.env.FONNTE_API_TOKEN || '').trim()
+  if (!token) return false
+
+  const current = await getFonnteSettings()
+  if (current.token) return false
+
+  await updateFonnteSettings({ token })
+  return true
 }
 
 // ---------------------------------------------------------------------------

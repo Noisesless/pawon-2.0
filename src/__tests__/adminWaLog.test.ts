@@ -4,6 +4,13 @@ import {
   __resetWhatsAppStateForTesting,
 } from '@/lib/whatsapp'
 
+// Token gateway dibaca dari DB lebih dulu. Tanpa mock ini, tes ikut bergantung
+// pada isi `app_settings` di DB lokal dan gagal begitu token benar-benar
+// terisi — padahal yang diuji justru kondisi "tidak ada token sama sekali".
+vi.mock('@/db/orderRepository', () => ({
+  getFonnteSettings: vi.fn(async () => ({ token: null })),
+}))
+
 describe('sendAdminLogNotification (pengetatan kuota WA admin)', () => {
   beforeEach(() => {
     __resetWhatsAppStateForTesting()

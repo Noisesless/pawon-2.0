@@ -344,6 +344,5 @@ CREATE TABLE IF NOT EXISTS app_settings (
   qris_merchant_name VARCHAR(64),
   qris_nmid VARCHAR(32),
   qris_static_payload TEXT,
-  fonnte_token TEXT,
-  fonnte_webhook_url VARCHAR(255)
+  fonnte_token TEXT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

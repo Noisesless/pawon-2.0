@@ -23,12 +23,25 @@ export function getPhoneLookupVariants(phone: string): string[] {
   return Array.from(new Set([raw, as62, as08, asPlus62].filter(Boolean)))
 }
 
+/** Fallback khusus development; di produksi secret wajib disetel eksplisit. */
+const DEV_FALLBACK_SIGNING_SECRET = 'pawon-action-guard'
+
 function getSigningSecret(): string {
-  return (
-    process.env.CRON_SECRET ||
-    process.env.SANITY_API_WRITE_TOKEN ||
-    'pawon-action-guard'
+  const secret = process.env.CRON_SECRET
+  if (secret) return secret
+
+  // Jangan pernah diam-diam memakai tebak-tebakan di produksi: tautan aksi WA
+  // dan sesi portal HMAC bisa dipalsukan siapa saja yang tahu konstantanya.
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'CRON_SECRET belum disetel — token aksi order & sesi portal tidak aman.'
+    )
+  }
+
+  console.warn(
+    '[PAWON] CRON_SECRET tidak disetel; memakai fallback khusus development.'
   )
+  return DEV_FALLBACK_SIGNING_SECRET
 }
 
 /**

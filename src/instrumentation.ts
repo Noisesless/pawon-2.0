@@ -1,6 +1,18 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return
 
+  // Seed token gateway dari env. Jalankan sebelum gerbang worker supaya
+  // tersedia juga di dev, dan tetap fail-closed: tanpa SEED_FONNTE_TOKEN=true
+  // tidak ada yang ditulis ke DB.
+  try {
+    const { seedFonnteTokenFromEnv } = await import('@/db/orderRepository')
+    if (await seedFonnteTokenFromEnv()) {
+      console.log('[PAWON Seed] Token gateway WhatsApp disalin dari env ke DB.')
+    }
+  } catch (err) {
+    console.error('[PAWON Seed] Gagal menyalin token gateway:', err)
+  }
+
   const isProd = process.env.NODE_ENV === 'production'
   const isExplicitDevWorker = process.env.ENABLE_ORDER_SOP_WORKER === 'true'
 

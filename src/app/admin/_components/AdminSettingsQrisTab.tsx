@@ -998,8 +998,8 @@ export default function AdminSettingsQrisTab({
 }
 
 /**
- * Kartu pengaturan gateway WhatsApp (Fonnte): token & webhook URL dikelola
- * langsung dari menu Admin tanpa menyentuh kode/variabel lingkungan.
+ * Kartu pengaturan gateway WhatsApp (Fonnte): token dikelola langsung dari
+ * menu Admin tanpa menyentuh kode/variabel lingkungan.
  */
 function FonnteGatewayCard() {
   const [loading, setLoading] = useState(true)
@@ -1008,7 +1008,6 @@ function FonnteGatewayCard() {
   const [tokenInput, setTokenInput] = useState('')
   const [hasToken, setHasToken] = useState(false)
   const [tokenMasked, setTokenMasked] = useState('')
-  const [webhookUrl, setWebhookUrl] = useState('')
 
   React.useEffect(() => {
     fetchFonnteSettingsAction()
@@ -1016,7 +1015,6 @@ function FonnteGatewayCard() {
         if (res.success && res.data) {
           setHasToken(res.data.hasToken)
           setTokenMasked(res.data.tokenMasked)
-          setWebhookUrl(res.data.webhookUrl)
         }
         setLoading(false)
       })
@@ -1030,7 +1028,6 @@ function FonnteGatewayCard() {
     const res = await saveFonnteSettingsAction({
       // Kolom token kosong = pertahankan token lama (bukan hapus)
       token: tokenInput.trim() || undefined,
-      webhookUrl: webhookUrl.trim(),
     })
     setSaving(false)
     if (res.success) {
@@ -1040,7 +1037,6 @@ function FonnteGatewayCard() {
         if (r.success && r.data) {
           setHasToken(r.data.hasToken)
           setTokenMasked(r.data.tokenMasked)
-          setWebhookUrl(r.data.webhookUrl)
         }
       })
     } else {
@@ -1069,7 +1065,7 @@ function FonnteGatewayCard() {
             Gateway WhatsApp (Fonnte)
           </h3>
           <p className="text-xs font-bold text-[var(--vibe-text-sub)]">
-            Token & webhook dikirim langsung ke gateway Fonnte — berlaku setelah disimpan
+            Token dikirim langsung ke gateway Fonnte — berlaku setelah disimpan
           </p>
         </div>
         <span className="ml-auto text-[11px] font-black px-2.5 py-1 rounded-full bg-[var(--vibe-accent-1-lt)] text-[var(--vibe-accent-1)]">
@@ -1077,7 +1073,7 @@ function FonnteGatewayCard() {
         </span>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4">
         <div>
           <label className="block text-xs font-bold text-[var(--vibe-text-sub)] mb-1">
             API Token Fonnte
@@ -1088,18 +1084,6 @@ function FonnteGatewayCard() {
             placeholder={hasToken ? `Tersimpan (${tokenMasked}) — kosongkan untuk mempertahankan` : 'Tempel API token dari dashboard Fonnte'}
             value={tokenInput}
             onChange={(e) => setTokenInput(e.target.value)}
-            className="w-full p-3 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-bold text-[var(--vibe-text-sub)] mb-1">
-            Webhook URL (opsional)
-          </label>
-          <input
-            type="text"
-            placeholder="https://pawon.pondokrejo.id/api/webhook/…"
-            value={webhookUrl}
-            onChange={(e) => setWebhookUrl(e.target.value)}
             className="w-full p-3 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
           />
         </div>

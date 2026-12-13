@@ -22,6 +22,7 @@
 | `DB_HOST` / `DB_PORT` / `DB_USER` / `DB_PASSWORD` / `DB_NAME` | Alternatif variabel terpisah | Sama | **Rahasia Server** |
 | `NEXT_PUBLIC_BASE_URL` | `http://localhost:3100` | `https://pawon.pondokrejo.id` | Publik (pembentukan link WA) |
 | `FONNTE_TOKEN` | `<FONNTE_TOKEN>` | `<FONNTE_TOKEN>` | **Rahasia Server** |
+| `SEED_FONNTE_TOKEN` | `true` | `true` *(sekali saja saat pertama deploy)* | Flag seed |
 | `CRON_SECRET` | *(Opsional di Dev)* | `<RANDOM_STRONG_SECRET>` | **Rahasia Operasional** |
 | `ENABLE_ORDER_SOP_WORKER` | `false` *(Default nonaktif)* | Tidak perlu diset *(Otomatis aktif di `production`)* | Guard worker SOP |
 | `TZ` | `Asia/Jakarta` *(via `npm run dev`)* | `Asia/Jakarta` *(env PM2 / CloudPanel)* | Konfigurasi runtime |
@@ -37,6 +38,17 @@ Kolom `datetime` MariaDB tidak menyimpan zona, jadi nilai yang tertulis bergantu
 - Seluruh tampilan memakai `formatWibDateTime`/`formatWibDate` dari `src/lib/formatDisplay.ts`, yang memaku `Asia/Jakarta` lewat `Intl.DateTimeFormat`. Jangan pakai `toLocaleString('id-ID')` tanpa `timeZone` — hasilnya mengikuti zona browser.
 
 *Catatan: variabel Sanity (`NEXT_PUBLIC_SANITY_PROJECT_ID`, `NEXT_PUBLIC_SANITY_DATASET`, `SANITY_API_WRITE_TOKEN`) sudah **tidak dibutuhkan** — Sanity dicabut total di Fase 4. Hapus dari environment server pasca-cutover.*
+
+**Token gateway WhatsApp (Fonnte)**
+
+Token dibaca dari DB lebih dulu, lalu jatuh ke `FONNTE_TOKEN` env ([`resolveFonnteToken`](../src/lib/whatsapp.ts)). Panel Admin akan tetap menampilkan "Belum ada token" bila DB kosong walau env terisi, jadi token perlu masuk ke DB.
+
+- Set `SEED_FONNTE_TOKEN=true` sekali saat deploy pertama. [`seedFonnteTokenFromEnv`](../src/db/orderRepository.ts) menyalin `FONNTE_TOKEN` ke `app_settings.fonnte_token` **hanya bila kolomnya masih kosong**, jadi token yang sudah diisi lewat panel admin tidak pernah tertimpa.
+- Setelah token tersimpan, flag boleh dimatikan atau dibiarkan — keduanya aman.
+- Kolom `fonnte_webhook_url` sudah dibuang: field itu tidak pernah dibaca kode mana pun dan tidak ada route `/api/webhook/*`. Jalankan sekali di server yang masih punya kolom tersebut:
+  ```sql
+  ALTER TABLE app_settings DROP COLUMN fonnte_webhook_url;
+  ```
 
 ---
 

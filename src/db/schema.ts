@@ -445,5 +445,4 @@ export const appSettings = mysqlTable('app_settings', {
   qrisNmid: varchar('qris_nmid', { length: 32 }),
   qrisStaticPayload: text('qris_static_payload'),
   fonnteToken: text('fonnte_token'),
-  fonnteWebhookUrl: varchar('fonnte_webhook_url', { length: 255 }),
 })
