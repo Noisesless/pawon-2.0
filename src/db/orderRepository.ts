@@ -10,7 +10,7 @@
  * - Guard konkurensi (pengganti `_rev` CAS): `patchOrder(..., expectedStatus)`
  *   memakai `WHERE status = ?` dan melaporkan konflik bila 0 baris terpengaruh.
  */
-import { eq, inArray, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 import { db } from '@/db'
 import {
   orders,
@@ -361,11 +361,69 @@ export async function patchOrder(
 }
 
 /**
+ * Tandai item milik satu vendor siap diambil kurir. Hanya penanda per toko —
+ * status order tidak diubah supaya toko lain pada order yang sama tidak ikut
+ * terkunci dan kurir tetap tahu barang mana yang sudah siap.
+ */
+export async function markVendorItemsReadyTx(
+  orderNumber: string,
+  vendorId: string | number
+): Promise<{ ok: boolean; error?: string; markedCount?: number }> {
+  const targetId = cleanId(String(vendorId ?? ''))
+  if (!targetId) return { ok: false, error: 'Vendor tidak valid.' }
+
+  const [order] = await db
+    .select({ id: orders.id, status: orders.status })
+    .from(orders)
+    .where(eq(orders.orderNumber, orderNumber))
+    .limit(1)
+  if (!order) return { ok: false, error: 'Pesanan tidak ditemukan.' }
+  if (['completed', 'cancelled'].includes(order.status)) {
+    return { ok: false, error: 'Pesanan sudah selesai atau dibatalkan.' }
+  }
+
+  const res = await db
+    .update(orderItems)
+    .set({ vendorReadyAt: new Date() })
+    .where(
+      and(
+        eq(orderItems.orderId, order.id),
+        eq(orderItems.vendorId, Number(targetId)),
+        isNull(orderItems.cancelledAt),
+        isNull(orderItems.pickedUpAt)
+      )
+    )
+  return { ok: true, markedCount: res?.[0]?.affectedRows ?? 0 }
+}
+
+/**
+ * Tandai barang sudah diambil kurir. Momen ini menutup pembatalan penjual:
+ * barang yang sudah di tangan kurir tidak bisa dibatalkan lagi.
+ */
+export async function markOrderItemsPickedUpTx(
+  orderNumber: string
+): Promise<{ ok: boolean; error?: string; markedCount?: number }> {
+  const [order] = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(eq(orders.orderNumber, orderNumber))
+    .limit(1)
+  if (!order) return { ok: false, error: 'Pesanan tidak ditemukan.' }
+
+  const res = await db
+    .update(orderItems)
+    .set({ pickedUpAt: new Date() })
+    .where(and(eq(orderItems.orderId, order.id), isNull(orderItems.cancelledAt)))
+
+  return { ok: true, markedCount: res?.[0]?.affectedRows ?? 0 }
+}
+
+/**
  * Pembatalan sebagian per toko dalam satu transaksi ACID:
  * tandai item milik satu vendor, hitung ulang ongkir multi-padukuhan untuk vendor
  * yang tersisa, catat refund proporsional, dan batalkan penuh bila tidak ada item tersisa.
  *
- * Guard status: hanya boleh selama order belum `completed`/`cancelled`.
+ * Guard: hanya boleh selama barang belum diambil kurir (`picked_up_at` kosong).
  */
 export async function cancelVendorItemsTx(
   orderNumber: string,
@@ -408,6 +466,26 @@ export async function cancelVendorItemsTx(
   )
   if (mine.length === 0) {
     return { ok: false, error: 'Tidak ada item aktif milik toko ini pada pesanan tersebut.' }
+  }
+
+  // Barang yang sudah di tangan kurir tidak bisa dibatalkan lagi.
+  const pickedUp = await db
+    .select({ id: orderItems.id })
+    .from(orderItems)
+    .where(
+      and(
+        inArray(
+          orderItems.id,
+          mine.map((it) => it.id)
+        ),
+        isNotNull(orderItems.pickedUpAt)
+      )
+    )
+  if (pickedUp.length > 0) {
+    return {
+      ok: false,
+      error: 'Barang sudah diambil kurir, pembatalan tidak bisa dilakukan lagi.',
+    }
   }
 
   // Dusun tiap vendor yang terlibat, untuk menghitung ulang ongkir multi-padukuhan

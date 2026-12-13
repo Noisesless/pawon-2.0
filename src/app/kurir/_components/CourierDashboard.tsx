@@ -55,6 +55,16 @@ export default function CourierDashboard({ initialData, onLogout }: Props) {
     fetchOrders()
   }, [])
 
+  // Pembatalan toko bisa terjadi saat halaman ini terbuka; segarkan data
+  // setiap kali pengguna kembali ke halaman.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === 'visible') fetchOrders()
+    }
+    document.addEventListener('visibilitychange', refresh)
+    return () => document.removeEventListener('visibilitychange', refresh)
+  }, [])
+
   const fetchOrders = async () => {
     setLoading(true)
     const [ordRes, finRes, histRes] = await Promise.all([

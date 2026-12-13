@@ -275,6 +275,10 @@ export const orderItems = mysqlTable(
     cancelledAt: datetime('cancelled_at'),
     cancelledBy: varchar('cancelled_by', { length: 32 }),
     cancelReason: varchar('cancel_reason', { length: 255 }),
+    /** Ditandai penjual: barang toko ini siap diambil kurir. */
+    vendorReadyAt: datetime('vendor_ready_at'),
+    /** Ditandai kurir saat mengambil barang: batas tutup pembatalan penjual. */
+    pickedUpAt: datetime('picked_up_at'),
   },
   (t) => [
     index('order_items_order_idx').on(t.orderId),

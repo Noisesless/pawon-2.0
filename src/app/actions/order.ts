@@ -36,6 +36,7 @@ import {
   fetchOrderPaymentStatus,
   fetchOrderForPickup,
   fetchLockingCourierOrders,
+  markOrderItemsPickedUpTx,
 } from '@/db/orderRepository'
 import { evaluateProductOrderTransition } from '@/lib/orderStatus'
 import {
@@ -1023,6 +1024,9 @@ export async function updateOrderStatus(
     if (newStatus === 'delivering') {
       const deliveringAt = new Date().toISOString()
       await atomicPatch({ status: 'delivering', deliveringAt, courierOfferedAt: null })
+
+      // Barang sudah di tangan kurir: pembatalan penjual ditutup sejak momen ini.
+      await markOrderItemsPickedUpTx(orderNumber)
 
       const activeCourierName = order.courier?.name || 'Kurir PAWON'
       const activeCourierLabel = formatCourierLabel(activeCourierName)

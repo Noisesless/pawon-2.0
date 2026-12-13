@@ -6,6 +6,7 @@ import {
   getVendorDailyHistory,
   vendorOrderTransition,
   cancelVendorItems,
+  markMyItemsReady,
 } from '@/app/actions/vendor-portal'
 import { hasAssignedCourier, isCourierConfirmedForOrder } from '@/lib/courierAssigner'
 import { PONDOKREJO_DUSUNS } from '@/lib/shippingCalculator'
@@ -92,6 +93,16 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
     loadOrders()
   }, [loadOrders])
 
+  // Toko lain pada order yang sama bisa membatalkan item kapan saja;
+  // segarkan data saat pengguna kembali membuka halaman.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === 'visible') loadOrders()
+    }
+    document.addEventListener('visibilitychange', refresh)
+    return () => document.removeEventListener('visibilitychange', refresh)
+  }, [loadOrders])
+
   const handleUpdate = async () => {
     setLoading(true)
     setSuccess(false)
@@ -128,6 +139,20 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
     const res = await vendorOrderTransition(orderNumber, nextStatus, note)
     if (!res.success) {
       alert(res.error || 'Gagal memperbarui status pesanan.')
+    }
+    await loadOrders()
+    setBusyOrder(null)
+  }
+
+  /**
+   * Tandai barang toko ini siap diambil kurir tanpa mengunci toko lain pada
+   * order multi-vendor. Pembatalan tetap terbuka sampai kurir mengambil barang.
+   */
+  const handleMarkMyItemsReady = async (orderNumber: string) => {
+    setBusyOrder(orderNumber)
+    const res = await markMyItemsReady(orderNumber, String(initialData._id ?? ''))
+    if (!res.success) {
+      alert(res.error || 'Gagal menandai kesiapan barang.')
     }
     await loadOrders()
     setBusyOrder(null)
@@ -268,6 +293,8 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
                 const myActiveItems = (ord.items || []).filter(
                   (it: any) => String(it.vendorId ?? it.product?.vendorId ?? '') === myVendorId && !it.cancelledAt
                 )
+                // Pembatalan tutup begitu kurir mengambil barang.
+                const myItemsPickedUp = myActiveItems.some((it: any) => !!it.pickedUpAt)
                 return (
                   <div
                     key={ord._id}
@@ -308,6 +335,7 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
                                   {isMine && !itemCancelled && (
                                     <span className="ml-2 text-[10px] font-black text-green-700 bg-green-50 border border-green-200 rounded px-1.5 py-0.5">
                                       Toko Anda
+                                      {it.vendorReadyAt ? ' — siap diambil' : ''}
                                     </span>
                                   )}
                                 </span>
@@ -437,18 +465,24 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
                         </div>
                       ))}
 
-                    {['processing', 'accepted'].includes(ord.status) && (
+                    {!['completed', 'cancelled', 'delivered'].includes(ord.status) && (
                       <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100">
                         <button
                           disabled={isBusy}
                           onClick={() =>
-                            handleOrderAction(
-                              ord.orderNumber,
-                              isService ? 'delivering' : 'shipped',
-                              isService
-                                ? 'Penyedia jasa menuju lokasi warga'
-                                : 'Barang sudah siap diserahkan ke kurir'
-                            )
+                            isService
+                              ? handleOrderAction(
+                                  ord.orderNumber,
+                                  'delivering',
+                                  'Penyedia jasa menuju lokasi warga'
+                                )
+                              : isMultiVendor
+                                ? handleMarkMyItemsReady(ord.orderNumber)
+                                : handleOrderAction(
+                                    ord.orderNumber,
+                                    'shipped',
+                                    'Barang sudah siap diserahkan ke kurir'
+                                  )
                           }
                           className="py-3.5 bg-green-600 text-white font-black rounded-2xl text-xs uppercase tracking-wider flex items-center justify-center gap-2 disabled:opacity-50"
                         >
@@ -459,7 +493,7 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
                           )}
                           <span>{isService ? 'Mulai Kerjakan' : 'Siap Diambil Kurir'}</span>
                         </button>
-                        {myActiveItems.length > 0 && (
+                        {myActiveItems.length > 0 && !myItemsPickedUp && (
                           <button
                             disabled={isBusy}
                             onClick={() =>

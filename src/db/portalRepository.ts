@@ -422,7 +422,8 @@ export async function fetchCourierTodayOrders(
     })
     .from(orderItems)
     .leftJoin(products, eq(orderItems.productId, products.id))
-    .where(inArray(orderItems.orderId, orderRows.map((r) => r.o.id)))
+    // Riwayat kas ikut menyembunyikan item yang dibatalkan penjual.
+    .where(and(inArray(orderItems.orderId, orderRows.map((r) => r.o.id)), isNull(orderItems.cancelledAt)))
 
   const itemsByOrder = new Map<
     number,
@@ -586,6 +587,8 @@ export interface PortalVendorOrderItem {
   vendorId: string | null
   cancelledAt: string | null
   cancelReason: string | null
+  vendorReadyAt: string | null
+  pickedUpAt: string | null
   product: {
     _id: string | null
     name: string | null
@@ -693,6 +696,8 @@ async function buildVendorOrderView(
       vendorId: orderItems.vendorId,
       cancelledAt: orderItems.cancelledAt,
       cancelReason: orderItems.cancelReason,
+      vendorReadyAt: orderItems.vendorReadyAt,
+      pickedUpAt: orderItems.pickedUpAt,
       productId: orderItems.productId,
       prodName: products.name,
       prodVendorId: products.vendorId,
@@ -721,6 +726,8 @@ async function buildVendorOrderView(
             : null,
       cancelledAt: iso(it.cancelledAt),
       cancelReason: it.cancelReason ?? null,
+      vendorReadyAt: iso(it.vendorReadyAt),
+      pickedUpAt: iso(it.pickedUpAt),
       product: it.productId != null && it.prodName
         ? {
             _id: String(it.productId),

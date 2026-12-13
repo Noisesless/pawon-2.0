@@ -7,7 +7,7 @@ import {
 } from '@/lib/actionToken'
 import { updateOrderStatus, resolveRuntimeBaseUrl } from './order'
 import { getWibParts, wibDateHourToIso } from '@/lib/courierFinanceEngine'
-import { cancelVendorItemsTx } from '@/db/orderRepository'
+import { cancelVendorItemsTx, markVendorItemsReadyTx } from '@/db/orderRepository'
 import { getAppSettings } from '@/db/queries'
 import {
   sendWhatsAppNotification,
@@ -309,6 +309,29 @@ export async function cancelVendorItems(
   } catch (error) {
     console.error('Cancel vendor items failed:', error)
     return { success: false, error: 'Gagal membatalkan item pesanan.' }
+  }
+}
+
+/**
+ * Menandai barang milik satu toko siap diambil kurir.
+ *
+ * Hanya menyentuh item toko ini: toko lain pada order multi-vendor tidak ikut
+ * terkunci, dan pembatalan tetap terbuka sampai kurir benar-benar mengambil barang.
+ */
+export async function markMyItemsReady(orderNumber: string, vendorId: string) {
+  const vendorIdClean = cleanId(vendorId)
+  try {
+    const result = await markVendorItemsReadyTx(orderNumber, vendorIdClean)
+    if (!result.ok) {
+      return { success: false, error: result.error || 'Gagal menandai kesiapan barang.' }
+    }
+    if ((result.markedCount ?? 0) === 0) {
+      return { success: false, error: 'Tidak ada item milik toko ini yang bisa ditandai.' }
+    }
+    return { success: true, data: { markedCount: result.markedCount } }
+  } catch (error) {
+    console.error('Mark vendor items ready failed:', error)
+    return { success: false, error: 'Gagal menandai kesiapan barang.' }
   }
 }
 

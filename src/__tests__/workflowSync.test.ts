@@ -636,6 +636,7 @@ vi.mock('@/db/orderRepository', () => ({
         courierId: d.courier._ref,
       }))
   },
+  markOrderItemsPickedUpTx: async () => ({ ok: true, markedCount: 0 }),
   upsertCustomer: async (name: string, phone: string, address: string) => {
     const existing = Array.from(mockDb.values()).find(
       (d: any) => d._type === 'customer' && d.phone === phone

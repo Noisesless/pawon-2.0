@@ -207,6 +207,8 @@ CREATE TABLE IF NOT EXISTS order_items (
   cancelled_at DATETIME,
   cancelled_by VARCHAR(32),
   cancel_reason VARCHAR(255),
+  vendor_ready_at DATETIME,
+  picked_up_at DATETIME,
   KEY order_items_order_idx (order_id),
   KEY order_items_product_idx (product_id),
   KEY order_items_vendor_idx (vendor_id)
