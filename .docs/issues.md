@@ -1,7 +1,7 @@
 # Pelacak Isu & Catatan Teknis (Issues Tracker)
 
 **Pasar Warga Pondokrejo — Pelacakan Masalah, Bug, & Riwayat Penyelesaian**
-*Terakhir disinkronkan: 2026-12-12 (Pembatalan sebagian per toko + refund kumulatif; harness E2E diperbaiki; port dev 3100)*
+*Terakhir disinkronkan: 2026-12-14 (Penanda kesiapan per toko + penutupan pembatalan saat barang diambil)*
 
 ---
 
@@ -29,6 +29,13 @@
 - **Dampak produksi**: ongkir & prioritas kurir berjalan flat, bukan berbasis jarak. Tidak membuat order gagal, tapi formula multi-padukuhan belum benar-benar dipakai.
 - **Rencana Solusi**: Lengkapi dusun/koordinat mitra lewat `/admin` (tab Mitra & Peta UMKM) sebelum cutover.
 
+### [ISS-040] Filter Periode Admin (Hari Ini / Minggu Ini) Tidak Menyaring
+- **Status**: OPEN
+- **Prioritas**: Sedang
+- **Komponen**: `src/db/adminRepository.ts` (`buildOrderListFilters`), `AdminOrdersTab.tsx`
+- **Deskripsi**: Tombol periode di Pusat Kendali tidak mengubah hasil. `buildOrderListFilters` menghitung batas waktu dari `new Date()` mesin server (UTC di VPS) lalu membandingkannya dengan `orders.created_at` yang ditulis dalam WIB (`DB_TIMEZONE = '+07:00'`), sehingga selisih 7 jam membuat batas "Hari Ini"/"Minggu Ini" salah atau tidak berefek.
+- **Rencana Solusi**: Samakan zona waktu — hitung batas hari dalam WIB (pola `getWibParts`/`wibDateHourToIso` yang sudah dipakai `getCourierDailyHistory`) alih-alih jam lokal server.
+
 ### [ISS-002] Deprecation Ekspor Default `@sanity/image-url`
 - **Status**: RESOLVED (2026-12-11 — paket `@sanity/image-url` dan seluruh `src/sanity/` dihapus di Fase 4)
 
@@ -38,6 +45,19 @@
 ---
 
 ## RESOLVED ISSUES (Terbaru — FIFO Ringkas)
+
+### [ISS-039] Pembatalan Toko Tertutup oleh Toko Lain + Item Batal Masih Tampil di Kurir
+- **Status**: RESOLVED (2026-12-14, commit `da6d88a`, `9cec7e5`)
+- **Komponen**: `src/db/schema.ts` + `db/init.sql` (kolom `order_items.vendor_ready_at`, `picked_up_at`), `src/db/orderRepository.ts` (`markVendorItemsReadyTx`, `markOrderItemsPickedUpTx`, `cancelVendorItemsTx`), `src/db/portalRepository.ts`, `src/app/actions/{order,vendor-portal}.ts`, `VendorDashboard.tsx`, `CourierDashboard.tsx`, `src/components/ConfirmDialog.tsx` (baru)
+- **Deskripsi**: Tiga gejala dari satu akar. (1) Tombol **Batalkan Item Saya** hanya dirender saat status order `processing`/`accepted`, padahal satu toko yang menekan "Siap Diambil Kurir" menaikkan `orders.status` ke `shipped` — sehingga toko lain kehilangan hak batal dan itemnya "dianggap tidak batal". (2) `fetchCourierTodayOrders` belum menyaring `cancelled_at`, jadi riwayat kas kurir ikut menghitung item batal. (3) `confirm()` bawaan tidak bisa disentuh di WebView/PWA sehingga tombol konfirmasi kurir mati tanpa pesan.
+- **Solusi**:
+  1. Kesiapan dijadikan penanda per item (`vendor_ready_at`) lewat `markVendorItemsReadyTx` — tidak lagi menyentuh `orders.status`, sehingga satu toko tidak mengunci toko lain.
+  2. Pembatalan ditutup hanya oleh `picked_up_at`: status `delivering` memanggil `markOrderItemsPickedUpTx`; `cancelVendorItemsTx` menolak dengan pesan "Barang sudah diambil kurir".
+  3. `fetchCourierPortalOrders`, `fetchCourierFinanceData`, dan `fetchCourierTodayOrders` semuanya menyaring `cancelled_at IS NULL`.
+  4. `confirm()`/`alert()` di portal kurir diganti `ConfirmDialog` (elemen `<dialog>` Top Layer) + banner error inline.
+  5. Portal kurir & penjual memuat ulang data saat `visibilitychange` agar pembatalan yang terjadi saat halaman terbuka langsung terlihat.
+- **Verifikasi**: `tsc` 0 error, vitest 89/89, `verify-gate.sh --fix` PASSED. Tes produksi 4/4 (aktual, WA Fonnte terkirim): ongkir 1 toko `6.000`, 2 padukuhan `12.000`, 3 toko batal-2 → subtotal `5.000`, ongkir `6.000`, refund kumulatif `109.000`, order tetap hidup; pembatalan sesudah `picked_up_at` ditolak.
+- **Tindak lanjut**: [ISS-040](#iss-040-filter-periode-admin-hari-ini--minggu-ini-tidak-menyaring) masih terbuka.
 
 ### [ISS-038] Pembatalan Sebagian per Toko + Refund Proporsional
 - **Status**: RESOLVED (2026-12-12, commit `262f9e3`)

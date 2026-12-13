@@ -99,7 +99,21 @@ export default function CourierManualPage() {
                       Navigasi ke alamat/titik Maps lapak penjual, bayar harga barang secara tunai menggunakan{' '}
                       <strong>Kas Awal / Talangan</strong>, lalu tekan tombol{' '}
                       <strong>&quot;Ambil &amp; Mulai Antar ke Pembeli&quot;</strong> (1 langkah). Pembeli
-                      otomatis mendapat kabar bahwa kurir sedang menuju lokasi antar.
+                    otomatis mendapat kabar bahwa kurir sedang menuju lokasi antar.
+                    Tekan ini hanya setelah barang benar-benar Anda bawa; penekanan tersebut menandai barang
+                    sudah diambil sehingga toko tidak bisa lagi membatalkan itemnya sendiri.
+                  </p>
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-slate-900 mb-1">
+                      C. Barang Dibatalkan Toko Saat Anda Berangkat
+                    </h4>
+                    <p className="text-slate-600 leading-relaxed text-sm">
+                      Pada pesanan dari beberapa toko, salah satu toko boleh membatalkan barangnya selama Anda
+                      belum menekan <strong>&quot;Ambil &amp; Mulai Antar&quot;</strong>. Daftar tugas, tagihan,
+                      dan upah Anda ikut menyusut otomatis; halaman ini memuat ulang data sendiri begitu Anda
+                      kembali membuka aplikasi, jadi jangan berpatok pada daftar yang terbuka lama. Bila semua
+                      barang dibatalkan setelah Anda berangkat, hubungi Admin untuk penyelesaian kas.
                     </p>
                   </div>
                 </div>

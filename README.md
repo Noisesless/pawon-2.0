@@ -15,7 +15,8 @@
   - **Dynamic QRIS**: QRIS dibuat otomatis setelah menekan **Buat Pesanan** (nominal terkunci TLV Tag `54` + CRC-16 + unduh kartu PNG). Halaman checkout maupun tautan lacak WA (`/track/[orderNumber]` & `/mobile/track/[orderNumber]`) menampilkan QRIS + timer mundur real-time + tombol cek status hingga Admin memverifikasi pembayaran `paid`.
   - **Timeout QRIS Otomatis (Dinamis Admin)**: Default **20 menit** (dapat diatur langsung dari `/admin`), dicek tiap 1 menit oleh worker server untuk membatalkan pesanan belum lunas dan memberi tahu pembeli lewat WhatsApp.
   - **Catatan Pesanan Per Item & Estimasi Waktu/Ulasan**: Pembeli dapat mengisi catatan bebas per item (misalnya tingkat kepedasan atau potongan), melihat perkiraan jam selesai penyiapan & pengiriman (WIB), info kendaraan/plat/WA kurir saat order diterima, serta memberi bintang & ulasan toko/kurir setelah pesanan selesai.
-- **Pembatalan Sebagian per Toko**: Pada order dari beberapa penjual, satu toko yang kehabisan stok hanya membatalkan **item miliknya sendiri** — toko lain tetap diproses. Ongkir dihitung ulang untuk vendor yang tersisa (tidak pernah naik), dan refund proporsional (barang batal + selisih ongkir) dicatat kumulatif di `orders.refund_amount`. Penjual pembatal memberi alasan, pembeli & kurir diberi tahu lewat WA; order yang sudah `completed` tidak bisa dibatalkan.
+- **Pembatalan Sebagian per Toko**: Pada order dari beberapa penjual, satu toko yang kehabisan stok hanya membatalkan **item miliknya sendiri** — toko lain tetap diproses. Ongkir dihitung ulang untuk vendor yang tersisa (tidak pernah naik), dan refund proporsional (barang batal + selisih ongkir) dicatat kumulatif di `orders.refund_amount`. Penjual pembatal memberi alasan, pembeli & kurir diberi tahu lewat WA. Kesiapan tiap toko dicatat terpisah (`order_items.vendor_ready_at`) agar satu toko yang siap tidak mengunci pembatalan toko lain; pembatalan baru tertutup saat kurir menandai barang diambil (`order_items.picked_up_at` terisi pada status `delivering`). Order yang sudah `completed` tidak bisa dibatalkan.
+- **Konfirmasi Dalam Aplikasi (PWA-Safe)**: Portal kurir memakai `<dialog>` asli (Top Layer) alih-alih `confirm()` bawaan yang tidak menanggapi sentuhan di WebView, plus banner error inline saat aksi gagal. Portal kurir & penjual memuat ulang data saat halaman kembali aktif sehingga pembatalan terbaru langsung terlihat.
 - **Tampilan Publik Terstandar (`formatDisplay.ts`)**: Nama toko/produk, alamat RT/RW desa, dan tautan `wa.me` otomatis dirapikan dan dibersihkan dari ikon emoji mentah tanpa merusak data CMS.
 
 ### Pusat Kendali Admin Zero-Draft (`/admin`)
@@ -119,7 +120,7 @@ git tag -a v2.1 -m "..." && git push origin v2.1
 
 ---
 
-## Verifikasi & Pengetesan (2026-12-12)
+## Verifikasi & Pengetesan (2026-12-14)
 
 - **Unit test**: 89/89 lulus (19 berkas, `npx vitest run`).
 - **E2E live** (DB MariaDB nyata + gateway WA Fonnte nyata, data uji Toko/Kurir/Produk Dev Test + vendor Banjararjo/Dukuh): 21/21 lulus — alur COD lengkap (checkout → antrean kurir → selesai), QRIS (pending → paid → kurir ditugaskan, double-confirm ditolak), batal jual (COD & QRIS `refund_pending`), anti-stale magic link, round-robin kurir, perhitungan jarak ongkir, pembatalan sebagian per toko (IDOR, idempoten, rollback ACID, refund kumulatif), dan rute HTTP dev. Dijalankan dengan:
@@ -127,6 +128,7 @@ git tag -a v2.1 -m "..." && git push origin v2.1
   npm run test:e2e
   ```
   *Perhatian: harness ini mengirim pesan WhatsApp nyata dan menulis ke DB — tidak ikut `npm test` default (ekstensi `.e2e.ts`). Butuh dev server di `http://localhost:3100` (bisa dioverride via `E2E_BASE_URL`).*
+- **Verifikasi produksi 2026-12-14** (`verify-gate.sh --fix` + 4 skenario berjalan di server, WA terkirim sungguhan): ongkir 1 padukuhan `Rp6.000`, 2 padukuhan `Rp12.000`; order 3 toko dengan 2 pembatalan → subtotal `Rp5.000`, ongkir `Rp6.000`, refund kumulatif `Rp109.000`, order tetap hidup dengan satu nomor; pembatalan sesudah barang diambil kurir ditolak.
 - **Audit keamanan dependensi** (`npm audit`): 13 kerentanan pada dependensi produksi (5 high, 7 moderate, 1 low), mayoritas di rantai build-time (`next-pwa` → `workbox-build` → `@rollup/plugin-terser`, `browserslist`, `glob`). Details: [ISS-030 di issues.md](.docs/issues.md).
 - **Temuan perilaku faktual**: stok berkurang saat order `completed` (bukan saat checkout — tanpa reservasi); refund hanya untuk QRIS yang sudah `paid`.
 - **Kuota WhatsApp**: log progres ke admin (14 titik) di-gate `app_settings.is_admin_wa_log_enabled` (default `0`/nonaktif) supaya kuota Fonnte cukup untuk ±23 order/hari pada paket 10.000 pesan. Pesan kritis (verifikasi QRIS, refund, penugasan kurir manual, serta seluruh notifikasi pembeli/penjual/kurir) tetap terkirim. Details: [ISS-032 di issues.md](.docs/issues.md).

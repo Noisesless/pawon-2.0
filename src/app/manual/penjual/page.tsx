@@ -123,6 +123,13 @@ export default function SellerManualPage() {
                     <strong>Penjual Jasa:</strong> Cek jadwal pada WhatsApp/Dasbor, hubungi pembeli untuk
                     konfirmasi harga &amp; pengerjaan, lalu selesaikan sesuai kesepakatan.
                   </li>
+                  <li>
+                    <strong>Batalkan Barang Sendiri Saja:</strong> Pada pesanan dari beberapa toko, tombol{' '}
+                    <strong>Batalkan Item Saya</strong> hanya mencoret barang milik lapak Anda: toko lain
+                    tetap diproses. Isi alasan pembatalan, lalu ongkir dihitung ulang dan selisihnya dikembalikan
+                    ke pembeli. Tombol ini terbuka sampai kurir benar-benar mengambil barang; setelah itu
+                    pembatalan tidak lagi bisa dilakukan sendiri dan harus lewat Admin.
+                  </li>
                 </ul>
               </div>
             </div>

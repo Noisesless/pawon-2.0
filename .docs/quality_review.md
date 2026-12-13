@@ -1,7 +1,7 @@
 # Tinjauan Kualitas Kode & Analisis Deprecation
 
 **Pasar Warga Pondokrejo — Evaluasi Arsitektur Next.js 16, Testing, & Sanity**
-*Terakhir disinkronkan: 2026-12-12 (89 unit + 21 E2E; harness E2E diperbaiki)*
+*Terakhir disinkronkan: 2026-12-14 (89 unit + 21 E2E; verifikasi produksi alur pembatalan per toko)*
 
 ---
 
@@ -37,4 +37,6 @@
 - **Kunci Atomik Worker (CAS SQL)**: `runCourierTimeoutCheck()` memakai `claimCourierTimeoutSkip` (CAS `courier_offered_at`) dan `runQrisTimeoutCheck()` memakai `cancelPendingQrisOrder` (guard `status='pending'` + belum dibayar) untuk mencegah eksekusi ganda / dobel notifikasi WA — pengganti `_rev` Sanity (Fase 3).
 - **Guard Bundle Turbopack**: driver `mysql2` (modul `fs`/`net`) hanya boleh tertarik dari sisi server. Helper murni dipisah ke `sopClassifier.ts` & `courierFinanceEngine.ts` agar Client Component (`AdminOrdersTab`, `AdminFinanceTab`) tidak menarik layer DB ke bundle klien (`verify-gate` memverifikasi build). Prinsip sama berlaku untuk `partialCancel.ts` — murni tanpa DB, aman diimpor Client Component (`AdminOrdersTab` memakai `resolveRefundDue`).
 - **Pembatalan sebagian sebagai invarian keuangan**: `refund_amount` kumulatif = `total_amount` awal − `total_amount` akhir. Invarian ini dijaga tes E2E live, bukan hanya asumsi. Nominal refund tidak boleh dibaca dari `total_amount` setelah pembatalan.
+- **Verifikasi produksi 2026-12-14** (VPS `pawon.pondokrejo.id`, DB & gateway WA nyata): skenario 1 toko, 2 padukuhan, dan 3 toko dengan 2 pembatalan semuanya lulus — ongkir `Rp6.000`/`Rp12.000`, refund kumulatif `Rp109.000`, order tetap hidup, dan pembatalan sesudah `picked_up_at` ditolak. Order uji sudah dibersihkan dari DB produksi.
+- **Temuan yang harus diwaspadai saat menambah penanda status**: `orders.status` bersifat **global** untuk satu nomor order. Kesiapan per toko wajib disimpan per item (`order_items.vendor_ready_at`), bukan menaikkan `orders.status`, karena satu toko yang menyatakan siap akan mengunci hak batal toko lain (lihat [ISS-039](issues.md)).
 - **Harness E2E yang tidak pernah jalan adalah bug senyap**: include default Vitest (`**/*.{test,spec}.*`) tidak cocok dengan `*.e2e.ts`, sehingga suite live selama ini tidak bisa dijalankan lewat perintah terdokumentasi. Diperbaiki dengan `vitest.e2e.config.ts` + script `npm run test:e2e`. Port juga tidak lagi di-hardcode — default port aman `3100`, bisa dioverride `E2E_BASE_URL`.

@@ -70,6 +70,13 @@ Token dibaca dari DB lebih dulu, lalu jatuh ke `FONNTE_TOKEN` env ([`resolveFonn
 
 - [ ] Seluruh env rahasia (`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `FONNTE_TOKEN`, `CRON_SECRET`) terpasang aman di server dan `.env*` tidak ter-track Git. Variabel Sanity sudah tidak diperlukan (Fase 4).
 - [ ] Database MySQL/MariaDB tersedia dan skema ter-apply (`db/init.sql`); data awal dari snapshot `published.ndjson` (re-export + re-import terbaru sebelum cutover). Kolom `app_settings.is_admin_wa_log_enabled` (default `0`) wajib ada untuk pengetatan kuota WA admin.
+- [ ] Instalasi di atas basis lama wajib menjalankan migrasi kolom baru sebelum `npm run build`:
+  ```sql
+  ALTER TABLE order_items
+    ADD COLUMN vendor_ready_at DATETIME NULL,
+    ADD COLUMN picked_up_at DATETIME NULL;
+  ```
+  Kolom `picked_up_at` dipakai sebagai batas tutup pembatalan penjual; order yang sudah `delivering`/`delivered`/`completed` sebaiknya di-backfill agar pembatalan lama tetap tertutup.
 - [ ] Hanya 1 instance PM2 (`pawon-app`) aktif agar worker tidak mengirim WA ganda.
 - [ ] `TZ=Asia/Jakarta` terpasang di environment server (PM2 `ecosystem.config.js` / env CloudPanel) agar jam produksi sama dengan jam dev.
 - [ ] `npx tsc --noEmit`, `npx vitest run` (17 files / 63 tests), dan `npm run build` lulus 100%.

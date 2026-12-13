@@ -20,7 +20,7 @@ Mulai Fase 0 (ADR-008), **MariaDB/MySQL + Drizzle ORM** adalah sumber kebenaran 
 | `couriers` | `couriers` | Kurir: pin, dusun, koordinat domisili, `last_assigned_at` (CAS round-robin), `custom_float_cash`, `is_settlement_blocked` |
 | `customers` | `customers` | Warga: pin, alamat, successfulOrders/failedOrders |
 | `orders` | `orders` | Order lengkap: snapshot finansial, status, payment_method/status, **`destination_dusun`**, **`refund_amount`** (refund kumulatif), `courier_offered_at`, `rejected_courier_ids` (array JSON), timestamp tahapan, ETA, `*NameSnapshot` |
-| `order_items` | `orderItems` | Item order + snapshot nama produk/toko + catatan per item + **`vendor_id`** (asal toko, dasar pembatalan sebagian), **`cancelled_at`/`cancelled_by`/`cancel_reason`** |
+| `order_items` | `orderItems` | Item order + snapshot nama produk/toko + catatan per item + **`vendor_id`** (asal toko, dasar pembatalan sebagian), **`cancelled_at`/`cancelled_by`/`cancel_reason`**, **`vendor_ready_at`** (penjual siap), **`picked_up_at`** (kurir ambil) |
 | `reviews` | `reviews` | Ulasan bintang 1–5 per order selesai (vendor/kurir) |
 | `courier_settlements` | `courierSettlements` | Buku kas harian kurir: `period_key`, `legacy_id` (`settlement-<courierId>-<date>`), cutoff/due, rincian kas, status (`waiting_settlement`/`overdue_warning`/`blocked_overdue`/`settled`) |
 | `banners` | `banners` | Banner beranda |
@@ -42,6 +42,8 @@ Order multi-toko bisa dibatalkan **per penjual**, bukan seluruh order. Satu tran
 |---|---|
 | `order_items.vendor_id` | Menandai asal item. Wajib terisi saat checkout — tanpa ini item tidak bisa dikelompokkan per toko. Index `order_items_vendor_idx`. |
 | `order_items.cancelled_at` / `cancelled_by` / `cancel_reason` | Jejak audit per item. `cancelled_at IS NOT NULL` = item batal. |
+| `order_items.vendor_ready_at` | Ditandai penjual lewat "Siap Diambil Kurir". Per toko, **tidak** mengubah `orders.status` supaya toko lain pada order yang sama tidak ikut terkunci (`markVendorItemsReadyTx`). |
+| `order_items.picked_up_at` | Ditandai kurir saat status berpindah ke `delivering` (`markOrderItemsPickedUpTx`). Ini satu-satunya penanda yang **menutup** pembatalan penjual. |
 | `orders.refund_amount` | **Refund kumulatif** — dijumlahkan antar pembatalan berurutan, bukan ditimpa. |
 
 **Aturan hitung** (`src/lib/partialCancel.ts`):
@@ -49,6 +51,9 @@ Order multi-toko bisa dibatalkan **per penjual**, bukan seluruh order. Satu tran
 - Ongkir **tidak pernah naik** setelah pembatalan: `min(hasil_hitung_ulang, ongkir_lama)`.
 - Bila semua item batal → `status = 'cancelled'`, `total_amount = 0`, refund = total awal.
 - Guard: vendor tanpa item aktif (celah IDOR), alasan kosong, dan order `completed`/`cancelled` semuanya ditolak.
+- Pembatalan tetap terbuka setelah kurir menerima order; hanya `picked_up_at` yang menolaknya (`Barang sudah diambil kurir`).
+
+**Penyajian**: daftar tugas kurir (`fetchCourierPortalOrders`), kas kurir (`fetchCourierFinanceData`), dan riwayat harian (`fetchCourierTodayOrders`) semuanya menyaring `cancelled_at IS NULL` agar item batal tidak pernah dihitung. Portal kurir dan penjual memuat ulang data saat `visibilitychange` supaya pembatalan yang terjadi saat halaman terbuka langsung terlihat.
 
 **Invarian keuangan** (dijaga tes E2E): `refund_amount` kumulatif = `total_amount` awal − `total_amount` akhir. Setelah pembatalan, `total_amount` adalah **sisa tagihan**, bukan nominal refund — semua tampilan refund wajib memakai `resolveRefundDue()` yang membaca `refund_amount` lebih dulu.
 

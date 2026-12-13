@@ -130,6 +130,13 @@ export default function BuyerManualPage() {
                     <strong>Nama, Foto, Jenis Kendaraan, Plat Nomor, dan Kontak Kurir</strong> setelah kurir
                     resmi menerima tugas.
                   </p>
+                  <p className="text-slate-600 leading-relaxed text-sm mt-3">
+                    Bila salah satu toko kehabisan stok, hanya barang dari toko itu yang dibatalkan: pesanan
+                    Anda <strong>tidak dibatalkan seluruhnya</strong> dan barang dari toko lain tetap diantar.
+                    Ongkir dihitung ulang dari toko yang tersisa, selisihnya dikembalikan ke Anda, dan ID
+                    pesanan tetap sama. Kabar pembatalan sampai lewat WhatsApp; nominal refund selalu dicantumkan
+                    agar tidak rancu dengan sisa tagihan.
+                  </p>
                 </div>
               </div>
               <div className="bg-slate-50 p-4 sm:p-6 rounded-2xl sm:rounded-3xl flex items-start gap-3 sm:gap-4">
