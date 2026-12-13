@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect, useCallback, useRef } from 'react'
 import Link from 'next/link'
 import {
   Loader2,
@@ -23,6 +23,7 @@ import {
   verifyAdminPin,
   verifyAdminSession,
   adminToggleOutOfService,
+  fetchOrdersPageAction,
 } from '@/app/actions/admin'
 import { formatWibDateTime } from '@/lib/formatDisplay'
 import AdminOrdersTab from './_components/AdminOrdersTab'
@@ -63,6 +64,26 @@ export default function AdminDashboardPage() {
     paperSize: FinanceReportPaperSize
   } | null>(null)
 
+  // Rekap cetak hanya dibutuhkan saat benar-benar mencetak, jadi tidak ikut
+  // dimuat bersama data dashboard.
+  const [printOrders, setPrintOrders] = useState<any[]>([])
+  const printListLoaded = useRef(false)
+
+  useEffect(() => {
+    const onBeforePrint = () => {
+      if (financePrintPayload || printListLoaded.current) return
+      printListLoaded.current = true
+      fetchOrdersPageAction({ page: 1, pageSize: 5000 }).then((res: any) => {
+        if (!res?.success) return
+        setPrintOrders(res.data.items)
+        // Cetakan pertama keburu jalan sebelum datanya sampai; ulangi sekali.
+        setTimeout(() => window.print(), 60)
+      })
+    }
+    window.addEventListener('beforeprint', onBeforePrint)
+    return () => window.removeEventListener('beforeprint', onBeforePrint)
+  }, [financePrintPayload])
+
   useEffect(() => {
     const resetPrintMode = () => setFinancePrintPayload(null)
     window.addEventListener('afterprint', resetPrintMode)
@@ -78,7 +99,7 @@ export default function AdminDashboardPage() {
   }
 
   const [dashboardData, setDashboardData] = useState<any>({
-    orders: [],
+    needsActionCount: 0,
     vendors: [],
     couriers: [],
     customers: [],
@@ -90,7 +111,6 @@ export default function AdminDashboardPage() {
     incubatorServices: [],
     incubatorSettings: null,
     courierSettlements: [],
-    reviews: [],
     appSettings: {
       siteName: 'PAWON PONDOKREJO',
       adminPhone: '+62895325586281',
@@ -273,7 +293,7 @@ export default function AdminDashboardPage() {
     )
   }
 
-  if (loading && !dashboardData.orders.length) {
+  if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[var(--vibe-background)]">
         <Loader2 className="w-10 h-10 animate-spin text-[var(--vibe-text-muted)]" />
@@ -291,13 +311,7 @@ export default function AdminDashboardPage() {
       id: 'orders',
       label: 'Pesanan',
       icon: <Package className="w-4 h-4" />,
-      badge: dashboardData.orders.filter(
-        (o: any) =>
-          o.status === 'pending' ||
-          (o.paymentMethod === 'qris' &&
-            o.paymentStatus === 'unpaid' &&
-            o.status !== 'cancelled')
-      ).length,
+      badge: dashboardData.needsActionCount || 0,
     },
     {
       id: 'finance',
@@ -489,7 +503,6 @@ export default function AdminDashboardPage() {
       <main className="container mx-auto px-3 sm:px-4 mt-4 sm:mt-6 print:hidden">
         {activeTab === 'orders' && (
           <AdminOrdersTab
-            orders={dashboardData.orders}
             couriers={dashboardData.couriers}
             sopConfig={dashboardData.appSettings}
             onRefresh={() => loadAllData(true)}
@@ -498,7 +511,6 @@ export default function AdminDashboardPage() {
 
         {activeTab === 'finance' && (
           <AdminFinanceTab
-            orders={dashboardData.orders}
             couriers={dashboardData.couriers}
             settlements={dashboardData.courierSettlements || []}
             appSettings={dashboardData.appSettings}
@@ -512,7 +524,6 @@ export default function AdminDashboardPage() {
             vendors={dashboardData.vendors}
             couriers={dashboardData.couriers}
             customers={dashboardData.customers}
-            reviews={dashboardData.reviews || []}
             onRefresh={() => loadAllData(true)}
           />
         )}
@@ -601,7 +612,7 @@ export default function AdminDashboardPage() {
             </tr>
           </thead>
           <tbody className="text-sm align-top">
-            {dashboardData.orders.map((order: any) => (
+            {printOrders.map((order: any) => (
               <tr key={order._id} className="border-b border-slate-200">
                 <td className="py-4 px-3 font-black">{order.orderNumber}</td>
                 <td className="py-4 px-3">

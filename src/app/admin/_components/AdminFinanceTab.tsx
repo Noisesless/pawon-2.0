@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Wallet,
   RefreshCw,
@@ -9,8 +9,6 @@ import {
   ShieldAlert,
   Clock,
   Truck,
-  ArrowDownRight,
-  ArrowUpRight,
   Loader2,
   Printer,
   X,
@@ -34,10 +32,13 @@ import {
   syncCourierSettlementsAction,
   confirmCourierSettlementAction,
   resetCourierFinanceLedgerAction,
+  fetchSettledHistoryPageAction,
+  fetchFinanceOrdersAction,
 } from '@/app/actions/admin'
 
+const SETTLED_PAGE_SIZE = 25
+
 interface AdminFinanceTabProps {
-  orders: any[]
   couriers: any[]
   settlements: any[]
   appSettings: any
@@ -181,7 +182,6 @@ function LedgerCalculationBox({
 }
 
 export default function AdminFinanceTab({
-  orders,
   couriers,
   settlements,
   appSettings,
@@ -194,6 +194,38 @@ export default function AdminFinanceTab({
   const [showSettledHistory, setShowSettledHistory] = useState(false)
   const [showIdleCouriers, setShowIdleCouriers] = useState(false)
 
+  // Riwayat setoran lunas diambil per halaman dari server, bukan dipotong
+  // diam-diam 100 baris teratas.
+  const [historyPage, setHistoryPage] = useState(1)
+  const [historyData, setHistoryData] = useState<{
+    items: any[]
+    total: number
+    pageSize: number
+  }>({ items: [], total: 0, pageSize: SETTLED_PAGE_SIZE })
+  const [historyLoading, setHistoryLoading] = useState(false)
+
+  const loadHistoryPage = useCallback(
+    async (page: number) => {
+      setHistoryLoading(true)
+      const res = await fetchSettledHistoryPageAction(page, SETTLED_PAGE_SIZE)
+      setHistoryLoading(false)
+      if (res.success && res.data) {
+        setHistoryData({
+          items: res.data.items,
+          total: res.data.total,
+          pageSize: res.data.pageSize,
+        })
+        setHistoryPage(res.data.page)
+      }
+    },
+    []
+  )
+
+  useEffect(() => {
+    if (showSettledHistory) void loadHistoryPage(historyPage)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showSettledHistory, historyPage])
+
   const defaultSelectors = useMemo(() => getDefaultReportSelectors(), [])
   const [showReportModal, setShowReportModal] = useState(false)
   const [reportPeriodType, setReportPeriodType] =
@@ -203,6 +235,45 @@ export default function AdminFinanceTab({
   const [reportYear, setReportYear] = useState(defaultSelectors.yearValue)
   const [reportPaperSize, setReportPaperSize] =
     useState<FinanceReportPaperSize>('A4')
+
+  // Data buku besar dan laporan kas dimuat terpisah dari data dashboard, dan
+  // hanya sebatas periode laporan yang sedang dilihat.
+  const [orders, setOrders] = useState<any[]>([])
+  const [availableYears, setAvailableYears] = useState<string[]>([defaultSelectors.yearValue])
+  const [financeLoading, setFinanceLoading] = useState(false)
+  const [financeError, setFinanceError] = useState<string | null>(null)
+  const [financeReload, setFinanceReload] = useState(0)
+
+  const reloadFinance = useCallback(async () => {
+    setFinanceReload((t) => t + 1)
+    await onRefresh()
+  }, [onRefresh])
+
+  useEffect(() => {
+    let cancelled = false
+    setFinanceLoading(true)
+    const report =
+      reportPeriodType === 'daily'
+        ? { type: 'daily' as const, code: reportDate }
+        : reportPeriodType === 'monthly'
+          ? { type: 'monthly' as const, code: reportMonth }
+          : { type: 'yearly' as const, code: reportYear }
+
+    fetchFinanceOrdersAction(report).then((res: any) => {
+      if (cancelled) return
+      if (res?.success) {
+        setOrders(res.data.orders)
+        setAvailableYears(res.data.years)
+        setFinanceError(null)
+      } else {
+        setFinanceError(res?.error || 'Gagal memuat data keuangan.')
+      }
+      setFinanceLoading(false)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [reportPeriodType, reportDate, reportMonth, reportYear, financeReload])
 
   const cashReport = useMemo(
     () =>
@@ -217,15 +288,6 @@ export default function AdminFinanceTab({
     [orders, reportPeriodType, reportDate, reportMonth, reportYear, appSettings]
   )
 
-  const availableYears = useMemo(() => {
-    const years = new Set<string>([defaultSelectors.yearValue])
-    for (const o of orders || []) {
-      const d = new Date(o?.completedAt || o?._createdAt || 0)
-      if (!Number.isNaN(d.getTime())) years.add(String(d.getFullYear()))
-    }
-    return Array.from(years).sort((a, b) => b.localeCompare(a))
-  }, [orders, defaultSelectors.yearValue])
-
   const finConfig = useMemo(() => resolveFinanceConfig(appSettings), [appSettings])
 
   const openSettlements = useMemo(
@@ -236,12 +298,10 @@ export default function AdminFinanceTab({
     [settlements]
   )
 
-  const settledHistory = useMemo(
-    () =>
-      (settlements || []).filter(
-        (s: any) => s && s.status === 'settled'
-      ),
-    [settlements]
+  const settledHistoryCount = historyData.total
+  const settledHistoryLastPage = Math.max(
+    1,
+    Math.ceil(settledHistoryCount / historyData.pageSize)
   )
 
   // Hitung transaksi berjalan hari ini / sebelum cutoff 16:00 yang belum dibukukan
@@ -336,7 +396,7 @@ export default function AdminFinanceTab({
       setFeedback(
         `Sinkronisasi selesai: ${res.data.createdCount} rekap baru dibuat, ${res.data.warnedCount} pengingat >24 jam, ${res.data.blockedCount} dibekukan >48 jam.`
       )
-      await onRefresh()
+      await reloadFinance()
     } else {
       setFeedback(res.error || 'Gagal menyinkronkan laporan kas.')
     }
@@ -356,7 +416,7 @@ export default function AdminFinanceTab({
     setSyncing(false)
     if (res.success) {
       setFeedback('Seluruh rekap kas kurir telah di-reset bersih dan buku baru dimulai.')
-      await onRefresh()
+      await reloadFinance()
     } else {
       alert(res.error || 'Gagal mereset buku kas kurir.')
     }
@@ -394,7 +454,7 @@ export default function AdminFinanceTab({
 
     if (res.success) {
       setFeedback(`Setoran kas ${params.courierName} berhasil dikonfirmasi lunas.`)
-      await onRefresh()
+      await reloadFinance()
     } else {
       alert(res.error || 'Gagal mengonfirmasi setoran kas.')
     }
@@ -456,6 +516,18 @@ export default function AdminFinanceTab({
       {feedback && (
         <div className="p-4 rounded-2xl bg-[var(--vibe-accent-1-lt)] border border-green-200 text-green-800 text-xs font-bold">
           {feedback}
+        </div>
+      )}
+
+      {financeLoading && !financeError && (
+        <div className="p-4 rounded-2xl bg-[var(--vibe-surface)] border border-[var(--vibe-border)] text-[var(--vibe-text-sub)] text-xs font-bold">
+          Memuat data keuangan…
+        </div>
+      )}
+
+      {financeError && (
+        <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-xs font-bold">
+          {financeError}
         </div>
       )}
 
@@ -737,7 +809,7 @@ export default function AdminFinanceTab({
       <div className="bg-[var(--vibe-surface)] p-6 rounded-2xl border border-[var(--vibe-border)] space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="text-base font-black text-[var(--vibe-text-main)]">
-            Riwayat Setoran Lunas ({settledHistory.length})
+            Riwayat Setoran Lunas ({settledHistoryCount})
           </h3>
           <button
             type="button"
@@ -750,7 +822,11 @@ export default function AdminFinanceTab({
 
         {showSettledHistory && (
           <div className="overflow-x-auto">
-            {settledHistory.length === 0 ? (
+            {historyLoading ? (
+              <p className="text-xs font-bold text-[var(--vibe-text-sub)] py-4 text-center">
+                Memuat riwayat setoran...
+              </p>
+            ) : historyData.items.length === 0 ? (
               <p className="text-xs font-bold text-[var(--vibe-text-sub)] py-4 text-center">
                 Belum ada riwayat setoran kas kurir yang selesai.
               </p>
@@ -768,7 +844,7 @@ export default function AdminFinanceTab({
                   </tr>
                 </thead>
                 <tbody>
-                  {settledHistory.map((h: any) => {
+                  {historyData.items.map((h: any) => {
                     const amt = Number(h.settledAmount || 0)
                     return (
                       <tr key={h._id} className="border-b border-[var(--vibe-border)]">
@@ -797,6 +873,34 @@ export default function AdminFinanceTab({
                   })}
                 </tbody>
               </table>
+            )}
+
+            {settledHistoryLastPage > 1 && !historyLoading && (
+              <div className="flex items-center justify-between gap-3 pt-3 mt-3 border-t border-[var(--vibe-border)]">
+                <p className="text-xs font-bold text-[var(--vibe-text-sub)]">
+                  Halaman {historyPage} dari {settledHistoryLastPage} · {settledHistoryCount} setoran
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={historyPage <= 1}
+                    onClick={() => setHistoryPage((p) => Math.max(1, p - 1))}
+                    className="px-3 py-2 rounded-xl bg-[var(--vibe-surface-sub)] text-xs font-black disabled:opacity-40"
+                  >
+                    Sebelumnya
+                  </button>
+                  <button
+                    type="button"
+                    disabled={historyPage >= settledHistoryLastPage}
+                    onClick={() =>
+                      setHistoryPage((p) => Math.min(settledHistoryLastPage, p + 1))
+                    }
+                    className="px-3 py-2 rounded-xl bg-[var(--vibe-surface-sub)] text-xs font-black disabled:opacity-40"
+                  >
+                    Berikutnya
+                  </button>
+                </div>
+              </div>
             )}
           </div>
         )}

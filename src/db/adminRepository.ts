@@ -3,7 +3,7 @@
  * di src/app/actions/admin.ts. Bentuk data dikembalikan identik dengan proyeksi
  * GROQ lama agar komponen UI tidak perlu diubah.
  */
-import { desc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { desc, eq, inArray, isNotNull, sql } from 'drizzle-orm'
 import { db } from '@/db'
 import {
   appSettings,
@@ -30,6 +30,9 @@ const b = (v: unknown): boolean => !!v
 const iso = (v: unknown): string | null =>
   v === null || v === undefined ? null : new Date(v as any).toISOString()
 
+/** Ukuran halaman default daftar pesanan. */
+export const ORDER_PAGE_SIZE = 25
+
 // ---------------------------------------------------------------------------
 // Pembacaan: daftar pesanan (Pusat Kendali)
 // ---------------------------------------------------------------------------
@@ -45,6 +48,125 @@ export interface AdminOrderItemView {
     vendorName: string | null
     vendorPhone: string | null
   }
+}
+
+/**
+ * Saringan daftar pesanan yang dipakai bersama oleh paginasi dan ekspor CSV.
+ * Dipetakan ke SQL supaya jumlah baris yang dikirim ke browser terbatas,
+ * sementara angka ringkasan tetap dihitung dari seluruh pesanan.
+ */
+export interface AdminOrderListQuery {
+  page?: number
+  pageSize?: number
+  statusFilter?: string
+  periodFilter?: 'all' | 'today' | 'week' | 'month'
+  selectedMonth?: string
+  search?: string
+  hideTestOrders?: boolean
+  sopStuckWarningHours?: number
+}
+
+/** Terjemahkan saringan panel admin ke kondisi SQL. Satu-satunya tempat aturannya. */
+function buildOrderListFilters(q: AdminOrderListQuery) {
+  const conditions = []
+
+  if (q.hideTestOrders) {
+    conditions.push(sql`LOWER(${orders.customerName}) NOT LIKE '%test%'`)
+  }
+
+  if (q.periodFilter && q.periodFilter !== 'all') {
+    const now = new Date()
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+    if (q.periodFilter === 'week') {
+      const day = start.getDay() || 7
+      start.setDate(start.getDate() - day + 1)
+    }
+    if (q.periodFilter === 'month') start.setDate(1)
+    conditions.push(sql`${orders.createdAt} >= ${start}`)
+  }
+
+  if (q.selectedMonth && q.selectedMonth !== 'all') {
+    conditions.push(sql`DATE_FORMAT(${orders.createdAt}, '%Y-%m') = ${q.selectedMonth}`)
+  }
+
+  const activeStatuses = ['accepted', 'processing', 'shipped', 'delivering', 'delivered']
+  switch (q.statusFilter) {
+    case 'needs_action':
+      conditions.push(
+        sql`(
+          (${orders.paymentMethod} = 'qris' AND ${orders.paymentStatus} = 'unpaid' AND ${orders.status} <> 'cancelled')
+          OR ${orders.status} = 'pending'
+        )`
+      )
+      break
+    case 'pending_qris':
+      conditions.push(
+        sql`(${orders.paymentMethod} = 'qris' AND ${orders.paymentStatus} = 'unpaid' AND ${orders.status} <> 'cancelled')`
+      )
+      break
+    case 'pending_cod':
+      conditions.push(sql`(${orders.paymentMethod} <> 'qris' AND ${orders.status} = 'pending')`)
+      break
+    case 'active_delivery':
+      conditions.push(inArray(orders.status, activeStatuses))
+      break
+    case 'missing_courier':
+      conditions.push(
+        sql`(
+          ${inArray(orders.status, activeStatuses)}
+          AND ${orders.orderCategory} <> 'service'
+          AND ${orders.courierId} IS NULL
+        )`
+      )
+      break
+    case 'stuck': {
+      const hours = Math.max(0, Number(q.sopStuckWarningHours ?? 24))
+      conditions.push(
+        sql`(
+          ${inArray(orders.status, activeStatuses)}
+          AND TIMESTAMPDIFF(HOUR, COALESCE(${orders.updatedAt}, ${orders.createdAt}), NOW()) >= ${hours}
+        )`
+      )
+      break
+    }
+    case 'refund_pending':
+      conditions.push(
+        sql`(
+          ${orders.paymentMethod} = 'qris'
+          AND (${orders.paymentStatus} = 'refund_pending' OR (${orders.status} = 'cancelled' AND ${orders.paymentStatus} = 'paid'))
+        )`
+      )
+      break
+    case 'completed':
+      conditions.push(sql`${orders.status} = 'completed'`)
+      break
+    case 'problem':
+      conditions.push(sql`${orders.status} IN ('problem', 'cancelled')`)
+      break
+  }
+
+  const term = (q.search || '').trim()
+  if (term) {
+    const like = `%${term}%`
+    conditions.push(
+      sql`(
+        LOWER(${orders.orderNumber}) LIKE LOWER(${like})
+        OR LOWER(${orders.customerName}) LIKE LOWER(${like})
+        OR LOWER(${orders.customerPhone}) LIKE LOWER(${like})
+        OR LOWER(${orders.deliveryAddress}) LIKE LOWER(${like})
+        OR LOWER(${couriers.name}) LIKE LOWER(${like})
+        OR EXISTS (
+          SELECT 1 FROM order_items oi
+          JOIN products p ON p.id = oi.product_id
+          LEFT JOIN vendors v ON v.id = p.vendor_id
+          WHERE oi.order_id = ${orders.id}
+            AND (LOWER(p.name) LIKE LOWER(${like}) OR LOWER(v.name) LIKE LOWER(${like}))
+        )
+      )`
+    )
+  }
+
+  return conditions
 }
 
 export interface AdminOrderView {
@@ -89,15 +211,15 @@ export interface AdminOrderView {
   courier: { _id: string | null; name: string; phone: string | null } | null
 }
 
-export async function fetchAdminOrders(): Promise<AdminOrderView[]> {
-  const orderRows = await db
-    .select({ o: orders, c: couriers, svc: services, svcVendor: vendors })
-    .from(orders)
-    .leftJoin(couriers, eq(orders.courierId, couriers.id))
-    .leftJoin(services, eq(orders.serviceId, services.id))
-    .leftJoin(vendors, eq(services.vendorId, vendors.id))
-    .orderBy(desc(orders.createdAt))
+export type AdminOrderRow = {
+  o: typeof orders.$inferSelect
+  c: typeof couriers.$inferSelect | null
+  svc: typeof services.$inferSelect | null
+  svcVendor: typeof vendors.$inferSelect | null
+}
 
+/** Ubah baris mentah menjadi tampilan admin. Dipakai bersama oleh daftar penuh dan paginasi. */
+export async function mapAdminOrderRows(orderRows: AdminOrderRow[]): Promise<AdminOrderView[]> {
   if (orderRows.length === 0) return []
 
   const itemRows = await db
@@ -197,6 +319,262 @@ export async function fetchAdminOrders(): Promise<AdminOrderView[]> {
         ? { _id: null, name: o.courierNameSnapshot, phone: null }
         : null,
   }))
+}
+
+function selectOrderBase() {
+  return db
+    .select({ o: orders, c: couriers, svc: services, svcVendor: vendors })
+    .from(orders)
+    .leftJoin(couriers, eq(orders.courierId, couriers.id))
+    .leftJoin(services, eq(orders.serviceId, services.id))
+    .leftJoin(vendors, eq(services.vendorId, vendors.id))
+}
+
+/**
+ * Satu halaman daftar pesanan. Jumlah baris yang dikirim ke browser dibatasi,
+ * sementara `total` dihitung dari seluruh baris yang cocok dengan saringan.
+ */
+export async function fetchAdminOrdersPage(
+  q: AdminOrderListQuery
+): Promise<AdminPage<AdminOrderView>> {
+  const page = Math.max(1, Math.floor(Number(q.page) || 1))
+  const pageSize = Math.max(1, Math.floor(Number(q.pageSize) || ORDER_PAGE_SIZE))
+  const conditions = buildOrderListFilters(q)
+  const where = conditions.length ? sql.join(conditions, sql` AND `) : undefined
+
+  const [rows, countRows] = await Promise.all([
+    selectOrderBase()
+      .where(where)
+      .orderBy(desc(orders.createdAt))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize),
+    db.select({ total: sql<number>`COUNT(*)` }).from(orders).where(where),
+  ])
+
+  return {
+    items: await mapAdminOrderRows(rows),
+    total: Number(countRows[0]?.total ?? 0),
+    page,
+    pageSize,
+  }
+}
+
+/**
+ * Jumlah pesanan yang perlu tindakan, untuk lencana navigasi. Hanya satu angka,
+ * jadi tidak perlu memuat barisnya.
+ */
+export async function countAdminOrdersNeedingAction(): Promise<number> {
+  const [row] = await db
+    .select({
+      total: sql<number>`SUM(CASE WHEN (${orders.paymentMethod} = 'qris' AND ${orders.paymentStatus} = 'unpaid' AND ${orders.status} <> 'cancelled') OR ${orders.status} = 'pending' THEN 1 ELSE 0 END)`,
+    })
+    .from(orders)
+  return Number(row?.total ?? 0)
+}
+
+/** Periode laporan kas: harian, bulanan, atau tahunan. */
+export interface AdminReportPeriod {
+  type: 'daily' | 'monthly' | 'yearly'
+  code: string
+}
+
+/**
+ * Pesanan yang dibutuhkan Tab Keuangan: yang sedang berjalan, yang sudah selesai
+ * tapi belum dibukukan, dan yang selesai pada periode laporan yang sedang
+ * dilihat. Riwayat selesai di luar itu tidak dikirim ke browser — dulu seluruh
+ * riwayat ikut dimuat hanya untuk mengisi laporan kas.
+ *
+ * Perbandingan tanggal memakai kolom yang sudah tersimpan dalam waktu WIB, jadi
+ * `DATE()`/`YEAR()` cocok dengan periode yang dipilih admin.
+ */
+export async function fetchAdminFinanceOrders(
+  report?: AdminReportPeriod
+): Promise<{ orders: AdminOrderView[]; years: string[] }> {
+  const activeStatuses = ['accepted', 'processing', 'shipped', 'delivering', 'delivered']
+  const conditions = [
+    inArray(orders.status, activeStatuses),
+    sql`(${orders.status} = 'completed' AND ${orders.settlementId} IS NULL)`,
+  ]
+
+  if (report?.code) {
+    const periodCondition =
+      report.type === 'daily'
+        ? sql`DATE(${orders.completedAt}) = ${report.code}`
+        : report.type === 'monthly'
+          ? sql`DATE_FORMAT(${orders.completedAt}, '%Y-%m') = ${report.code}`
+          : sql`YEAR(${orders.completedAt}) = ${Number(report.code)}`
+    conditions.push(
+      sql`(${orders.status} = 'completed' AND ${periodCondition})`
+    )
+  }
+
+  const [rows, yearRows] = await Promise.all([
+    selectOrderBase()
+      .where(sql.join(conditions, sql` OR `))
+      .orderBy(desc(orders.createdAt)),
+    db
+      .select({ key: sql<string>`YEAR(${orders.completedAt})` })
+      .from(orders)
+      .where(isNotNull(orders.completedAt))
+      .groupBy(sql`YEAR(${orders.completedAt})`),
+  ])
+
+  return {
+    orders: await mapAdminOrderRows(rows),
+    years: yearRows.map((y) => String(y.key)),
+  }
+}
+
+export interface AdminOrderSummary {
+  needsAction: number
+  pendingQris: number
+  pendingCod: number
+  activeDelivery: number
+  missingCourier: number
+  stuck: number
+  completed: number
+  completedOmzet: number
+  problem: number
+  refundPending: number
+  sopEligible: number
+  months: Array<{ key: string; label: string }>
+  years: string[]
+  /** Pesanan aktif yang mengunci kurir, untuk indikator "sedang tugas". */
+  busyOrders: Array<{
+    _id: string
+    orderNumber: string
+    status: string
+    orderCategory: string | null
+    courierId: string
+  }>
+}
+
+/** Status yang bisa menghasilkan kandidat SOP — sisanya pasti tidak dihitung. */
+const SOP_ELIGIBLE_STATUSES = [
+  'pending',
+  'accepted',
+  'processing',
+  'shipped',
+  'delivering',
+  'delivered',
+]
+
+/**
+ * Angka ringkasan dihitung di SQL dengan agregasi bersyarat, jadi halaman
+ * tidak perlu memuat seluruh riwayat pesanan hanya untuk mengisi kartu KPI.
+ * Aturannya sengaja ditaruh bersebelahan dengan `buildOrderListFilters` supaya
+ * angka ringkasan dan hasil saringan tidak pernah berbeda makna.
+ */
+export async function fetchAdminOrderSummary(sop: {
+  sopStuckWarningHours?: number
+  sopPendingCancelHours?: number
+  sopDeliveredCompleteHours?: number
+  sopProcessingCancelHours?: number
+  sopQrisTimeoutMinutes?: number
+} = {}): Promise<AdminOrderSummary> {
+  const stuckHours = Math.max(0, Number(sop.sopStuckWarningHours) || 4)
+  const activeStatuses = ['accepted', 'processing', 'shipped', 'delivering', 'delivered']
+
+  const [agg] = await db
+    .select({
+      pendingQris: sql<number>`SUM(CASE WHEN ${orders.paymentMethod} = 'qris' AND ${orders.paymentStatus} = 'unpaid' AND ${orders.status} <> 'cancelled' THEN 1 ELSE 0 END)`,
+      pendingCod: sql<number>`SUM(CASE WHEN ${orders.status} = 'pending' AND NOT (${orders.paymentMethod} = 'qris' AND ${orders.paymentStatus} = 'unpaid') THEN 1 ELSE 0 END)`,
+      activeDelivery: sql<number>`SUM(CASE WHEN ${inArray(orders.status, activeStatuses)} THEN 1 ELSE 0 END)`,
+      missingCourier: sql<number>`SUM(CASE WHEN ${inArray(orders.status, activeStatuses)} AND ${orders.orderCategory} <> 'service' AND ${orders.courierId} IS NULL THEN 1 ELSE 0 END)`,
+      stuck: sql<number>`SUM(CASE WHEN ${inArray(orders.status, activeStatuses)} AND TIMESTAMPDIFF(HOUR, COALESCE(${orders.updatedAt}, ${orders.createdAt}), NOW()) >= ${stuckHours} THEN 1 ELSE 0 END)`,
+      completed: sql<number>`SUM(CASE WHEN ${orders.status} = 'completed' THEN 1 ELSE 0 END)`,
+      completedOmzet: sql<number>`COALESCE(SUM(CASE WHEN ${orders.status} = 'completed' THEN ${orders.totalAmount} ELSE 0 END), 0)`,
+      problem: sql<number>`SUM(CASE WHEN ${orders.status} IN ('problem', 'cancelled') THEN 1 ELSE 0 END)`,
+      refundPending: sql<number>`SUM(CASE WHEN ${orders.paymentMethod} = 'qris' AND (${orders.paymentStatus} = 'refund_pending' OR (${orders.status} = 'cancelled' AND ${orders.paymentStatus} = 'paid')) THEN 1 ELSE 0 END)`,
+    })
+    .from(orders)
+
+  // Hitung SOP memakai klasifier yang sama dengan aksi otomatis, bukan salinan
+  // aturan kedua. Hanya status yang mungkin menghasilkan kandidat yang dibaca.
+  const sopRows = await db
+    .select({
+      _id: orders.id,
+      orderNumber: orders.orderNumber,
+      customerName: orders.customerName,
+      customerPhone: orders.customerPhone,
+      customerId: orders.customerId,
+      paymentMethod: orders.paymentMethod,
+      paymentStatus: orders.paymentStatus,
+      totalAmount: orders.totalAmount,
+      status: orders.status,
+      _createdAt: orders.createdAt,
+      _updatedAt: orders.updatedAt,
+    })
+    .from(orders)
+    .where(inArray(orders.status, SOP_ELIGIBLE_STATUSES))
+
+  const classifier = await import('@/lib/sopClassifier')
+  const sopEligible = sopRows.filter((o) =>
+    classifier.classifyOrderForSop(o, sop as any)
+  ).length
+
+  const [months, years] = await Promise.all([
+    db
+      .select({ key: sql<string>`DATE_FORMAT(${orders.createdAt}, '%Y-%m')` })
+      .from(orders)
+      .groupBy(sql`DATE_FORMAT(${orders.createdAt}, '%Y-%m')`),
+    db
+      .select({ key: sql<string>`DATE_FORMAT(${orders.completedAt}, '%Y')` })
+      .from(orders)
+      .where(isNotNull(orders.completedAt))
+      .groupBy(sql`DATE_FORMAT(${orders.completedAt}, '%Y')`),
+  ])
+
+  // Indikator "kurir sedang tugas" harus melihat seluruh pesanan aktif. Kalau
+  // dihitung dari halaman yang sedang tampil, kurir yang sedang menempati
+  // pesanan di halaman lain akan tampak tersedia.
+  const busyRows = await db
+    .select({
+      _id: orders.id,
+      orderNumber: orders.orderNumber,
+      status: orders.status,
+      orderCategory: orders.orderCategory,
+      courierId: orders.courierId,
+    })
+    .from(orders)
+    .where(
+      sql`${inArray(orders.status, activeStatuses)} AND ${orders.courierId} IS NOT NULL`
+    )
+  const busyOrders = busyRows.map((r) => ({
+    _id: String(r._id),
+    orderNumber: r.orderNumber,
+    status: r.status,
+    orderCategory: r.orderCategory ?? null,
+    courierId: String(r.courierId),
+  }))
+
+  return {
+    needsAction: Number(agg?.pendingQris ?? 0) + Number(agg?.pendingCod ?? 0),
+    pendingQris: Number(agg?.pendingQris ?? 0),
+    pendingCod: Number(agg?.pendingCod ?? 0),
+    activeDelivery: Number(agg?.activeDelivery ?? 0),
+    missingCourier: Number(agg?.missingCourier ?? 0),
+    stuck: Number(agg?.stuck ?? 0),
+    completed: Number(agg?.completed ?? 0),
+    completedOmzet: Number(agg?.completedOmzet ?? 0),
+    problem: Number(agg?.problem ?? 0),
+    refundPending: Number(agg?.refundPending ?? 0),
+    sopEligible,
+    months: months.map((m) => ({ key: m.key, label: formatMonthLabel(m.key) })),
+    years: years.map((y) => y.key),
+    busyOrders,
+  }
+}
+
+/** Label bulan yang sama dengan yang dipakai daftar dropdown filter. */
+function formatMonthLabel(key: string): string {
+  const [y, m] = key.split('-').map(Number)
+  if (!y || !m) return key
+  return new Date(y, m - 1, 1).toLocaleDateString('id-ID', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'Asia/Jakarta',
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -606,57 +984,140 @@ export async function fetchAdminIncubator() {
   }
 }
 
+function mapSettlementRow(st: typeof courierSettlements.$inferSelect) {
+  let orderNumbers: string[] = []
+  if (Array.isArray(st.orderNumbers)) {
+    orderNumbers = st.orderNumbers.map((v: unknown) => String(v))
+  } else if (typeof st.orderNumbers === 'string') {
+    try {
+      const parsed = JSON.parse(st.orderNumbers)
+      if (Array.isArray(parsed)) orderNumbers = parsed.map((v: unknown) => String(v))
+    } catch {
+      orderNumbers = []
+    }
+  }
+  return {
+    _id: String(st.id),
+    periodKey: st.periodKey,
+    courierId: st.courierId != null ? String(st.courierId) : null,
+    courierName: st.courierName,
+    courierPhone: st.courierPhone,
+    cutoffAt: iso(st.cutoffAt),
+    dueAt: iso(st.dueAt),
+    openingFloatCash: n(st.openingFloatCash),
+    orderCount: st.orderCount,
+    orderNumbers,
+    codOrderTotal: n(st.codOrderTotal),
+    qrisOrderTotal: n(st.qrisOrderTotal),
+    sellerCashPaid: n(st.sellerCashPaid),
+    courierCommissionTotal: n(st.courierCommissionTotal),
+    kalurahanFeeTotal: n(st.kalurahanFeeTotal),
+    endingCashInHand: n(st.endingCashInHand),
+    kurirOutOfPocket: n(st.kurirOutOfPocket),
+    netContinueNextDay: n(st.netContinueNextDay),
+    netFullClose: n(st.netFullClose),
+    settlementMode: st.settlementMode,
+    status: st.status,
+    settledAt: iso(st.settledAt),
+    settledAmount: n(st.settledAmount),
+    notes: st.notes,
+  }
+}
+
+export type AdminSettlement = ReturnType<typeof mapSettlementRow>
+
+/** Rekap yang masih berjalan (belum lunas). Jumlahnya terbatas, jadi aman dimuat penuh. */
 export async function fetchAdminSettlements() {
   return db
     .select()
     .from(courierSettlements)
+    .where(sql`${courierSettlements.status} <> 'settled'`)
     .orderBy(desc(courierSettlements.cutoffAt))
-    .limit(100)
-    .then((rows) =>
-      rows.map((st) => {
-        let orderNumbers: string[] = []
-        if (Array.isArray(st.orderNumbers)) {
-          orderNumbers = st.orderNumbers.map((v: unknown) => String(v))
-        } else if (typeof st.orderNumbers === 'string') {
-          try {
-            const parsed = JSON.parse(st.orderNumbers)
-            if (Array.isArray(parsed)) orderNumbers = parsed.map((v: unknown) => String(v))
-          } catch {
-            orderNumbers = []
-          }
-        }
-        return {
-          _id: String(st.id),
-          periodKey: st.periodKey,
-          courierId: st.courierId != null ? String(st.courierId) : null,
-          courierName: st.courierName,
-          courierPhone: st.courierPhone,
-          cutoffAt: iso(st.cutoffAt),
-          dueAt: iso(st.dueAt),
-          openingFloatCash: n(st.openingFloatCash),
-          orderCount: st.orderCount,
-          orderNumbers,
-          codOrderTotal: n(st.codOrderTotal),
-          qrisOrderTotal: n(st.qrisOrderTotal),
-          sellerCashPaid: n(st.sellerCashPaid),
-          courierCommissionTotal: n(st.courierCommissionTotal),
-          kalurahanFeeTotal: n(st.kalurahanFeeTotal),
-          endingCashInHand: n(st.endingCashInHand),
-          kurirOutOfPocket: n(st.kurirOutOfPocket),
-          netContinueNextDay: n(st.netContinueNextDay),
-          netFullClose: n(st.netFullClose),
-          settlementMode: st.settlementMode,
-          status: st.status,
-          settledAt: iso(st.settledAt),
-          settledAmount: n(st.settledAmount),
-          notes: st.notes,
-        }
-      })
-    )
+    .then((rows) => rows.map(mapSettlementRow))
 }
 
-export async function fetchAdminReviews() {
-  return db
+export interface AdminPage<T> {
+  items: T[]
+  total: number
+  page: number
+  pageSize: number
+}
+
+/**
+ * Riwayat setoran yang sudah lunas. Baris ini menumpuk terus (setiap kurir
+ * menghasilkan satu baris per hari), jadi dibaca per halaman — bukan diam-diam
+ * dipotong 100 teratas seperti sebelumnya.
+ */
+export async function fetchAdminSettledHistoryPage(
+  page: number,
+  pageSize = 25
+): Promise<AdminPage<AdminSettlement>> {
+  const safePage = Math.max(1, Math.floor(page))
+  const safeSize = Math.max(1, Math.floor(pageSize))
+  const offset = (safePage - 1) * safeSize
+
+  const [rows, countRows] = await Promise.all([
+    db
+      .select()
+      .from(courierSettlements)
+      .where(eq(courierSettlements.status, 'settled'))
+      .orderBy(desc(courierSettlements.settledAt))
+      .limit(safeSize)
+      .offset(offset),
+    db
+      .select({ total: sql<number>`COUNT(*)` })
+      .from(courierSettlements)
+      .where(eq(courierSettlements.status, 'settled')),
+  ])
+
+  return {
+    items: rows.map(mapSettlementRow),
+    total: Number(countRows[0]?.total ?? 0),
+    page: safePage,
+    pageSize: safeSize,
+  }
+}
+
+function mapReviewRow(row: {
+  r: typeof reviews.$inferSelect
+  vendorName: string | null
+  courierName: string | null
+}) {
+  return {
+    _id: String(row.r.id),
+    orderNumber: row.r.orderNumber,
+    targetType: row.r.targetType,
+    reviewerName: row.r.reviewerName,
+    rating: row.r.rating,
+    comment: row.r.comment,
+    _createdAt: iso(row.r.createdAt),
+    vendorId: row.r.vendorId != null ? String(row.r.vendorId) : null,
+    vendorName: row.vendorName,
+    courierId: row.r.courierId != null ? String(row.r.courierId) : null,
+    courierName: row.courierName,
+  }
+}
+
+export type AdminReview = ReturnType<typeof mapReviewRow>
+
+/** Jumlah ulasan, dipakai untuk label tab agar tidak perlu memuat seluruh baris. */
+async function countAdminReviews(): Promise<number> {
+  const rows = await db.select({ total: sql<number>`COUNT(*)` }).from(reviews)
+  return Number(rows[0]?.total ?? 0)
+}
+
+/**
+ * Ulasan dibaca per halaman. Sebelumnya dipotong 100 teratas secara diam-diam,
+ * sehingga ulasan ke-101 dan seterusnya tidak pernah terlihat oleh admin.
+ */
+export async function fetchAdminReviewsPage(
+  page: number,
+  pageSize = 25
+): Promise<AdminPage<AdminReview>> {
+  const safePage = Math.max(1, Math.floor(page))
+  const safeSize = Math.max(1, Math.floor(pageSize))
+
+  const rows = await db
     .select({
       r: reviews,
       vendorName: vendors.name,
@@ -666,22 +1127,11 @@ export async function fetchAdminReviews() {
     .leftJoin(vendors, eq(reviews.vendorId, vendors.id))
     .leftJoin(couriers, eq(reviews.courierId, couriers.id))
     .orderBy(desc(reviews.createdAt))
-    .limit(100)
-    .then((rows) =>
-      rows.map(({ r, vendorName, courierName }) => ({
-        _id: String(r.id),
-        orderNumber: r.orderNumber,
-        targetType: r.targetType,
-        reviewerName: r.reviewerName,
-        rating: r.rating,
-        comment: r.comment,
-        _createdAt: iso(r.createdAt),
-        vendorId: r.vendorId != null ? String(r.vendorId) : null,
-        vendorName,
-        courierId: r.courierId != null ? String(r.courierId) : null,
-        courierName,
-      }))
-    )
+    .limit(safeSize)
+    .offset((safePage - 1) * safeSize)
+
+  const total = await countAdminReviews()
+  return { items: rows.map(mapReviewRow), total, page: safePage, pageSize: safeSize }
 }
 
 // ---------------------------------------------------------------------------

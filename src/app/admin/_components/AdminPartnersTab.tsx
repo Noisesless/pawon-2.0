@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Store,
   Truck,
@@ -26,14 +26,17 @@ import {
   adminDeleteDocument,
   adminDeleteReview,
   uploadAdminImage,
+  fetchReviewsPageAction,
 } from '@/app/actions/admin'
 import { PONDOKREJO_DUSUNS } from '@/lib/shippingCalculator'
+import { matchQuery } from '@/lib/listFilter'
+
+const REVIEW_PAGE_SIZE = 25
 
 interface AdminPartnersTabProps {
   vendors: any[]
   couriers: any[]
   customers: any[]
-  reviews?: any[]
   onRefresh: () => Promise<void>
 }
 
@@ -41,7 +44,6 @@ export default function AdminPartnersTab({
   vendors,
   couriers,
   customers,
-  reviews = [],
   onRefresh,
 }: AdminPartnersTabProps) {
   const [subTab, setSubTab] = useState<'vendors' | 'couriers' | 'customers' | 'reviews'>('vendors')
@@ -52,17 +54,57 @@ export default function AdminPartnersTab({
   const [courierModal, setCourierModal] = useState<any | null>(null)
   const [courierModalError, setCourierModalError] = useState<string | null>(null)
   const [customerModal, setCustomerModal] = useState<any | null>(null)
-  const [customerSearch, setCustomerSearch] = useState('')
+  const [partnerSearch, setPartnerSearch] = useState('')
 
-  const filteredCustomers = customers.filter((c) => {
-    const q = customerSearch.trim().toLowerCase()
-    if (!q) return true
-    return (
-      String(c.name || '').toLowerCase().includes(q) ||
-      String(c.phone || '').toLowerCase().includes(q) ||
-      String(c.address || '').toLowerCase().includes(q)
-    )
-  })
+  // Ulasan dibaca per halaman dari server agar tidak lagi terpotong diam-diam
+  // pada 100 baris teratas.
+  const [reviewPage, setReviewPage] = useState(1)
+  const [reviewData, setReviewData] = useState<{
+    items: any[]
+    total: number
+    pageSize: number
+  }>({ items: [], total: 0, pageSize: REVIEW_PAGE_SIZE })
+  const [reviewLoading, setReviewLoading] = useState(false)
+
+  const loadReviewPage = useCallback(async (page: number) => {
+    setReviewLoading(true)
+    const res = await fetchReviewsPageAction(page, REVIEW_PAGE_SIZE)
+    setReviewLoading(false)
+    if (res.success && res.data) {
+      setReviewData({
+        items: res.data.items,
+        total: res.data.total,
+        pageSize: res.data.pageSize,
+      })
+      setReviewPage(res.data.page)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (subTab === 'reviews' && reviewData.items.length === 0) void loadReviewPage(1)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subTab])
+
+  const reviewLastPage = Math.max(1, Math.ceil(reviewData.total / reviewData.pageSize))
+
+  // Satu kotak pencarian untuk semua sub-tab; datanya sudah dimuat penuh,
+  // jadi penyaringan lokal lebih cepat daripada round-trip server tiap ketikan.
+  const visibleVendors = useMemo(
+    () => matchQuery(vendors, partnerSearch, (v) => [v.name, v.dusun, v.phone]),
+    [vendors, partnerSearch]
+  )
+  const visibleCouriers = useMemo(
+    () => matchQuery(couriers, partnerSearch, (c) => [c.name, c.dusun, c.phone]),
+    [couriers, partnerSearch]
+  )
+  const filteredCustomers = useMemo(
+    () => matchQuery(customers, partnerSearch, (c) => [c.name, c.phone, c.address]),
+    [customers, partnerSearch]
+  )
+  const visibleReviews = useMemo(
+    () => matchQuery(reviewData.items, partnerSearch, (r) => [r.reviewerName, r.comment, r.vendorName]),
+    [reviewData.items, partnerSearch]
+  )
 
   const exportCustomersCsv = () => {
     const safeCell = (val: unknown) => {
@@ -221,8 +263,20 @@ export default function AdminPartnersTab({
             }`}
           >
             <Star className="w-4 h-4 shrink-0" />
-            <span>Ulasan ({reviews.length})</span>
+            <span>Ulasan ({reviewData.total})</span>
           </button>
+        </div>
+
+        <div className="relative w-full sm:w-72 shrink-0">
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--vibe-text-sub)]" />
+          <input
+            type="text"
+            value={partnerSearch}
+            onChange={(e) => setPartnerSearch(e.target.value)}
+            placeholder="Cari vendor, kurir, warga, ulasan..."
+            aria-label="Cari mitra"
+            className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-xs font-bold text-[var(--vibe-text-main)] outline-none focus:border-[var(--vibe-accent-1)] min-h-[38px]"
+          />
         </div>
 
         {subTab === 'vendors' && (
@@ -300,9 +354,16 @@ export default function AdminPartnersTab({
       </div>
 
       {/* 1. VENDORS LIST */}
-      {subTab === 'vendors' && (
+      {subTab === 'vendors' && visibleVendors.length === 0 && (
+        <p className="text-sm font-bold text-[var(--vibe-text-sub)]">
+          {partnerSearch.trim()
+            ? `Tidak ada vendor yang cocok dengan “${partnerSearch.trim()}”.`
+            : 'Belum ada vendor terdaftar.'}
+        </p>
+      )}
+      {subTab === 'vendors' && visibleVendors.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {vendors.map((v) => (
+          {visibleVendors.map((v) => (
             <div
               key={v._id}
               className="bg-[var(--vibe-surface)] p-5 rounded-2xl border border-[var(--vibe-border)] flex flex-col justify-between gap-4"
@@ -405,9 +466,16 @@ export default function AdminPartnersTab({
       )}
 
       {/* 2. COURIERS LIST */}
-      {subTab === 'couriers' && (
+      {subTab === 'couriers' && visibleCouriers.length === 0 && (
+        <p className="text-sm font-bold text-[var(--vibe-text-sub)]">
+          {partnerSearch.trim()
+            ? `Tidak ada kurir yang cocok dengan “${partnerSearch.trim()}”.`
+            : 'Belum ada kurir terdaftar.'}
+        </p>
+      )}
+      {subTab === 'couriers' && visibleCouriers.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {couriers.map((c) => (
+          {visibleCouriers.map((c) => (
             <div
               key={c._id}
               className="bg-[var(--vibe-surface)] p-5 rounded-2xl border border-[var(--vibe-border)] flex flex-col justify-between gap-4"
@@ -517,20 +585,14 @@ export default function AdminPartnersTab({
         </div>
       )}
 
-      {/* 3. CUSTOMERS TABLE & SEARCH */}
+      {/* 3. CUSTOMERS TABLE */}
       {subTab === 'customers' && (
         <div className="space-y-4">
           <div className="bg-[var(--vibe-surface)] p-4 rounded-2xl border border-[var(--vibe-border)] flex flex-wrap items-center justify-between gap-3">
-            <div className="relative flex-1 min-w-[220px]">
-              <Search className="w-4 h-4 text-[var(--vibe-text-sub)] absolute left-3 top-3" />
-              <input
-                type="text"
-                value={customerSearch}
-                onChange={(e) => setCustomerSearch(e.target.value)}
-                placeholder="Cari nama, nomor WA, atau alamat warga..."
-                className="w-full pl-9 pr-3 py-2 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-xs font-bold"
-              />
-            </div>
+            <p className="text-xs font-bold text-[var(--vibe-text-sub)]">
+              Menampilkan {filteredCustomers.length} dari {customers.length} warga
+              {partnerSearch.trim() && ` untuk pencarian “${partnerSearch.trim()}”`}
+            </p>
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -643,13 +705,19 @@ export default function AdminPartnersTab({
       {/* 4. REVIEWS MODERATION LIST */}
       {subTab === 'reviews' && (
         <div className="bg-[var(--vibe-surface)] rounded-2xl border border-[var(--vibe-border)] overflow-hidden">
-          {reviews.length === 0 ? (
+          {reviewLoading ? (
             <div className="p-10 text-center text-sm font-bold text-[var(--vibe-text-sub)]">
-              Belum ada bintang atau ulasan masuk dari pembeli.
+              Memuat ulasan...
+            </div>
+          ) : visibleReviews.length === 0 ? (
+            <div className="p-10 text-center text-sm font-bold text-[var(--vibe-text-sub)]">
+              {partnerSearch.trim()
+                ? `Tidak ada ulasan yang cocok dengan “${partnerSearch.trim()}”.`
+                : 'Belum ada bintang atau ulasan masuk dari pembeli.'}
             </div>
           ) : (
             <div className="divide-y divide-[var(--vibe-border)]">
-              {reviews.map((rev) => (
+              {visibleReviews.map((rev) => (
                 <div key={rev._id} className="p-4 flex items-start justify-between gap-4">
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
@@ -691,6 +759,32 @@ export default function AdminPartnersTab({
                   </button>
                 </div>
               ))}
+            </div>
+          )}
+
+          {reviewLastPage > 1 && !reviewLoading && (
+            <div className="flex items-center justify-between gap-3 p-4 border-t border-[var(--vibe-border)]">
+              <p className="text-xs font-bold text-[var(--vibe-text-sub)]">
+                Halaman {reviewPage} dari {reviewLastPage} · {reviewData.total} ulasan
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={reviewPage <= 1}
+                  onClick={() => void loadReviewPage(Math.max(1, reviewPage - 1))}
+                  className="px-3 py-2 rounded-xl bg-[var(--vibe-surface-sub)] text-xs font-black disabled:opacity-40"
+                >
+                  Sebelumnya
+                </button>
+                <button
+                  type="button"
+                  disabled={reviewPage >= reviewLastPage}
+                  onClick={() => void loadReviewPage(Math.min(reviewLastPage, reviewPage + 1))}
+                  className="px-3 py-2 rounded-xl bg-[var(--vibe-surface-sub)] text-xs font-black disabled:opacity-40"
+                >
+                  Berikutnya
+                </button>
+              </div>
             </div>
           )}
         </div>

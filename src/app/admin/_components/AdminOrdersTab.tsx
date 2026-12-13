@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useCallback, useEffect } from 'react'
 import Link from 'next/link'
 import {
   Package,
@@ -42,15 +42,20 @@ import {
   adminQuickOrderTransition,
   previewOrderSopAction,
   executeOrderSopAction,
+  fetchOrdersPageAction,
+  fetchOrderSummaryAction,
 } from '@/app/actions/admin'
-import { classifyOrderForSop, SopConfig, SopEvaluationResult } from '@/lib/sopClassifier'
+import { SopConfig, SopEvaluationResult } from '@/lib/sopClassifier'
+import type { AdminOrderSummary } from '@/db/adminRepository'
 
 interface AdminOrdersTabProps {
-  orders: any[]
   couriers: any[]
   sopConfig?: Partial<SopConfig>
   onRefresh: () => Promise<void>
 }
+
+/** Batas baris yang boleh diekspor sekali jalan; di atas itu CSV dipotong secara sadar. */
+const CSV_EXPORT_LIMIT = 5000
 
 type StatusFilter =
   | 'all'
@@ -128,6 +133,23 @@ function getGroupMeta(dateStr: string, mode: GroupByMode): { key: string; label:
   return { key: `${y}-${m}`, label }
 }
 
+/**
+ * Satu pesanan dihitung sebagai "perlu tindakan" bila pembayarannya belum selesai.
+ * Definisinya sengaja disamakan dengan kartu KPI `Perlu Tindakan` supaya angka
+ * pada header grup tidak pernah berbeda dari angka ringkasan di atasnya.
+ */
+function orderNeedsAction(o: any): number {
+  if (
+    o.paymentMethod === 'qris' &&
+    o.paymentStatus === 'unpaid' &&
+    o.status !== 'cancelled'
+  ) {
+    return 1
+  }
+  if (o.status === 'pending') return 1
+  return 0
+}
+
 function getStageStep(status: string): number {
   if (status === 'pending') return 1
   if (status === 'accepted' || status === 'processing') return 2
@@ -138,7 +160,6 @@ function getStageStep(status: string): number {
 }
 
 export default function AdminOrdersTab({
-  orders,
   couriers,
   sopConfig,
   onRefresh,
@@ -153,7 +174,7 @@ export default function AdminOrdersTab({
     sopQrisTimeoutMinutes: Number(sopConfig?.sopQrisTimeoutMinutes) || 20,
   }
 
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('needs_action')
   const [periodFilter, setPeriodFilter] = useState<PeriodFilter>('all')
   const [selectedMonth, setSelectedMonth] = useState<string>('all')
   const [groupBy, setGroupBy] = useState<GroupByMode>('month')
@@ -176,9 +197,98 @@ export default function AdminOrdersTab({
   const [sopLoading, setSopLoading] = useState(false)
   const [sopSendWa, setSopSendWa] = useState(true)
 
+  // Daftar dibaca per halaman dari server; ringkasan KPI datang dari endpoint
+  // agregat supaya angka tidak pernah bergantung pada halaman yang sedang tampil.
+  const [page, setPage] = useState(1)
+  const [orders, setOrders] = useState<any[]>([])
+  const [totalOrders, setTotalOrders] = useState(0)
+  const [listLoading, setListLoading] = useState(false)
+  const [listError, setListError] = useState<string | null>(null)
+  const [summary, setSummary] = useState<AdminOrderSummary | null>(null)
+  const [reloadToken, setReloadToken] = useState(0)
+
+  const reloadAll = useCallback(async () => {
+    setReloadToken((t) => t + 1)
+    await onRefresh()
+  }, [onRefresh])
+
+  // Setiap perubahan saringan kembali ke halaman pertama, kalau tidak hasil
+  // filter bisa tampak kosong padahal barisnya ada di halaman lain.
+  useEffect(() => {
+    setPage(1)
+  }, [statusFilter, periodFilter, selectedMonth, searchQuery, hideTestOrders])
+
+  useEffect(() => {
+    let cancelled = false
+    setListLoading(true)
+    fetchOrdersPageAction({
+      page,
+      statusFilter,
+      periodFilter,
+      selectedMonth,
+      search: searchQuery,
+      hideTestOrders,
+      sopStuckWarningHours: effectiveSop.sopStuckWarningHours,
+    })
+      .then((res: any) => {
+        if (cancelled) return
+        if (res?.success) {
+          setOrders(res.data.items)
+          setTotalOrders(res.data.total)
+          setListError(null)
+        } else {
+          setListError(res?.error || 'Gagal memuat daftar pesanan.')
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setListLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [
+    page,
+    statusFilter,
+    periodFilter,
+    selectedMonth,
+    searchQuery,
+    hideTestOrders,
+    effectiveSop.sopStuckWarningHours,
+    reloadToken,
+  ])
+
+  useEffect(() => {
+    let cancelled = false
+    fetchOrderSummaryAction({
+      sopStuckWarningHours: effectiveSop.sopStuckWarningHours,
+      sopPendingCancelHours: effectiveSop.sopPendingCancelHours,
+      sopDeliveredCompleteHours: effectiveSop.sopDeliveredCompleteHours,
+      sopProcessingCancelHours: effectiveSop.sopProcessingCancelHours,
+      sopQrisTimeoutMinutes: effectiveSop.sopQrisTimeoutMinutes,
+    }).then((res: any) => {
+      if (!cancelled && res?.success) setSummary(res.data)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [
+    effectiveSop.sopStuckWarningHours,
+    effectiveSop.sopPendingCancelHours,
+    effectiveSop.sopDeliveredCompleteHours,
+    effectiveSop.sopProcessingCancelHours,
+    effectiveSop.sopQrisTimeoutMinutes,
+    reloadToken,
+  ])
+
+  const filteredOrders = orders
+  const totalPages = Math.max(1, Math.ceil(totalOrders / 25))
+
+  // Indikator "sedang tugas" diambil dari ringkasan, bukan dari halaman yang
+  // sedang tampil — kalau tidak, kurir yang menempati pesanan di halaman lain
+  // akan tampak tersedia.
   const courierBusyOrderMap = useMemo(
-    () => getCourierBusyOrderMap(orders),
-    [orders]
+    () => getCourierBusyOrderMap(summary?.busyOrders ?? []),
+    [summary]
   )
 
   const formatCourierOptionLabel = (c: any, excludeOrderId?: string, includePhone = false) => {
@@ -208,214 +318,27 @@ export default function AdminOrdersTab({
     return true
   }
 
-  const availableMonths = useMemo(() => {
-    const map = new Map<string, string>()
-    for (const o of orders) {
-      const d = new Date(o._createdAt)
-      if (Number.isNaN(d.getTime())) continue
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-      const label = d.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })
-      map.set(key, label)
-    }
-    return Array.from(map.entries()).sort((a, b) => b[0].localeCompare(a[0]))
-  }, [orders])
+  const availableMonths = useMemo(
+    () => (summary?.months ?? []).slice().sort((a, b) => b.key.localeCompare(a.key)),
+    [summary]
+  )
 
-  const kpiStats = useMemo(() => {
-    let needsAction = 0
-    let pendingQris = 0
-    let pendingCod = 0
-    let activeDelivery = 0
-    let missingCourier = 0
-    let stuck = 0
-    let completed = 0
-    let completedOmzet = 0
-    let problem = 0
-    let refundPending = 0
-    let sopEligible = 0
+  const kpiStats = summary ?? {
+    needsAction: 0,
+    pendingQris: 0,
+    pendingCod: 0,
+    activeDelivery: 0,
+    missingCourier: 0,
+    stuck: 0,
+    completed: 0,
+    completedOmzet: 0,
+    problem: 0,
+    refundPending: 0,
+    sopEligible: 0,
+    months: [],
+    years: [],
+  }
 
-    for (const o of orders) {
-      const isActiveStage = [
-        'accepted',
-        'processing',
-        'shipped',
-        'delivering',
-        'delivered',
-      ].includes(o.status)
-
-      if (o.paymentMethod === 'qris' && o.paymentStatus === 'unpaid' && o.status !== 'cancelled') {
-        pendingQris++
-        needsAction++
-      } else if (o.status === 'pending') {
-        pendingCod++
-        needsAction++
-      }
-
-      if (isActiveStage) {
-        activeDelivery++
-        if (o.orderCategory !== 'service' && !o.courier?._id) {
-          missingCourier++
-        }
-        const ageHours =
-          (Date.now() - new Date(o._updatedAt || o._createdAt).getTime()) / 3600000
-        if (ageHours >= effectiveSop.sopStuckWarningHours) {
-          stuck++
-        }
-      }
-
-      if (o.status === 'completed') {
-        completed++
-        completedOmzet += Number(o.totalAmount || 0)
-      }
-      if (o.status === 'problem' || o.status === 'cancelled') {
-        problem++
-      }
-      if (
-        o.paymentMethod === 'qris' &&
-        (o.paymentStatus === 'refund_pending' ||
-          (o.status === 'cancelled' && o.paymentStatus === 'paid'))
-      ) {
-        refundPending++
-      }
-
-      if (classifyOrderForSop(o, effectiveSop)) {
-        sopEligible++
-      }
-    }
-
-    return {
-      needsAction,
-      pendingQris,
-      pendingCod,
-      activeDelivery,
-      missingCourier,
-      stuck,
-      completed,
-      completedOmzet,
-      problem,
-      refundPending,
-      sopEligible,
-    }
-  }, [orders, effectiveSop])
-
-  const filteredOrders = useMemo(() => {
-    const now = new Date()
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-    const startOfWeek = startOfToday - ((now.getDay() || 7) - 1) * 86400000
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime()
-
-    return orders.filter((o) => {
-      if (hideTestOrders && (o.customerName || '').toLowerCase().includes('test')) {
-        return false
-      }
-
-      const createdTs = new Date(o._createdAt).getTime()
-      if (periodFilter === 'today' && createdTs < startOfToday) return false
-      if (periodFilter === 'week' && createdTs < startOfWeek) return false
-      if (periodFilter === 'month' && createdTs < startOfMonth) return false
-
-      if (selectedMonth !== 'all') {
-        const d = new Date(o._createdAt)
-        const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-        if (ym !== selectedMonth) return false
-      }
-
-      if (statusFilter === 'needs_action') {
-        const isPendingQris =
-          o.paymentMethod === 'qris' &&
-          o.paymentStatus === 'unpaid' &&
-          o.status !== 'cancelled'
-        if (!isPendingQris && o.status !== 'pending') return false
-      } else if (statusFilter === 'pending_qris') {
-        if (
-          !(
-            o.paymentMethod === 'qris' &&
-            o.paymentStatus === 'unpaid' &&
-            o.status !== 'cancelled'
-          )
-        ) {
-          return false
-        }
-      } else if (statusFilter === 'pending_cod') {
-        if (!(o.paymentMethod !== 'qris' && o.status === 'pending')) return false
-      } else if (statusFilter === 'active_delivery') {
-        if (
-          !['accepted', 'processing', 'shipped', 'delivering', 'delivered'].includes(
-            o.status
-          )
-        ) {
-          return false
-        }
-      } else if (statusFilter === 'missing_courier') {
-        if (
-          !(
-            ['accepted', 'processing', 'shipped', 'delivering', 'delivered'].includes(
-              o.status
-            ) &&
-            o.orderCategory !== 'service' &&
-            !o.courier?._id
-          )
-        ) {
-          return false
-        }
-      } else if (statusFilter === 'stuck') {
-        const ageHours =
-          (Date.now() - new Date(o._updatedAt || o._createdAt).getTime()) / 3600000
-        if (
-          !(
-            ['accepted', 'processing', 'shipped', 'delivering', 'delivered'].includes(
-              o.status
-            ) && ageHours >= effectiveSop.sopStuckWarningHours
-          )
-        ) {
-          return false
-        }
-      } else if (statusFilter === 'refund_pending') {
-        if (
-          !(
-            o.paymentMethod === 'qris' &&
-            (o.paymentStatus === 'refund_pending' ||
-              (o.status === 'cancelled' && o.paymentStatus === 'paid'))
-          )
-        ) {
-          return false
-        }
-      } else if (statusFilter === 'completed') {
-        if (o.status !== 'completed') return false
-      } else if (statusFilter === 'problem') {
-        if (!['problem', 'cancelled'].includes(o.status)) return false
-      }
-
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase()
-        const inOrder = [
-          o.orderNumber,
-          o.customerName,
-          o.customerPhone,
-          o.deliveryAddress,
-          o.courier?.name,
-          o.serviceItem?.name,
-          o.serviceItem?.vendorName,
-          ...(o.items || []).flatMap((i: any) => [
-            i.product?.name,
-            i.product?.vendorName,
-          ]),
-        ]
-          .filter(Boolean)
-          .some((val) => String(val).toLowerCase().includes(q))
-        if (!inOrder) return false
-      }
-
-      return true
-    })
-  }, [
-    orders,
-    hideTestOrders,
-    periodFilter,
-    selectedMonth,
-    statusFilter,
-    searchQuery,
-    effectiveSop.sopStuckWarningHours,
-  ])
 
   const groupedOrders = useMemo(() => {
     const groups: Array<{
@@ -424,6 +347,7 @@ export default function AdminOrdersTab({
       orders: any[]
       completedCount: number
       omzet: number
+      needsAction: number
     }> = []
     const indexMap = new Map<string, number>()
 
@@ -439,6 +363,7 @@ export default function AdminOrdersTab({
           orders: [],
           completedCount: 0,
           omzet: 0,
+          needsAction: 0,
         })
       }
       groups[idx].orders.push(o)
@@ -446,6 +371,7 @@ export default function AdminOrdersTab({
         groups[idx].completedCount++
         groups[idx].omzet += Number(o.totalAmount || 0)
       }
+      groups[idx].needsAction += orderNeedsAction(o)
     }
     return groups
   }, [filteredOrders, groupBy])
@@ -582,7 +508,7 @@ export default function AdminOrdersTab({
     setBusyOrderId(null)
 
     if (res.success) {
-      await onRefresh()
+      await reloadAll()
     } else {
       alert(res.error || 'Gagal memproses pesanan.')
     }
@@ -603,7 +529,7 @@ export default function AdminOrdersTab({
       courierNotes: notesByOrder[order._id] ?? order.courierNotes ?? '',
     })
     setBusyOrderId(null)
-    if (res.success) await onRefresh()
+    if (res.success) await reloadAll()
     else alert(res.error)
   }
 
@@ -616,7 +542,7 @@ export default function AdminOrdersTab({
       'Diselesaikan oleh Admin dari Pusat Kendali'
     )
     setBusyOrderId(null)
-    if (res.success) await onRefresh()
+    if (res.success) await reloadAll()
     else alert(res.error || 'Gagal menyelesaikan pesanan.')
   }
 
@@ -633,7 +559,7 @@ export default function AdminOrdersTab({
         : 'Pesanan jasa ditolak/dibatalkan Admin'
     )
     setBusyOrderId(null)
-    if (res.success) await onRefresh()
+    if (res.success) await reloadAll()
     else alert(res.error)
   }
 
@@ -653,7 +579,7 @@ export default function AdminOrdersTab({
     setBusyOrderId(null)
     if (res.success) {
       setEditingOrder(null)
-      await onRefresh()
+      await reloadAll()
     } else {
       alert(res.error || 'Gagal menyimpan perubahan pesanan.')
     }
@@ -679,7 +605,7 @@ export default function AdminOrdersTab({
     })
     setBusyOrderId(null)
     if (res.success) {
-      await onRefresh()
+      await reloadAll()
       if ((res as any).message) alert((res as any).message)
     } else {
       alert(res.error || 'Gagal memulihkan pesanan QRIS.')
@@ -701,7 +627,7 @@ export default function AdminOrdersTab({
       refundNote: note,
     })
     setBusyOrderId(null)
-    if (res.success) await onRefresh()
+    if (res.success) await reloadAll()
     else alert(res.error || 'Gagal menandai refund selesai.')
   }
 
@@ -710,7 +636,7 @@ export default function AdminOrdersTab({
     setBusyOrderId(order._id)
     const res = await adminDeleteDocument(order._id, 'order')
     setBusyOrderId(null)
-    if (res.success) await onRefresh()
+    if (res.success) await reloadAll()
     else alert(res.error)
   }
 
@@ -731,7 +657,7 @@ export default function AdminOrdersTab({
     setSopLoading(false)
     if (res.success && res.data) {
       setSopModal(null)
-      await onRefresh()
+      await reloadAll()
       alert(
         `Selesai: ${res.data.counts.totalAffected} pesanan diperbarui (${res.data.counts.cancelPending} dibatalkan, ${res.data.counts.completeDelivered} diselesaikan, ${res.data.counts.cancelStuck} macet ditutup).`
       )
@@ -740,8 +666,31 @@ export default function AdminOrdersTab({
     }
   }
 
-  const handleExportCsv = () => {
+  const handleExportCsv = async () => {
     const esc = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`
+
+    // Diekspor dari server, bukan dari halaman yang sedang tampil, supaya
+    // berkas yang dihasilkan tidak bergantung pada halaman aktif.
+    const res: any = await fetchOrdersPageAction({
+      page: 1,
+      pageSize: CSV_EXPORT_LIMIT,
+      statusFilter,
+      periodFilter,
+      selectedMonth,
+      search: searchQuery,
+      hideTestOrders,
+      sopStuckWarningHours: effectiveSop.sopStuckWarningHours,
+    })
+    if (!res?.success) {
+      alert(res?.error || 'Gagal menyiapkan berkas CSV.')
+      return
+    }
+    if (res.data.total > CSV_EXPORT_LIMIT) {
+      alert(
+        `Total ${res.data.total} pesanan cocok dengan saringan; CSV dibatasi ${CSV_EXPORT_LIMIT} teratas. Persempit saringan untuk hasil lengkap.`
+      )
+    }
+
     const headers = [
       'No Pesanan',
       'Tanggal',
@@ -758,7 +707,7 @@ export default function AdminOrdersTab({
       'Kurir',
       'Catatan SOP',
     ]
-    const rows = filteredOrders.map((o) => {
+    const rows = (res.data.items as any[]).map((o) => {
       const itemsSummary =
         o.orderCategory === 'service' && o.serviceItem
           ? `[Jasa] ${o.serviceItem.name} (${o.serviceItem.vendorName || '-'})`
@@ -1543,7 +1492,7 @@ export default function AdminOrdersTab({
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-3">
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap sm:pb-0">
             {[
-              { id: 'all', label: `Semua (${orders.length})` },
+              { id: 'all', label: `Semua (${totalOrders})` },
               { id: 'pending_qris', label: 'Verifikasi QRIS' },
               { id: 'pending_cod', label: 'Konfirmasi COD' },
               { id: 'active_delivery', label: 'Sedang Berjalan' },
@@ -1644,9 +1593,9 @@ export default function AdminOrdersTab({
                   className="w-full sm:w-auto px-2.5 py-2 sm:py-1.5 rounded-xl sm:rounded-lg bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-xs font-bold text-[var(--vibe-text-main)]"
                 >
                   <option value="all">Pilih Bulan...</option>
-                  {availableMonths.map(([ym, label]) => (
-                    <option key={ym} value={ym}>
-                      {label}
+                  {availableMonths.map((m) => (
+                    <option key={m.key} value={m.key}>
+                      {m.label}
                     </option>
                   ))}
                 </select>
@@ -1753,6 +1702,11 @@ export default function AdminOrdersTab({
                     <span className="px-2 py-0.5 rounded-full bg-[var(--vibe-surface-sub)] text-xs font-black text-[var(--vibe-text-sub)]">
                       {group.orders.length} transaksi
                     </span>
+                    {group.needsAction > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-amber-50 text-xs font-black text-amber-700">
+                        {group.needsAction} perlu tindakan
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-3 sm:gap-4 pl-6 sm:pl-0 text-xs font-bold text-[var(--vibe-text-sub)]">
@@ -1931,12 +1885,51 @@ export default function AdminOrdersTab({
           )
         })}
 
-        {filteredOrders.length === 0 && (
+        {filteredOrders.length === 0 && !listLoading && (
           <div className="bg-[var(--vibe-surface)] rounded-2xl border border-[var(--vibe-border)] p-12 text-center">
             <Package className="w-12 h-12 text-[var(--vibe-text-muted)] mx-auto mb-3" />
             <p className="text-base font-black text-[var(--vibe-text-main)]">
-              Belum ada pesanan pada filter & periode ini
+              {searchQuery.trim()
+                ? 'Tidak ada pesanan yang cocok dengan saringan ini'
+                : 'Belum ada pesanan pada filter & periode ini'}
             </p>
+          </div>
+        )}
+
+        {totalOrders > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-[var(--vibe-surface)] rounded-2xl border border-[var(--vibe-border)] px-4 py-3">
+            <p className="text-xs font-bold text-[var(--vibe-text-sub)]">
+            Menampilkan{' '}
+              {Math.min((page - 1) * 25 + 1, totalOrders)}–
+              {Math.min(page * 25, totalOrders)} dari {totalOrders} pesanan
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={page <= 1 || listLoading}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="px-3 py-1.5 rounded-xl bg-[var(--vibe-surface-sub)] text-xs font-black text-[var(--vibe-text-main)] disabled:opacity-40"
+              >
+                Sebelumnya
+              </button>
+              <span className="text-xs font-black text-[var(--vibe-text-sub)]">
+                Halaman {page} / {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={page >= totalPages || listLoading}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="px-3 py-1.5 rounded-xl bg-[var(--vibe-surface-sub)] text-xs font-black text-[var(--vibe-text-main)] disabled:opacity-40"
+              >
+                Berikutnya
+              </button>
+            </div>
+          </div>
+        )}
+
+        {listError && (
+          <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-bold text-red-800">
+            {listError}
           </div>
         )}
       </div>

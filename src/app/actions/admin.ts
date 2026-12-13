@@ -96,7 +96,7 @@ export async function verifyAdminSession(sessionToken: string) {
 }
 
 /**
- * Gateway WhatsApp (Fonnte): token & webhook URL dikelola dari menu Admin.
+ * Gateway WhatsApp (Fonnte): token dikelola dari menu Admin.
  * Token dikembalikan dalam bentuk tersamar (hanya 4 karakter terakhir).
  */
 export async function fetchFonnteSettingsAction() {
@@ -111,7 +111,6 @@ export async function fetchFonnteSettingsAction() {
         tokenMasked: settings.token
           ? `${'*'.repeat(Math.max(0, settings.token.length - 4))}${settings.token.slice(-4)}`
           : '',
-        webhookUrl: settings.webhookUrl || '',
       },
     }
   } catch (error: any) {
@@ -119,14 +118,13 @@ export async function fetchFonnteSettingsAction() {
   }
 }
 
-export async function saveFonnteSettingsAction(params: { token?: string; webhookUrl?: string }) {
+export async function saveFonnteSettingsAction(params: { token?: string }) {
   await requireAdminSession()
   try {
     const repo = await import('@/db/orderRepository')
     await repo.updateFonnteSettings({
       // undefined = tidak diubah; string kosong = hapus/null
       token: params.token !== undefined ? params.token.trim() : undefined,
-      webhookUrl: params.webhookUrl !== undefined ? params.webhookUrl.trim() : undefined,
     })
     return { success: true }
   } catch (error: any) {
@@ -135,17 +133,24 @@ export async function saveFonnteSettingsAction(params: { token?: string; webhook
 }
 
 /**
- * Kompatibilitas mundur untuk fetchAllOrders
+ * Pesanan yang dibutuhkan Tab Keuangan. Dipisah dari data dashboard supaya
+ * riwayat pesanan yang panjang tidak ikut dikirim setiap kali halaman dimuat.
  */
-export async function fetchAllOrders() {
+export async function fetchFinanceOrdersAction(report?: {
+  type: 'daily' | 'monthly' | 'yearly'
+  code: string
+}) {
   await requireAdminSession()
   try {
     const repo = await import('@/db/adminRepository')
-    const orders = await repo.fetchAdminOrders()
-    return { success: true, data: orders }
-  } catch (error) {
-    console.error('Error fetching orders:', error)
-    return { success: false, error: 'Gagal memuat daftar pesanan.' }
+    const data = await repo.fetchAdminFinanceOrders(report)
+    return { success: true, data }
+  } catch (error: any) {
+    console.error('fetchFinanceOrdersAction failed:', error)
+    return {
+      success: false,
+      error: error?.message || 'Gagal memuat data keuangan.',
+    }
   }
 }
 
@@ -159,7 +164,7 @@ export async function fetchAdminDashboardData() {
     const { getAppSettings } = await import('@/db/queries')
 
     const [
-      ordersRes,
+      needsActionCount,
       vendors,
       couriers,
       customers,
@@ -170,10 +175,9 @@ export async function fetchAdminDashboardData() {
       articles,
       incubator,
       courierSettlements,
-      reviews,
       rawAppSettings,
     ] = await Promise.all([
-      fetchAllOrders(),
+      repo.countAdminOrdersNeedingAction(),
       repo.fetchAdminVendors(),
       repo.fetchAdminCouriers(),
       repo.fetchAdminCustomers(),
@@ -184,7 +188,6 @@ export async function fetchAdminDashboardData() {
       repo.fetchAdminArticles(),
       repo.fetchAdminIncubator(),
       repo.fetchAdminSettlements(),
-      repo.fetchAdminReviews(),
       getAppSettings(),
     ])
 
@@ -229,7 +232,7 @@ export async function fetchAdminDashboardData() {
     return {
       success: true,
       data: {
-        orders: ordersRes.data || [],
+        needsActionCount: needsActionCount || 0,
         vendors: vendors || [],
         couriers: couriers || [],
         customers: customers || [],
@@ -241,7 +244,6 @@ export async function fetchAdminDashboardData() {
         incubatorServices: incubator?.services || [],
         incubatorSettings: incubator?.settings || null,
         courierSettlements: courierSettlements || [],
-        reviews: reviews || [],
         appSettings,
       },
     }
@@ -251,6 +253,82 @@ export async function fetchAdminDashboardData() {
       success: false,
       error: error?.message || 'Gagal memuat data Pusat Kendali Admin.',
     }
+  }
+}
+
+/** Riwayat setoran lunas dibaca per halaman agar tidak menumpuk tanpa batas. */
+export async function fetchSettledHistoryPageAction(page = 1, pageSize = 25) {
+  await requireAdminSession()
+  try {
+    const repo = await import('@/db/adminRepository')
+    const data = await repo.fetchAdminSettledHistoryPage(page, pageSize)
+    return { success: true, data }
+  } catch (error: any) {
+    console.error('fetchSettledHistoryPageAction failed:', error)
+    return {
+      success: false,
+      error: error?.message || 'Gagal memuat riwayat setoran.',
+    }
+  }
+}
+
+/** Ulasan dibaca per halaman; jumlah total dipakai untuk label tab. */
+export async function fetchReviewsPageAction(page = 1, pageSize = 25) {
+  await requireAdminSession()
+  try {
+    const repo = await import('@/db/adminRepository')
+    const data = await repo.fetchAdminReviewsPage(page, pageSize)
+    return { success: true, data }
+  } catch (error: any) {
+    console.error('fetchReviewsPageAction failed:', error)
+    return {
+      success: false,
+      error: error?.message || 'Gagal memuat ulasan.',
+    }
+  }
+}
+
+/**
+ * Satu halaman daftar pesanan. Saringan dikirim ke SQL, jadi jumlah baris yang
+ * dikirim ke browser terbatas sementara angka ringkasan tetap utuh.
+ */
+export async function fetchOrdersPageAction(query: {
+  page?: number
+  pageSize?: number
+  statusFilter?: string
+  periodFilter?: 'all' | 'today' | 'week' | 'month'
+  selectedMonth?: string
+  search?: string
+  hideTestOrders?: boolean
+  sopStuckWarningHours?: number
+}) {
+  await requireAdminSession()
+  try {
+    const repo = await import('@/db/adminRepository')
+    const data = await repo.fetchAdminOrdersPage(query)
+    return { success: true, data }
+  } catch (error: any) {
+    console.error('fetchOrdersPageAction failed:', error)
+    return { success: false, error: error?.message || 'Gagal memuat daftar pesanan.' }
+  }
+}
+
+/** Angka kartu KPI dihitung di SQL, bukan dari seluruh riwayat pesanan. */
+export async function fetchOrderSummaryAction(sop: {
+  sopStuckWarningHours?: number
+  sopPendingCancelHours?: number
+  sopDeliveredCompleteHours?: number
+  sopProcessingCancelHours?: number
+  sopQrisTimeoutMinutes?: number
+}) {
+  await requireAdminSession()
+  try {
+    const repo = await import('@/db/adminRepository')
+    const data = await repo.fetchAdminOrderSummary(sop)
+    return { success: true, data }
+  } catch (error: any) {
+    console.error('fetchOrderSummaryAction failed:', error)
+    return { success: false, error: error?.message || 'Gagal memuat ringkasan pesanan.' }
   }
 }
 

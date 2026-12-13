@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import {
   ShoppingBag,
   Wrench,
@@ -12,6 +12,7 @@ import {
   Star,
   Percent,
   X,
+  Search,
 } from 'lucide-react'
 import {
   saveProduct,
@@ -21,6 +22,7 @@ import {
   uploadAdminImage,
 } from '@/app/actions/admin'
 import { filterCategoriesForForm, resolveCategoryTargetType } from '@/lib/categories'
+import { matchQuery } from '@/lib/listFilter'
 
 interface AdminCatalogTabProps {
   products: any[]
@@ -38,12 +40,28 @@ export default function AdminCatalogTab({
   onRefresh,
 }: AdminCatalogTabProps) {
   const [subTab, setSubTab] = useState<'products' | 'services' | 'categories'>('products')
+  const [searchQuery, setSearchQuery] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
 
   const [productModal, setProductModal] = useState<any | null>(null)
   const [serviceModal, setServiceModal] = useState<any | null>(null)
   const [categoryModal, setCategoryModal] = useState<any | null>(null)
+
+  // Pencarian bersifat lokal: daftar produk/jasa/kategori sudah dimuat utuh,
+  // jadi filter di browser menghindari round-trip server tiap ketikan.
+  const visibleProducts = useMemo(
+    () => matchQuery(products, searchQuery, (p) => [p.name, p.vendorName]),
+    [products, searchQuery]
+  )
+  const visibleServices = useMemo(
+    () => matchQuery(services, searchQuery, (s) => [s.name, s.vendorName]),
+    [services, searchQuery]
+  )
+  const visibleCategories = useMemo(
+    () => matchQuery(categories, searchQuery, (c) => [c.name]),
+    [categories, searchQuery]
+  )
 
   const handleUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
@@ -129,6 +147,18 @@ export default function AdminCatalogTab({
           </button>
         </div>
 
+        <div className="relative w-full sm:w-72 shrink-0">
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--vibe-text-sub)]" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Cari produk, jasa, atau kategori..."
+            aria-label="Cari katalog"
+            className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-xs font-bold text-[var(--vibe-text-main)] outline-none focus:border-[var(--vibe-accent-1)] min-h-[38px]"
+          />
+        </div>
+
         {subTab === 'products' && (
           <button
             type="button"
@@ -200,9 +230,16 @@ export default function AdminCatalogTab({
       </div>
 
       {/* 1. PRODUCTS GRID */}
-      {subTab === 'products' && (
+      {subTab === 'products' && visibleProducts.length === 0 && (
+        <p className="text-sm font-bold text-[var(--vibe-text-sub)]">
+          {searchQuery.trim()
+            ? `Tidak ada produk yang cocok dengan “${searchQuery.trim()}”.`
+            : 'Belum ada produk. Tekan “Tambah Produk” untuk membuat yang pertama.'}
+        </p>
+      )}
+      {subTab === 'products' && visibleProducts.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {products.map((p) => (
+          {visibleProducts.map((p) => (
             <div
               key={p._id}
               className="bg-[var(--vibe-surface)] p-4 rounded-2xl border border-[var(--vibe-border)] flex flex-col justify-between gap-3"
@@ -278,9 +315,16 @@ export default function AdminCatalogTab({
       )}
 
       {/* 2. SERVICES GRID */}
-      {subTab === 'services' && (
+      {subTab === 'services' && visibleServices.length === 0 && (
+        <p className="text-sm font-bold text-[var(--vibe-text-sub)]">
+          {searchQuery.trim()
+            ? `Tidak ada jasa yang cocok dengan “${searchQuery.trim()}”.`
+            : 'Belum ada jasa. Tekan “Tambah Jasa” untuk membuat yang pertama.'}
+        </p>
+      )}
+      {subTab === 'services' && visibleServices.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {services.map((s) => (
+          {visibleServices.map((s) => (
             <div
               key={s._id}
               className="bg-[var(--vibe-surface)] p-4 rounded-2xl border border-[var(--vibe-border)] flex flex-col justify-between gap-3"
@@ -337,9 +381,16 @@ export default function AdminCatalogTab({
       )}
 
       {/* 3. CATEGORIES GRID */}
-      {subTab === 'categories' && (
+      {subTab === 'categories' && visibleCategories.length === 0 && (
+        <p className="text-sm font-bold text-[var(--vibe-text-sub)]">
+          {searchQuery.trim()
+            ? `Tidak ada kategori yang cocok dengan “${searchQuery.trim()}”.`
+            : 'Belum ada kategori. Tekan “Tambah Kategori” untuk membuat yang pertama.'}
+        </p>
+      )}
+      {subTab === 'categories' && visibleCategories.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-          {categories.map((cat) => (
+          {visibleCategories.map((cat) => (
             <div
               key={cat._id}
               className="bg-[var(--vibe-surface)] p-4 rounded-2xl border border-[var(--vibe-border)] flex items-center justify-between gap-3"
