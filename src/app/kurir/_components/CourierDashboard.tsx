@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import RatingBadge from '@/components/RatingBadge'
+import ConfirmDialog from '@/components/ConfirmDialog'
 import {
   updateCourierStatus,
   getCourierOrders,
@@ -43,6 +44,12 @@ export default function CourierDashboard({ initialData, onLogout }: Props) {
   const [loading, setLoading] = useState(true)
   const [updating, setUpdating] = useState(false)
   const [success, setSuccess] = useState(false)
+  const [pendingAction, setPendingAction] = useState<{
+    orderNumber: string
+    status: string
+    label: string
+  } | null>(null)
+  const [actionError, setActionError] = useState('')
 
   useEffect(() => {
     fetchOrders()
@@ -71,16 +78,28 @@ export default function CourierDashboard({ initialData, onLogout }: Props) {
     setUpdating(false)
   }
 
-  const quickUpdateOrder = async (orderNumber: string, status: string, label: string) => {
-    if (!confirm(`Konfirmasi: ${label}?`)) return
+  const quickUpdateOrder = (orderNumber: string, status: string, label: string) => {
+    setPendingAction({ orderNumber, status, label })
+  }
+
+  const runPendingAction = async () => {
+    const action = pendingAction
+    setPendingAction(null)
+    if (!action) return
+    setUpdating(true)
     const res = await updateOrderStatus(
-      orderNumber,
-      status,
+      action.orderNumber,
+      action.status,
       `Diperbarui oleh Kurir (${initialData.name}) melalui portal`,
       initialData._id
     )
-    if (res.success) fetchOrders()
-    else alert(res.error || 'Gagal memperbarui pesanan.')
+    if (res.success) {
+      setActionError('')
+      fetchOrders()
+    } else {
+      setActionError(res.error || 'Gagal memperbarui pesanan.')
+    }
+    setUpdating(false)
   }
 
   return (
@@ -109,6 +128,13 @@ export default function CourierDashboard({ initialData, onLogout }: Props) {
             </button>
           </div>
         </div>
+
+        {actionError && (
+          <div className="mb-6 p-4 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs font-bold flex items-start gap-2.5">
+            <AlertTriangle className="w-5 h-5 flex-shrink-0 mt-0.5" />
+            <span>{actionError}</span>
+          </div>
+        )}
 
         {/* Ringkasan Kas & Upah Harian */}
         {finance && (
@@ -587,6 +613,16 @@ export default function CourierDashboard({ initialData, onLogout }: Props) {
           </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(pendingAction)}
+        title="Konfirmasi Tindakan"
+        message={pendingAction?.label ? `${pendingAction.label}?` : ''}
+        confirmLabel="Ya, lanjutkan"
+        cancelLabel="Batal"
+        onConfirm={runPendingAction}
+        onCancel={() => setPendingAction(null)}
+      />
     </div>
   )
 }
