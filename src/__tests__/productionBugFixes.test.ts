@@ -10,13 +10,59 @@ import {
   isOrderLockingCourier,
   findCourierBlockingOrder,
   getCourierBusyOrderMap,
-  pickNextRoundRobinCourier,
 } from '@/lib/courierAssigner'
+import { pickNextRoundRobinCourierSql } from '@/db/orderRepository'
 import { sanitizeSlug, normalizeSlugSegments } from '@/lib/slug'
 import {
   sendWhatsAppNotification,
   __resetWhatsAppStateForTesting,
 } from '@/lib/whatsapp'
+
+/**
+ * `pickNextRoundRobinCourierSql` membaca DB lewat `db` dari `@/db`. Diisi tiap
+ * tes lewat `seedRoundRobin()` di bawah; mock di bawah hanya menyajikannya.
+ */
+const roundRobinState = vi.hoisted(() => ({
+  couriers: [] as any[],
+  orderQueries: [] as any[][],
+  orderQueryIndex: 0,
+}))
+
+vi.mock('@/db', async () => {
+  const { couriers: courierTable, orders: orderTable } = await import('@/db/schema')
+
+  const buildQuery = (table: any) => {
+    const query: any = {
+      where: () => query,
+      limit: () => query,
+      then: (resolve: any, reject: any) => {
+        let rows: any[] = []
+        if (table === courierTable) {
+          rows = roundRobinState.couriers
+        } else if (table === orderTable) {
+          rows = roundRobinState.orderQueries[roundRobinState.orderQueryIndex++] ?? []
+        }
+        return Promise.resolve(rows).then(resolve, reject)
+      },
+    }
+    return query
+  }
+
+  return {
+    db: {
+      select: () => ({ from: buildQuery }),
+      // Klaim CAS selalu menang supaya jalur pemilihan yang diuji tercapai.
+      execute: async () => ({ affectedRows: 1 }),
+      update: () => ({ set: () => ({ where: async () => undefined }) }),
+    },
+  }
+})
+
+function seedRoundRobin(couriers: any[], orderQueries: any[][]) {
+  roundRobinState.couriers = couriers
+  roundRobinState.orderQueries = orderQueries
+  roundRobinState.orderQueryIndex = 0
+}
 
 describe('Production Bug-Fix Regression Helpers', () => {
   beforeEach(() => {
@@ -198,46 +244,53 @@ describe('Production Bug-Fix Regression Helpers', () => {
     expect(getCourierBusyOrderMap(mockOrders).has('c-busy')).toBe(true)
     expect(getCourierBusyOrderMap(mockOrders).has('c-free')).toBe(false)
 
-    const mockClient: any = {
-      fetch: vi.fn(async (query: string) => {
-        if (query.includes('_type == "courier"')) {
-          return [
-            {
-              _id: 'c-busy',
-              name: 'Kurir Sibuk',
-              phone: '62811111111',
-              isActive: true,
-              status: 'active',
-              lastAssignedAt: '2026-12-01T00:00:00.000Z',
-            },
-            {
-              _id: 'c-free',
-              name: 'Kurir Kosong',
-              phone: '62822222222',
-              isActive: true,
-              status: 'active',
-              lastAssignedAt: '2026-12-08T00:00:00.000Z',
-            },
-          ]
-        }
-        return mockOrders
-      }),
-      patch: vi.fn(() => ({
-        set: () => ({ commit: async () => ({}) }),
-      })),
-    }
+    // Baris yang dikembalikan mock sudah melalui filter SQL `activeOrders`,
+    // jadi hanya pesanan yang benar-benar mengunci yang ikut dikirim.
+    const busyCouriers = [
+      {
+        id: 'c-busy',
+        name: 'Kurir Sibuk',
+        phone: '62811111111',
+        isActive: true,
+        status: 'active',
+        lastAssignedAt: '2026-12-01T00:00:00.000Z',
+      },
+      {
+        id: 'c-free',
+        name: 'Kurir Kosong',
+        phone: '62822222222',
+        isActive: true,
+        status: 'active',
+        lastAssignedAt: '2026-12-08T00:00:00.000Z',
+      },
+    ]
+    const lockingOrders = [
+      [
+        {
+          id: 1,
+          orderNumber: 'ORD-ACT1',
+          status: 'delivering',
+          orderCategory: 'product',
+          courierId: 'c-busy',
+        },
+      ],
+    ]
+    const seedBusyScenario = () => seedRoundRobin(busyCouriers, lockingOrders)
 
     // Even with oldest lastAssignedAt, busy courier is skipped by Round-Robin
-    const rr1 = await pickNextRoundRobinCourier(mockClient, [])
+    seedBusyScenario()
+    const rr1 = await pickNextRoundRobinCourierSql([])
     expect(rr1.courier?._id).toBe('c-free')
     expect(rr1.busyCount).toBe(1)
 
     // When only busy courier remains (idle courier excluded), Round-Robin returns null
-    const rr2 = await pickNextRoundRobinCourier(mockClient, ['c-free'])
+    seedBusyScenario()
+    const rr2 = await pickNextRoundRobinCourierSql(['c-free'])
     expect(rr2.courier).toBeNull()
 
     // Explicit Admin override still allows selecting busy courier when conscious
-    const rrAdmin = await pickNextRoundRobinCourier(mockClient, [], 'c-busy')
+    seedBusyScenario()
+    const rrAdmin = await pickNextRoundRobinCourierSql([], 'c-busy')
     expect(rrAdmin.courier?._id).toBe('c-busy')
   })
 
@@ -263,7 +316,7 @@ describe('Production Bug-Fix Regression Helpers', () => {
 
     const couriers = [
       {
-        _id: 'c-near-many',
+        id: 'c-near-many',
         name: 'Dekat Banyak Order',
         phone: '62811111111',
         dusun: 'Banjararjo', // ~0 km from vendor
@@ -274,7 +327,7 @@ describe('Production Bug-Fix Regression Helpers', () => {
         lastAssignedAt: '2026-12-09T04:00:00.000Z',
       },
       {
-        _id: 'c-near-few',
+        id: 'c-near-few',
         name: 'Dekat Order Sedikit',
         phone: '62822222222',
         dusun: 'Glagahombo', // ~0.8 km road from Banjararjo (still <= 1.5km)
@@ -285,7 +338,7 @@ describe('Production Bug-Fix Regression Helpers', () => {
         lastAssignedAt: '2026-12-09T04:10:00.000Z',
       },
       {
-        _id: 'c-far-nearest',
+        id: 'c-far-nearest',
         name: 'Luar Radius Lebih Dekat',
         phone: '62833333333',
         dusun: 'Wonokerto', // ~1.5+ km
@@ -296,7 +349,7 @@ describe('Production Bug-Fix Regression Helpers', () => {
         lastAssignedAt: '2026-12-09T04:20:00.000Z',
       },
       {
-        _id: 'c-k5-idle-yesterday',
+        id: 'c-k5-idle-yesterday',
         name: 'Kurir K5 Kemarin',
         phone: '62844444444',
         dusun: 'Banjararjo',
@@ -316,16 +369,10 @@ describe('Production Bug-Fix Regression Helpers', () => {
       { courierId: 'c-k5-idle-yesterday', status: 'completed', completedAt: '2026-12-09T01:30:00.000Z' },
     ]
 
-    const mockClient: any = {
-      fetch: vi.fn(async (query: string) => {
-        if (query.includes('_type == "courier"')) return couriers
-        if (query.includes('status == "completed"')) return day1Completed
-        return []
-      }),
-      patch: vi.fn(() => ({
-        set: () => ({ commit: async () => ({}) }),
-      })),
-    }
+    // Urutan kueri orders mengikuti `pickNextRoundRobinCourierSql`:
+    // [0] pesanan aktif yang mengunci kurir, [1] pesanan selesai hari ini.
+    const seedFairness = (completed: any[]) =>
+      seedRoundRobin(couriers, [[], completed])
 
     const vendorOpts = {
       vendorPoints: [{ address: 'Banjarharjo RT 03/15' }],
@@ -333,12 +380,13 @@ describe('Production Bug-Fix Regression Helpers', () => {
     }
 
     // In Lapis 1 (<= 1.5km), c-near-few (1 order) beats c-near-many & c-k5 (2 orders each)
-    const pick1 = await pickNextRoundRobinCourier(mockClient, [], undefined, vendorOpts)
+    seedFairness(day1Completed)
+    const pick1 = await pickNextRoundRobinCourierSql([], undefined, vendorOpts)
     expect(pick1.courier?._id).toBe('c-near-few')
 
     // If all Lapis 1 couriers are excluded/busy, expands to Lapis 2 outside radius
-    const pickOuter = await pickNextRoundRobinCourier(
-      mockClient,
+    seedFairness(day1Completed)
+    const pickOuter = await pickNextRoundRobinCourierSql(
       ['c-near-many', 'c-near-few', 'c-k5-idle-yesterday'],
       undefined,
       vendorOpts
@@ -346,7 +394,8 @@ describe('Production Bug-Fix Regression Helpers', () => {
     expect(pickOuter.courier?._id).toBe('c-far-nearest')
 
     // Next day (day2Ms): todayCompletedCount resets to 0 for everyone -> oldest lastAssignedAt (c-k5) goes first
-    const pickDay2 = await pickNextRoundRobinCourier(mockClient, [], undefined, {
+    seedFairness(day1Completed)
+    const pickDay2 = await pickNextRoundRobinCourierSql([], undefined, {
       vendorPoints: [{ address: 'Banjarharjo RT 03/15' }],
       nowMs: day2Ms,
     })

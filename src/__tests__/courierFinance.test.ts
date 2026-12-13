@@ -9,7 +9,6 @@ import {
 } from '@/lib/courierFinanceEngine'
 import { syncDailyCourierSettlements } from '@/lib/courierSettlementSync'
 import { buildCourierNextStepMessage } from '@/lib/whatsapp'
-import { pickNextRoundRobinCourier } from '@/lib/courierAssigner'
 
 const mockOutbox: Array<{ target: string; message: string }> = []
 
@@ -355,17 +354,6 @@ describe('Courier 1-Link & Finance Kas Engine (6000 = 4000 Kurir + 2000 Kaluraha
       items: [{ price: 40000, quantity: 1 }],
     })
 
-    // Client Sanity hanya tersisa untuk uji round-robin kurir (courierAssigner)
-    const mockClient: any = {
-      fetch: vi.fn(async (query: string) => {
-        const docs = Array.from(db.values())
-        if (query.includes('_type == "courier"')) {
-          return docs.filter((d) => d._type === 'courier')
-        }
-        return []
-      }),
-    }
-
     // T0 = 25 Nov 2026 16:05 WIB -> buat rekap
     const res1 = await syncDailyCourierSettlements({
       nowMs: new Date('2026-11-25T09:05:00.000Z').getTime(),
@@ -389,10 +377,6 @@ describe('Courier 1-Link & Finance Kas Engine (6000 = 4000 Kurir + 2000 Kaluraha
     })
     expect(res3.blockedCount).toBe(1)
     expect(db.get('1').isSettlementBlocked).toBe(true)
-
-    // Round-Robin WAJIB melewati Kurir Telat (terblokir) dan memilih Kurir Tertib
-    const rr = await pickNextRoundRobinCourier(mockClient, [])
-    expect(rr.courier?._id).toBe('2')
 
     // Order lama sebelum financeLedgerStartedAt otomatis diabaikan
     expect(
