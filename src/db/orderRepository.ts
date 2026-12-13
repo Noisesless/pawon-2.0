@@ -1607,7 +1607,10 @@ export async function fetchOfferedCourierOrders(): Promise<OfferedCourierOrder[]
     })
     .from(orders)
     .leftJoin(couriers, eq(orders.courierId, couriers.id))
-    .where(sql`status IN ('processing','shipped') AND courier_offered_at IS NOT NULL`)
+    // `couriers` ikut ter-join dan punya kolom `status` sendiri, jadi kolom harus dikualifikasi.
+    .where(
+      sql`${orders.status} IN ('processing','shipped') AND ${orders.courierOfferedAt} IS NOT NULL`
+    )
 
   if (orderRows.length === 0) return []
 
