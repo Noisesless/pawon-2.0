@@ -4,6 +4,7 @@ import "./globals.css";
 import Navbar from "@/components/Navbar";
 import { CartProvider } from "@/context/CartContext";
 import PwaInstallToast from "@/components/PwaInstallToast";
+import InstallGuideDialog from "@/components/InstallGuideDialog";
 import OutOfServiceBanner from "@/components/OutOfServiceBanner";
 import Link from "next/link";
 import Image from "next/image";
@@ -222,6 +223,9 @@ export default async function RootLayout({
                           <BookOpen className="w-4 h-4 shrink-0" />
                           <span>Panduan Kurir</span>
                         </Link>
+                      </li>
+                      <li>
+                        <InstallGuideDialog />
                       </li>
                       <li className="pt-6">
                         <a 
