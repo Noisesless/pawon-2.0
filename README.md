@@ -27,7 +27,7 @@
 ### Portal Mandiri, Sesi 14 Hari & Adaptive Mobile (PWA)
 - **Portal Penjual (`/lapak`) & Portal Kurir (`/kurir`)**: Latar login gambar hero (`/hero.jpg`), login WA (`08`/`628`) + PIN sesi persisten 14 hari, tombol **Kembali ke Beranda**, ringkasan **Riwayat Hari Ini**, manajemen produk/jasa, serta info kendaraan/foto/alamat kurir.
 - **Auto-Login Riwayat Pembeli (`/track`)**: Sesi 14 hari otomatis tersimpan saat checkout sehingga riwayat pesanan langsung tampil pada perangkat yang sama.
-- **Adaptive Mobile & PWA (`public/sw.js`, `manifest.json`)**: Middleware rewrite ke `/mobile/*`, BottomNav 5 tab, akses cepat portal, dukungan instalasi Android & iOS Safari (`apple-touch-icon.png` 180×180, panduan Share -> Add to Home Screen), serta penyajian gambar upload dinamis (`/uploads/[filename]`).
+- **Adaptive Mobile & PWA (`public/sw.js`, `manifest.json`)**: Middleware rewrite ke `/mobile/*`, BottomNav 5 tab, akses cepat portal, dukungan instalasi Android & iOS/iPadOS (panduan manual langsung tampil di iOS tanpa timer/supresi + tautan permanen **Cara Pasang Aplikasi** di footer, `apple-touch-icon.png` 180×180), serta penyajian gambar upload dinamis (`/uploads/[filename]`).
 
 ---
 
@@ -37,8 +37,8 @@
 - **Database**: MariaDB/MySQL + [Drizzle ORM](https://orm.drizzle.team/) + `mysql2` (`src/db/schema.ts`, 17 tabel) — migrasi dari Sanity selesai penuh Fase 0–4 (ADR-008): katalog, checkout, worker SOP & keuangan, Admin Center, portal kurir/vendor, sitemap
 - **Styling**: [Tailwind CSS v4](https://tailwindcss.com/) (`--vibe-*` tokens & Android 3M `--bp-android-*`)
 - **UI, Peta & QR**: [Lucide React](https://lucide.dev/) (0 raw emoji UI), [Leaflet](https://leafletjs.com/), [`qrcode.react`](https://www.npmjs.com/package/qrcode.react)
-- **Testing**: [Vitest v4](https://vitest.dev/) & React Testing Library (90 uji unit + harness E2E live `npm run test:e2e` yang menguji DB & gateway WA nyata)
-- **WhatsApp Gateway**: Fonnte API (teks bersih tanpa emoji UI, jeda acak `delay: '2-5'` detik anti-ban; log progres admin di-gate `is_admin_wa_log_enabled` untuk menghemat kuota — default nonaktif)
+- **Testing**: [Vitest v4](https://vitest.dev/) & React Testing Library (91 uji unit + harness E2E live `npm run test:e2e` yang menguji DB & gateway WA nyata)
+- **WhatsApp Gateway**: Fonnte API (teks bersih tanpa emoji UI, jeda acak `delay: '2-5'` detik anti-ban; pesan order menyertakan titik GPS tujuan sebagai tautan maps bila koordinat tersedia; log progres admin di-gate `is_admin_wa_log_enabled` untuk menghemat kuota — default nonaktif)
 - **Deployment**: Ubuntu VPS (CloudPanel + Nginx Reverse Proxy + PM2)
 
 ---
@@ -50,7 +50,7 @@
 3. [Spesifikasi API & Server Actions](.docs/api-spec.md) — Endpoint `/api/*`, library engines, & seluruh Server Actions.
 4. [Skema Database](.docs/database.md) — Skema MySQL/Drizzle (17 tabel) & ERD dokumen Sanity legacy.
 5. [Peta Rute & Middleware](.docs/routes.md) — Rute desktop, subpath `/mobile/*`, cron endpoint, & `instrumentation.ts`.
-6. [Tinjauan Kualitas Kode](.docs/quality_review.md) — Hasil `tsc`, Vitest (19 berkas / 90 uji unit + 21 uji E2E), pengamanan endpoint, & catatan modernisasi Next.js 16.
+6. [Tinjauan Kualitas Kode](.docs/quality_review.md) — Hasil `tsc`, Vitest (19 berkas / 91 uji unit + 21 uji E2E), pengamanan endpoint, & catatan modernisasi Next.js 16.
 7. [Graf Dependensi](.docs/dependency-graph.md) — Modul inti dan peta keterikatan komponen.
 8. [Panduan Deployment](.docs/deployment.md) — Mapping env public-safe, worker SOP produksi, & prosedur rollback.
 9. [Pelacak Isu Teknis](.docs/issues.md) — Isu terbuka (`ISS-*`) & riwayat penyelesaian terkini.
@@ -122,7 +122,7 @@ git tag -a v2.1 -m "..." && git push origin v2.1
 
 ## Verifikasi & Pengetesan (2026-12-14)
 
-- **Unit test**: 89/89 lulus (19 berkas, `npx vitest run`).
+- **Unit test**: 91/91 lulus (19 berkas, `npx vitest run`).
 - **E2E live** (DB MariaDB nyata + gateway WA Fonnte nyata, data uji Toko/Kurir/Produk Dev Test + vendor Banjararjo/Dukuh): 21/21 lulus — alur COD lengkap (checkout → antrean kurir → selesai), QRIS (pending → paid → kurir ditugaskan, double-confirm ditolak), batal jual (COD & QRIS `refund_pending`), anti-stale magic link, round-robin kurir, perhitungan jarak ongkir, pembatalan sebagian per toko (IDOR, idempoten, rollback ACID, refund kumulatif), dan rute HTTP dev. Dijalankan dengan:
   ```bash
   npm run test:e2e

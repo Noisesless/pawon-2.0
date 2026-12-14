@@ -38,7 +38,7 @@
 | `src/instrumentation.ts` | `orderSopEngine.ts`, `courierSettlementSync.ts` | Next.js Runtime Startup | **Sedang** | Interval `1m` (skip kurir & QRIS 20m timeout), `5m` (setoran `16:00 WIB`), `10m` (SOP umum) pada `NODE_ENV=production`. |
 | `src/components/DynamicQrisCard.tsx` | `qrisEngine.ts`, `qrcode.react` | `/checkout`, `/mobile/checkout`, `TrackQrisPaymentBox.tsx` | **Sedang** | Render QRIS dinamis, countdown `expiresAt` server-accurate, & ekspor kartu PNG. |
 | `src/components/TrackQrisPaymentBox.tsx` | `DynamicQrisCard.tsx`, `order.ts` | `/track/[orderNumber]`, `/mobile/track/[orderNumber]` | **Sedang** | Menampilkan QRIS belum bayar pada link WA + auto-poll 4 detik & `router.refresh()`. |
-| `src/components/PwaInstallToast.tsx` | Browser PWA Events | `src/app/layout.tsx` | **Rendah** | Toast pasang aplikasi HP dengan preview `/pwa-toast.png`. |
+| `src/components/PwaInstallToast.tsx` | `src/lib/pwaInstall.ts` (pure TS) | `src/app/layout.tsx` | **Rendah** | Toast pasang aplikasi HP; iOS/iPadOS mendapat panduan manual langsung (tanpa timer/supresi) alih-alih tombol `beforeinstallprompt` yang tidak pernah ditembakkan di sana. |
 | `src/components/OutOfServiceBanner.tsx` | `order.ts` (`getPublicPaymentSettings`) | `src/app/layout.tsx` | **Sedang** | Banner & toast *Out of Service* saat `isMaintenance` aktif / di luar jam operasional. |
 | `src/app/actions/reviews.ts` & `OrderReviewForm.tsx` | `orderRepository.ts`, `admin.ts` | `/track/[orderNumber]`, `/vendor/[slug]`, `/admin` | **Sedang** | Simpan & moderasi bintang 1–5 + ulasan toko/kurir serta agregasi cache `ratingAvg`. |
 | `src/lib/partialCancel.ts` | `shippingCalculator.ts` (pure TS, tanpa DB) | `orderRepository.ts`, `admin.ts`, `vendor-portal.ts`, `AdminOrdersTab.tsx`, test | **Tinggi** | `computePartialCancel` (inti pembatalan sebagian) & `resolveRefundDue` (satu-satunya sumber nominal refund). Client-safe — tidak menarik mysql2. |
@@ -51,6 +51,7 @@
 ## 3. Leaf & Verification Files
 
 - `src/app/uploads/[filename]/route.ts` (dynamic runtime media handler untuk `public/uploads/*`)
+- `src/components/InstallGuideDialog.tsx` (dialog permanen panduan instalasi PWA — iOS/Android/APK — dipanggil dari footer `layout.tsx`)
 - `src/app/api/version/route.ts`, `src/app/api/debug-couriers/route.ts`
 - `src/app/manual/{admin,kurir,pembeli,penjual}/page.tsx`
 - `src/app/info/page.tsx` & `[slug]/page.tsx`

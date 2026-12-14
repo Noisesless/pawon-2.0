@@ -1,7 +1,7 @@
 # Pelacak Isu & Catatan Teknis (Issues Tracker)
 
 **Pasar Warga Pondokrejo — Pelacakan Masalah, Bug, & Riwayat Penyelesaian**
-*Terakhir disinkronkan: 2026-12-14 (ISS-041 upload runtime production & ISS-042 PWA iOS + rebrand)*
+*Terakhir disinkronkan: 2026-12-14 (ISS-045 unifikasi zona waktu DB ke UTC; ISS-043 PWA iOS; ISS-044 GPS WA)*
 
 ---
 
@@ -42,6 +42,27 @@
 ---
 
 ## RESOLVED ISSUES (Terbaru — FIFO Ringkas)
+
+### [ISS-045] Zona Waktu DB Campur: `created_at` UTC vs `updated_at` WIB dalam Baris yang Sama
+- **Status**: RESOLVED (2026-12-14 — verifikasi: `tsc` 0 error, 91 tes lulus, build & gate PASS)
+- **Komponen**: `src/db/index.ts`, `src/lib/courierFinanceEngine.ts`, `src/db/adminRepository.ts`, `src/__tests__/productionBugFixes.test.ts`
+- **Deskripsi**: Fakta lapangan (order `ORD-C2H2YZ49N`, dibuat 18.54 WIB) menunjukkan `created_at` tersimpan 11.54 (dinding UTC) sedangkan `updated_at` tersimpan dinding WIB — satu baris dua zona. Akar masalah: mapper `datetime` drizzle-orm selalu mengonversi `Date` → `toISOString()` (UTC) dan mengabaikan opsi `timezone '+07:00'` mysql2, sementara parameter raw SQL (`${new Date()}`) justru memakai zona koneksi (WIB). Akibat: filter periode admin (ISS-040) meleset 7 jam, deteksi order tersangkut (`NOW()` zona server vs data UTC) salah, dan tampilan `updated_at` bergeser.
+- **Solusi**: seragamkan ke **UTC wall-clock** — `DB_TIMEZONE='Z'` (parameter raw SQL ikut UTC), `wibPeriodStart` → `utcPeriodStart` (batas dikonversi −7 jam), `NOW()` → `UTC_TIMESTAMP()` di query stuck-order. Konversi WIB hanya di lapisan tampilan. Data historis `updated_at` yang campur dibiarkan (noise audit), tulis baru sudah konsisten.
+- **Verifikasi**: tes `utcPeriodStart` diperbarui (batas UTC wall-clock); suite 91/91; `tsc` 0 error; build & gate PASS.
+
+### [ISS-044] Titik GPS Tujuan Tidak Dikirim ke Pesan WA Admin & Kurir
+- **Status**: RESOLVED (2026-12-14 — verifikasi: `tsc` 0 error, 91 tes lulus, build & gate PASS)
+- **Komponen**: `src/lib/whatsapp.ts` (`formatOrderMessage`, `buildCourierOfferMessage`, `buildCourierNextStepMessage`), `src/app/actions/{order,admin}.ts`, `src/db/{orderRepository,adminRepository}.ts`, `src/lib/orderSopEngine.ts`
+- **Deskripsi**: Permintaan klien — pesan WA admin/kurir kurang nomor telepon pembeli (sudah ada), ciri/patokan & alamat (sudah ada), dan titik GPS (belum terkirim). Koordinat tujuan sudah tersimpan di `orders.destination_lat/lng` sejak checkout, tetapi tidak pernah disisipkan ke pesan WA.
+- **Solusi**: `formatOrderMessage` & seluruh builder pesan kurir menerima parameter `destination` dan menyisipkan baris `Titik GPS : https://maps.google.com/?q=lat,lng` hanya bila koordinat valid; jalur data koordinat dibuka di `fetchLifecycleOrder`, `fetchOfferedCourierOrders`, `fetchUnassignedCourierOrders`, dan `fetchAdminOrderForAction` sehingga semua alur (penawaran kurir, pengingat, langkah accepted/shipped/delivering, penugasan admin, sweep SOP) ikut terkirim.
+- **Verifikasi**: tes `detectPwaInstallPlatform` + suite lengkap 91/91; `tsc` 0 error; eslint file tersentuh 0 error; `npm run build` sukses; `verify-gate.sh --fix` PASSED.
+
+### [ISS-043] Instalasi PWA iOS Belum Efektif (hanya tombol unduh, panduan tidak muncul)
+- **Status**: RESOLVED (2026-12-14 — verifikasi: `tsc` 0 error, 91 tes lulus, build & gate PASS)
+- **Komponen**: `src/lib/pwaInstall.ts` (baru), `src/components/PwaInstallToast.tsx` (tulis ulang), `src/components/InstallGuideDialog.tsx` (baru), `src/app/layout.tsx`, `src/__tests__/productionBugFixes.test.ts`
+- **Deskripsi**: Safari iOS/iPadOS tidak pernah menembakkan `beforeinstallprompt`, sehingga toast lama (yang bergantung event + timer 1,5 detik + supresi 7 hari) membuat panduan instalasi tidak pernah tampil di iOS — pengguna hanya melihat tombol "Unduh" yang mati.
+- **Solusi**: deteksi platform terpusat `detectPwaInstallPlatform` (mencakup iPadOS modern `MacIntel`+`maxTouchPoints` dan WebView in-app FB/IG/WhatsApp); di iOS panduan langsung tampil tanpa timer, tanpa tombol tutup, dan tanpa supresi 7 hari; ditambah tautan permanen **Cara Pasang Aplikasi** (`InstallGuideDialog`) di footer sebagai jalur panduan yang tidak bisa hilang.
+- **Verifikasi**: tes deteksi platform (iOS Safari, iPadOS, WebView, Chrome Android, Safari desktop) di `productionBugFixes.test.ts`; suite 91/91; `tsc` 0 error; build & gate PASS.
 
 ### [ISS-042] Instalasi PWA iOS & Rebranding Logo/Warna Merah PAWON
 - **Status**: RESOLVED (2026-12-14, commit `906b89b`)
