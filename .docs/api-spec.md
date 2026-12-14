@@ -1,7 +1,7 @@
 # Spesifikasi API & Server Actions PAWON
 
 **Pasar Warga Pondokrejo — Integrasi Endpoint, Engine, & Logika Server**
-*Terakhir disinkronkan: 2026-12-12 (Pembatalan sebagian per toko + refund kumulatif)*
+*Terakhir disinkronkan: 2026-12-14 (Dynamic media `/uploads/[filename]` & validasi upload `SP-008`)*
 
 Aplikasi PAWON mengombinasikan **REST Route Handlers** (diagnostik & cron worker), **Core Library Engines** (`src/lib/*`), dan **Next.js Server Actions** (`'use server'`).
 
@@ -11,6 +11,7 @@ Aplikasi PAWON mengombinasikan **REST Route Handlers** (diagnostik & cron worker
 
 | Endpoint | File | Akses | Deskripsi |
 |---|---|---|---|
+| `GET /uploads/[filename]` | `src/app/uploads/[filename]/route.ts` | Publik (validasi nama & ekstensi) | Menyajikan aset `public/uploads/*` secara dinamis di runtime (`force-dynamic`, anti path-traversal, MIME gambar, `Cache-Control: immutable`). |
 | `GET /api/version` | `src/app/api/version/route.ts` | Publik | Status aplikasi, versi runtime, dan timestamp anti-cache. |
 | `GET /api/debug-couriers` | `src/app/api/debug-couriers/route.ts` | Dev-only + `CRON_SECRET` (`404` di production) | Diagnostik kurir aktif di lingkungan dev (diblokir di produksi). |
 | `GET /api/cron/order-sop` | `src/app/api/cron/order-sop/route.ts` | `CRON_SECRET` (`Bearer` / `?secret=`) | Eksekusi SOP SLA & timeout (`?dryRun=true`, `?force=true`). |

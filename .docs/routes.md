@@ -1,7 +1,7 @@
 # Peta Rute & Middleware PAWON
 
 **Pasar Warga Pondokrejo — Navigasi Halaman, API, & Device Routing**
-*Terakhir disinkronkan: 2026-12-12 (Fase 4 selesai — `/studio` dihapus, admin via `/admin`)*
+*Terakhir disinkronkan: 2026-12-14 (Penambahan dynamic runtime route `/uploads/[filename]` & PWA iOS)*
 
 ---
 
@@ -50,6 +50,7 @@
 |---|---|---|---|
 | `GET` | `/robots.txt` (`src/app/robots.ts`) | Publik | Blokir indeks mesin pencari pada `/admin`, `/studio`, `/api/`, `/kurir`, `/lapak`, `/cart`, `/checkout`, `/track`, `/order/`, `/mobile/` |
 | `GET` | `/sitemap.xml` (`src/app/sitemap.ts`) | Publik | Peta URL dinamis produk, jasa, UMKM, kabar, & inkubator |
+| `GET` | `/uploads/[filename]` (`src/app/uploads/[filename]/route.ts`) | Publik (validasi ekstensi & anti path-traversal) | Menyajikan file `public/uploads/*` secara dinamis di runtime agar upload baru langsung tampil tanpa restart PM2 |
 | `GET` | `/api/version` (`src/app/api/version/route.ts`) | Publik | Versi runtime & timestamp server |
 | `GET` | `/api/debug-couriers` (`src/app/api/debug-couriers/route.ts`) | Dev-only + `CRON_SECRET` (`404` di prod) | Diagnostik kurir aktif di lingkungan dev (terkunci di production) |
 | `GET` | `/api/cron/order-sop` (`src/app/api/cron/order-sop/route.ts`) | `CRON_SECRET` | Trigger eksternal `runOrderSopEvaluation()` |

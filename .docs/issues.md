@@ -1,7 +1,7 @@
 # Pelacak Isu & Catatan Teknis (Issues Tracker)
 
 **Pasar Warga Pondokrejo — Pelacakan Masalah, Bug, & Riwayat Penyelesaian**
-*Terakhir disinkronkan: 2026-12-14 (ISS-040 batas filter periode WIB; ISS-034 & ISS-030 dicatat sebagai keputusan user)*
+*Terakhir disinkronkan: 2026-12-14 (ISS-041 upload runtime production & ISS-042 PWA iOS + rebrand)*
 
 ---
 
@@ -42,6 +42,16 @@
 ---
 
 ## RESOLVED ISSUES (Terbaru — FIFO Ringkas)
+
+### [ISS-042] Instalasi PWA iOS & Rebranding Logo/Warna Merah PAWON
+- **Status**: RESOLVED (2026-12-14, commit `906b89b`)
+- **Komponen**: `src/app/layout.tsx`, `public/manifest.json`, `public/sw.js`, `public/apple-touch-icon.png`, `next.config.ts`, `src/components/PwaInstallToast.tsx`
+- **Deskripsi**: Next.js 16 hanya mencetak `mobile-web-app-capable` tanpa `apple-mobile-web-app-capable`, `apple-touch-icon` belum berukuran 180×180, dan `sw.js` belum melakukan pre-cache/offline fallback. Diperbaiki dengan tag Apple eksplisit, ikon 180×180, `sw.js` `pawon-v3`, header `/manifest.json` & `/sw.js`, panduan iOS Safari/iPadOS, serta rebranding Merah (`#dc2626`) + Navy (`#0a2240`) + `/logo-pawon.webp`.
+
+### [ISS-041] Gambar Upload Baru di Production Mengembalikan 404 Sebelum Restart PM2
+- **Status**: RESOLVED (2026-12-14, commit `e73dda6`, ter-deploy & terverifikasi di `nargaroth`)
+- **Komponen**: `src/app/uploads/[filename]/route.ts`, `src/app/actions/{admin,vendor,vendor-products}.ts`
+- **Deskripsi**: `next start` meng-cache daftar file statis `public/` saat startup, sehingga file yang diunggah saat runtime ke `public/uploads/` memicu HTTP 404. Diperbaiki dengan dynamic App Router handler `src/app/uploads/[filename]/route.ts` (`force-dynamic`) serta penambahan guard ukuran maks `5 MB` & whitelist MIME (`SP-008`).
 
 ### [ISS-040] Batas Filter Periode Admin Bergantung pada Zona Waktu Proses
 - **Status**: RESOLVED (2026-12-14, commit `166ab56`, ter-deploy ke produksi)

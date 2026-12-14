@@ -1,7 +1,7 @@
 # Arsitektur Sistem PAWON
 
 **Pasar Warga Pondokrejo — Platform Marketplace & Layanan Kalurahan**
-*Terakhir disinkronkan: 2026-12-12 (Pembatalan sebagian per toko + refund kumulatif)*
+*Terakhir disinkronkan: 2026-12-14 (Dynamic runtime uploads route, PWA iOS, & rebranding Merah/Navy)*
 
 Dokumen ini mendokumentasikan arsitektur teknis aplikasi **PAWON**, mencakup aliran data makro, alur pembayaran Dynamic QRIS EMVCo beserta timeout otomatis, automasi SOP pesanan (`instrumentation.ts` & cron), strategi multi-device (Desktop vs Mobile `/mobile/*` + PWA), integrasi WhatsApp Fonnte, serta sesi autentikasi 14 hari.
 
@@ -35,7 +35,7 @@ graph TD
     subgraph Backend ["Tier 3: Data & External Services"]
         MySQL[(MariaDB/MySQL — Drizzle ORM)]
         Fonnte[Fonnte API - WhatsApp Gateway]
-        Uploads[/public/uploads — aset self-host/]
+        Uploads[/public/uploads — aset self-host via /uploads/[filename]/]
     end
 
     Desktop --> MW

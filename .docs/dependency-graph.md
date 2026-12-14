@@ -1,7 +1,7 @@
 # Graf Dependensi & Analisis Dampak
 
 **Pasar Warga Pondokrejo — Peta Ketergantungan Modul & Komponen**
-*Terakhir disinkronkan: 2026-12-12 (menambah `partialCancel.ts`; modul `src/sanity/` sudah dihapus)*
+*Terakhir disinkronkan: 2026-12-14 (menambah `src/app/uploads/[filename]/route.ts`; 90 unit test)*
 
 ---
 
@@ -50,8 +50,9 @@
 
 ## 3. Leaf & Verification Files
 
+- `src/app/uploads/[filename]/route.ts` (dynamic runtime media handler untuk `public/uploads/*`)
 - `src/app/api/version/route.ts`, `src/app/api/debug-couriers/route.ts`
 - `src/app/manual/{admin,kurir,pembeli,penjual}/page.tsx`
 - `src/app/info/page.tsx` & `[slug]/page.tsx`
-- `src/__tests__/*.test.ts`, `src/app/actions/order.test.ts`, `src/components/Cart/AddToCartButton.test.tsx` (19 berkas unit / 89 test Vitest)
+- `src/__tests__/*.test.ts`, `src/app/actions/order.test.ts`, `src/components/Cart/AddToCartButton.test.tsx` (19 berkas unit / 90 test Vitest)
 - `src/__tests__/*.e2e.ts` (2 berkas / 21 test, dijalankan terpisah via `npm run test:e2e`)
