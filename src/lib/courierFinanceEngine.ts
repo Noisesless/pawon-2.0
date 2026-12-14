@@ -118,6 +118,27 @@ export function wibDateHourToIso(dateKey: string, hourWib: number): string {
 }
 
 /**
+ * Batas awal periode (WIB) sebagai literal `'YYYY-MM-DD HH:MM:SS'` untuk
+ * perbandingan kolom `datetime`. Kolom datetime MariaDB menyimpan dinding jam
+ * WIB (DB_TIMEZONE='+07:00'), jadi batas filter harus dihitung dari dinding jam
+ * WIB — memakai `new Date()` zona proses menggeser batas sampai 7 jam di host UTC.
+ */
+export function wibPeriodStart(
+  period: 'today' | 'week' | 'month',
+  nowMs: number
+): string {
+  const wib = getWibParts(nowMs)
+  if (period === 'month') return `${wib.dateKey.slice(0, 8)}01 00:00:00`
+  if (period === 'week') {
+    const [y, m, d] = wib.dateKey.split('-').map(Number)
+    const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay()
+    const back = dow === 0 ? 6 : dow - 1
+    return `${addDaysToDateKey(wib.dateKey, -back)} 00:00:00`
+  }
+  return `${wib.dateKey} 00:00:00`
+}
+
+/**
  * Menentukan periode buku harian (WIB) untuk pesanan selesai.
  * Pesanan selesai sebelum jam cutoff (default 16.00 WIB) masuk periode hari itu;
  * pesanan >= 16:00 WIB otomatis masuk buku periode esok hari.

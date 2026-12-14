@@ -24,6 +24,7 @@ import {
   services,
   vendors,
 } from '@/db/schema'
+import { wibPeriodStart } from '@/lib/courierFinanceEngine'
 
 const n = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v))
 const b = (v: unknown): boolean => !!v
@@ -75,14 +76,7 @@ function buildOrderListFilters(q: AdminOrderListQuery) {
   }
 
   if (q.periodFilter && q.periodFilter !== 'all') {
-    const now = new Date()
-    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-    if (q.periodFilter === 'week') {
-      const day = start.getDay() || 7
-      start.setDate(start.getDate() - day + 1)
-    }
-    if (q.periodFilter === 'month') start.setDate(1)
-    conditions.push(sql`${orders.createdAt} >= ${start}`)
+    conditions.push(sql`${orders.createdAt} >= ${wibPeriodStart(q.periodFilter, Date.now())}`)
   }
 
   if (q.selectedMonth && q.selectedMonth !== 'all') {

@@ -13,6 +13,7 @@ import {
 } from '@/lib/courierAssigner'
 import { pickNextRoundRobinCourierSql } from '@/db/orderRepository'
 import { sanitizeSlug, normalizeSlugSegments } from '@/lib/slug'
+import { wibPeriodStart } from '@/lib/courierFinanceEngine'
 import {
   sendWhatsAppNotification,
   __resetWhatsAppStateForTesting,
@@ -400,5 +401,27 @@ describe('Production Bug-Fix Regression Helpers', () => {
       nowMs: day2Ms,
     })
     expect(pickDay2.courier?._id).toBe('c-k5-idle-yesterday')
+  })
+
+  // ISS-040: `orders.created_at` disimpan sebagai dinding jam WIB (DB_TIMEZONE='+07:00'),
+  // jadi batas filter admin harus dihitung dari dinding jam WIB. Sebelum perbaikan,
+  // `new Date()` zona proses menggeser batas sampai 7 jam di host UTC.
+  it('ISS-040: batas periode filter admin dihitung dari dinding jam WIB', () => {
+    const originalTz = process.env.TZ
+    process.env.TZ = 'UTC'
+    try {
+      // 14 Des 2026 19:30 UTC = 15 Des 2026 02:30 WIB (Selasa)
+      const tuesdayMs = Date.parse('2026-12-14T19:30:00.000Z')
+      expect(wibPeriodStart('today', tuesdayMs)).toBe('2026-12-15 00:00:00')
+      expect(wibPeriodStart('week', tuesdayMs)).toBe('2026-12-14 00:00:00')
+      expect(wibPeriodStart('month', tuesdayMs)).toBe('2026-12-01 00:00:00')
+
+      // 20 Des 2026 02:00 WIB = 19 Des 2026 19:00 UTC (Minggu) -> minggu mulai Senin 14 Des
+      const sundayMs = Date.parse('2026-12-19T19:00:00.000Z')
+      expect(wibPeriodStart('today', sundayMs)).toBe('2026-12-20 00:00:00')
+      expect(wibPeriodStart('week', sundayMs)).toBe('2026-12-14 00:00:00')
+    } finally {
+      process.env.TZ = originalTz
+    }
   })
 })
