@@ -13,7 +13,8 @@ import {
 } from '@/lib/courierAssigner'
 import { pickNextRoundRobinCourierSql } from '@/db/orderRepository'
 import { sanitizeSlug, normalizeSlugSegments } from '@/lib/slug'
-import { wibPeriodStart } from '@/lib/courierFinanceEngine'
+import { utcPeriodStart } from '@/lib/courierFinanceEngine'
+import { detectPwaInstallPlatform } from '@/lib/pwaInstall'
 import {
   sendWhatsAppNotification,
   __resetWhatsAppStateForTesting,
@@ -403,25 +404,64 @@ describe('Production Bug-Fix Regression Helpers', () => {
     expect(pickDay2.courier?._id).toBe('c-k5-idle-yesterday')
   })
 
-  // ISS-040: `orders.created_at` disimpan sebagai dinding jam WIB (DB_TIMEZONE='+07:00'),
-  // jadi batas filter admin harus dihitung dari dinding jam WIB. Sebelum perbaikan,
-  // `new Date()` zona proses menggeser batas sampai 7 jam di host UTC.
-  it('ISS-040: batas periode filter admin dihitung dari dinding jam WIB', () => {
+  // ISS-045: `orders.created_at` disimpan sebagai dinding jam UTC (mapper drizzle
+  // selalu `toISOString()`; koneksi DB_TIMEZONE='Z'), jadi batas filter admin
+  // harus dikonversi −7 jam dari dinding jam WIB agar sezona dengan data.
+  it('ISS-045: batas periode filter admin dikonversi ke dinding jam UTC', () => {
     const originalTz = process.env.TZ
     process.env.TZ = 'UTC'
     try {
       // 14 Des 2026 19:30 UTC = 15 Des 2026 02:30 WIB (Selasa)
       const tuesdayMs = Date.parse('2026-12-14T19:30:00.000Z')
-      expect(wibPeriodStart('today', tuesdayMs)).toBe('2026-12-15 00:00:00')
-      expect(wibPeriodStart('week', tuesdayMs)).toBe('2026-12-14 00:00:00')
-      expect(wibPeriodStart('month', tuesdayMs)).toBe('2026-12-01 00:00:00')
+      expect(utcPeriodStart('today', tuesdayMs)).toBe('2026-12-14 17:00:00')
+      expect(utcPeriodStart('week', tuesdayMs)).toBe('2026-12-13 17:00:00')
+      expect(utcPeriodStart('month', tuesdayMs)).toBe('2026-11-30 17:00:00')
 
       // 20 Des 2026 02:00 WIB = 19 Des 2026 19:00 UTC (Minggu) -> minggu mulai Senin 14 Des
       const sundayMs = Date.parse('2026-12-19T19:00:00.000Z')
-      expect(wibPeriodStart('today', sundayMs)).toBe('2026-12-20 00:00:00')
-      expect(wibPeriodStart('week', sundayMs)).toBe('2026-12-14 00:00:00')
+      expect(utcPeriodStart('today', sundayMs)).toBe('2026-12-19 17:00:00')
+      expect(utcPeriodStart('week', sundayMs)).toBe('2026-12-13 17:00:00')
     } finally {
       process.env.TZ = originalTz
     }
+  })
+
+  // iOS tidak menembakkan `beforeinstallprompt`, jadi panduan manual harus
+  // dipilih tanpa bergantung event; iPadOS modern melapor sebagai MacIntel.
+  it('deteksi platform instal PWA: iOS, iPadOS, WebView, dan Chromium', () => {
+    const iphoneSafari = detectPwaInstallPlatform({
+      userAgent:
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+    })
+    expect(iphoneSafari.isIos).toBe(true)
+    expect(iphoneSafari.mode).toBe('ios-safari')
+
+    const ipadOs = detectPwaInstallPlatform({
+      userAgent:
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15',
+      platform: 'MacIntel',
+      maxTouchPoints: 5,
+    })
+    expect(ipadOs.isIos).toBe(true)
+    expect(ipadOs.mode).toBe('ios-safari')
+
+    const inApp = detectPwaInstallPlatform({
+      userAgent:
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [FBAN/FBAV]',
+    })
+    expect(inApp.mode).toBe('ios-inapp')
+
+    const chromeAndroid = detectPwaInstallPlatform({
+      userAgent:
+        'Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+    })
+    expect(chromeAndroid.mode).toBe('prompt')
+    expect(chromeAndroid.isIos).toBe(false)
+
+    const desktopSafari = detectPwaInstallPlatform({
+      userAgent:
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15',
+    })
+    expect(desktopSafari.mode).toBe('manual-fallback')
   })
 })

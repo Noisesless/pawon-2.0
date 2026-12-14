@@ -3,17 +3,21 @@ import mysql from 'mysql2/promise'
 import * as schema from './schema'
 
 /**
- * Zona waktu tunggal untuk seluruh lapisan basis data.
+ * Zona waktu tunggal untuk seluruh lapisan basis data: **UTC wall-clock**.
  *
- * Kolom `datetime` MariaDB tidak menyimpan zona waktu, jadi nilai yang masuk
- * bergantung pada zona lokal proses. Tanpa pemakuan ini, mesin dev (WIB) dan
- * VPS (UTC) menulis jam berbeda untuk Instant yang sama, dan data lama terbaca
- * bergeser 7 jam saat dipindah antar lingkungan.
+ * Kolom `datetime` MariaDB tidak menyimpan zona waktu. Mapper `datetime`
+ * drizzle-orm selalu mengonversi `Date` → `toISOString()` (UTC wall-clock),
+ * sehingga agar konsisten, parameter raw SQL (`${new Date()}`) juga harus
+ * diformat dalam UTC — mysql2 mengonversi Date menurut opsi `timezone` di
+ * sini, maka disetel `'Z'` (UTC). Nilai yang dibaca drizzle juga dianggap
+ * UTC (`mapFromDriverValue` menambah "Z"), jadi seluruh siklus tulis/baca
+ * berada dalam satu zona. Konversi ke WIB hanya terjadi di lapisan tampilan
+ * (`formatWibDateTime`) dan batas periode yang dikonversi eksplisit.
  *
  * Nilai harus berupa offset numerik — mysql2 hanya menerima `local`, `Z`, atau
  * `[+-]HH:MM`; string zona seperti `Asia/Jakarta` ditolak lalu mundur ke UTC.
  */
-export const DB_TIMEZONE = '+07:00'
+export const DB_TIMEZONE = 'Z'
 
 /**
  * Pool koneksi MySQL/MariaDB untuk seluruh aplikasi (Next.js + worker instrumentation).

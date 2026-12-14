@@ -24,7 +24,7 @@ import {
   services,
   vendors,
 } from '@/db/schema'
-import { wibPeriodStart } from '@/lib/courierFinanceEngine'
+import { utcPeriodStart } from '@/lib/courierFinanceEngine'
 
 const n = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v))
 const b = (v: unknown): boolean => !!v
@@ -76,7 +76,7 @@ function buildOrderListFilters(q: AdminOrderListQuery) {
   }
 
   if (q.periodFilter && q.periodFilter !== 'all') {
-    conditions.push(sql`${orders.createdAt} >= ${wibPeriodStart(q.periodFilter, Date.now())}`)
+    conditions.push(sql`${orders.createdAt} >= ${utcPeriodStart(q.periodFilter, Date.now())}`)
   }
 
   if (q.selectedMonth && q.selectedMonth !== 'all') {
@@ -118,7 +118,7 @@ function buildOrderListFilters(q: AdminOrderListQuery) {
       conditions.push(
         sql`(
           ${inArray(orders.status, activeStatuses)}
-          AND TIMESTAMPDIFF(HOUR, COALESCE(${orders.updatedAt}, ${orders.createdAt}), NOW()) >= ${hours}
+          AND TIMESTAMPDIFF(HOUR, COALESCE(${orders.updatedAt}, ${orders.createdAt}), UTC_TIMESTAMP()) >= ${hours}
         )`
       )
       break
@@ -475,7 +475,7 @@ export async function fetchAdminOrderSummary(sop: {
       pendingCod: sql<number>`SUM(CASE WHEN ${orders.status} = 'pending' AND NOT (${orders.paymentMethod} = 'qris' AND ${orders.paymentStatus} = 'unpaid') THEN 1 ELSE 0 END)`,
       activeDelivery: sql<number>`SUM(CASE WHEN ${inArray(orders.status, activeStatuses)} THEN 1 ELSE 0 END)`,
       missingCourier: sql<number>`SUM(CASE WHEN ${inArray(orders.status, activeStatuses)} AND ${orders.orderCategory} <> 'service' AND ${orders.courierId} IS NULL THEN 1 ELSE 0 END)`,
-      stuck: sql<number>`SUM(CASE WHEN ${inArray(orders.status, activeStatuses)} AND TIMESTAMPDIFF(HOUR, COALESCE(${orders.updatedAt}, ${orders.createdAt}), NOW()) >= ${stuckHours} THEN 1 ELSE 0 END)`,
+      stuck: sql<number>`SUM(CASE WHEN ${inArray(orders.status, activeStatuses)} AND TIMESTAMPDIFF(HOUR, COALESCE(${orders.updatedAt}, ${orders.createdAt}), UTC_TIMESTAMP()) >= ${stuckHours} THEN 1 ELSE 0 END)`,
       completed: sql<number>`SUM(CASE WHEN ${orders.status} = 'completed' THEN 1 ELSE 0 END)`,
       completedOmzet: sql<number>`COALESCE(SUM(CASE WHEN ${orders.status} = 'completed' THEN ${orders.totalAmount} ELSE 0 END), 0)`,
       problem: sql<number>`SUM(CASE WHEN ${orders.status} IN ('problem', 'cancelled') THEN 1 ELSE 0 END)`,
@@ -583,6 +583,9 @@ export interface AdminOrderForAction {
   customerName: string
   customerPhone: string
   deliveryAddress: string
+  /** Titik GPS tujuan (opsional) untuk tautan maps di pesan WA kurir. */
+  destinationLat: number | null
+  destinationLng: number | null
   totalAmount: number | null
   productSubtotal: number | null
   shippingFee: number | null
@@ -667,6 +670,8 @@ export async function fetchAdminOrderForAction(
     customerName: o.customerName,
     customerPhone: o.customerPhone,
     deliveryAddress: o.deliveryAddress,
+    destinationLat: n(o.destinationLat),
+    destinationLng: n(o.destinationLng),
     totalAmount: n(o.totalAmount),
     productSubtotal: n(o.productSubtotal),
     shippingFee: n(o.shippingFee),

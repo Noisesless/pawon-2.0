@@ -118,24 +118,37 @@ export function wibDateHourToIso(dateKey: string, hourWib: number): string {
 }
 
 /**
- * Batas awal periode (WIB) sebagai literal `'YYYY-MM-DD HH:MM:SS'` untuk
- * perbandingan kolom `datetime`. Kolom datetime MariaDB menyimpan dinding jam
- * WIB (DB_TIMEZONE='+07:00'), jadi batas filter harus dihitung dari dinding jam
- * WIB — memakai `new Date()` zona proses menggeser batas sampai 7 jam di host UTC.
+ * Batas awal periode sebagai literal `'YYYY-MM-DD HH:MM:SS'` dalam **UTC
+ * wall-clock** untuk perbandingan kolom `datetime`.
+ *
+ * Kolom datetime DB menyimpan dinding jam UTC (mapper drizzle selalu memakai
+ * `toISOString()`), sehingga batas periode yang dihitung dari dinding jam WIB
+ * dikonversi −7 jam agar sezona dengan data tersimpan.
  */
-export function wibPeriodStart(
+export function utcPeriodStart(
   period: 'today' | 'week' | 'month',
   nowMs: number
 ): string {
   const wib = getWibParts(nowMs)
-  if (period === 'month') return `${wib.dateKey.slice(0, 8)}01 00:00:00`
-  if (period === 'week') {
+  let wibBoundary: string
+  if (period === 'month') {
+    wibBoundary = `${wib.dateKey.slice(0, 8)}01 00:00:00`
+  } else if (period === 'week') {
     const [y, m, d] = wib.dateKey.split('-').map(Number)
     const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay()
     const back = dow === 0 ? 6 : dow - 1
-    return `${addDaysToDateKey(wib.dateKey, -back)} 00:00:00`
+    wibBoundary = `${addDaysToDateKey(wib.dateKey, -back)} 00:00:00`
+  } else {
+    wibBoundary = `${wib.dateKey} 00:00:00`
   }
-  return `${wib.dateKey} 00:00:00`
+  // Konversi dinding jam WIB → dinding jam UTC (−7 jam).
+  const [datePart, timePart] = wibBoundary.split(' ')
+  const [wy, wm, wd] = datePart.split('-').map(Number)
+  const [whh, wmm, wss] = timePart.split(':').map(Number)
+  const instantMs = Date.UTC(wy, wm - 1, wd, whh, wmm, wss) - WIB_OFFSET_MS
+  const u = new Date(instantMs)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${u.getUTCFullYear()}-${pad(u.getUTCMonth() + 1)}-${pad(u.getUTCDate())} ${pad(u.getUTCHours())}:${pad(u.getUTCMinutes())}:${pad(u.getUTCSeconds())}`
 }
 
 /**
