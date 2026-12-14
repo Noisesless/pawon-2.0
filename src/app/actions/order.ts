@@ -364,7 +364,8 @@ export async function createOrder(
         computedProductSubtotal,
         effectiveShippingFee,
         effectiveTotalAmount,
-        isQris ? 'qris' : 'cod'
+        isQris ? 'qris' : 'cod',
+        destinationCoords
       )
 
       const enrichedItems = items.map((i) => {
@@ -449,6 +450,7 @@ export async function createOrder(
             totalAmount: effectiveTotalAmount,
             sellerSubtotal: finSnap.productSubtotal,
             items: enrichedItems,
+            destination: destinationCoords,
           })
           await sendWhatsAppNotification(roundRobinResult.courier.phone, courierMsg)
 
@@ -586,6 +588,10 @@ export async function updateOrderStatus(
         (sum, it) => sum + (Number(it.price) || 0) * (Number(it.quantity) || 0),
         0
       )
+    const orderDestination =
+      typeof order.destinationLat === 'number' && typeof order.destinationLng === 'number'
+        ? { lat: order.destinationLat, lng: order.destinationLng }
+        : null
     const itemsText = cleanItems
       .map((i) => `- ${i.name} (x${i.quantity})${formatWaItemNoteSuffix(i.note)}`)
       .join('\n')
@@ -695,6 +701,7 @@ export async function updateOrderStatus(
           totalAmount: order.totalAmount || 0,
           sellerSubtotal: orderSellerSubtotal,
           items: cleanItems,
+          destination: orderDestination,
         })
         await sendWhatsAppNotification(rr.courier.phone, courierOffer)
       }
@@ -779,6 +786,7 @@ export async function updateOrderStatus(
           sellerSubtotal: orderSellerSubtotal,
           items: cleanItems,
           notice: `Dialihkan dari ${prevCourierName} kepada Anda sesuai giliran berikutnya.`,
+          destination: orderDestination,
         })
         await sendWhatsAppNotification(rrNext.courier.phone, nextOfferMsg)
 
@@ -885,6 +893,7 @@ export async function updateOrderStatus(
           totalAmount: order.totalAmount || 0,
           sellerSubtotal: orderSellerSubtotal,
           items: cleanItems,
+          destination: orderDestination,
         })
         await sendWhatsAppNotification(order.courier.phone, nextCourierMsg)
       }
@@ -966,6 +975,7 @@ export async function updateOrderStatus(
             sellerSubtotal: orderSellerSubtotal,
             items: cleanItems,
             notice: 'Barang sudah disiapkan penjual dan siap diambil sekarang.',
+            destination: orderDestination,
           })
           await sendWhatsAppNotification(order.courier.phone, offerReminder)
         } else {
@@ -981,6 +991,7 @@ export async function updateOrderStatus(
             totalAmount: order.totalAmount || 0,
             sellerSubtotal: orderSellerSubtotal,
             items: cleanItems,
+            destination: orderDestination,
           })
           await sendWhatsAppNotification(order.courier.phone, nextCourierMsg)
         }
@@ -1071,6 +1082,7 @@ export async function updateOrderStatus(
             deliveryAddress: order.deliveryAddress,
             paymentMethod: order.paymentMethod === 'qris' ? 'qris' : 'cod',
             totalAmount: order.totalAmount || 0,
+            destination: orderDestination,
           })
         )
       }

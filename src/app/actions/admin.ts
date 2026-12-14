@@ -696,6 +696,10 @@ export async function adminDirectAssignCourier(params: {
         totalAmount: order.totalAmount || 0,
         sellerSubtotal,
         items: cleanItems,
+        destination:
+          typeof order.destinationLat === 'number' && typeof order.destinationLng === 'number'
+            ? { lat: order.destinationLat, lng: order.destinationLng }
+            : null,
       })
     )
 
@@ -1084,6 +1088,10 @@ export async function adminRecoverCancelledQrisOrder(params: {
           totalAmount: order.totalAmount || 0,
           sellerSubtotal,
           items: cleanItems,
+          destination:
+            typeof order.destinationLat === 'number' && typeof order.destinationLng === 'number'
+              ? { lat: order.destinationLat, lng: order.destinationLng }
+              : null,
         })
       )
     }

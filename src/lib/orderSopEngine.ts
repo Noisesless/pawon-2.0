@@ -134,6 +134,10 @@ export async function runCourierTimeoutCheck(options: {
           vendorLng: i.product?.vendor?.longitude ?? null,
         })),
         notice: `Dialihkan otomatis karena ${currentCourierName} tidak merespons dalam ${timeoutMinutes} menit.`,
+        destination:
+          ord.destinationLat !== null && ord.destinationLng !== null
+            ? { lat: ord.destinationLat, lng: ord.destinationLng }
+            : null,
       })
       await sendWhatsAppNotification(rrNext.courier.phone, offerMsg)
 
@@ -241,6 +245,10 @@ export async function runCourierReassignSweep(options: {
           vendorLng: i.product?.vendor?.longitude ?? null,
         })),
         notice: 'Penugasan otomatis: kurir tersedia setelah pesanan masuk.',
+        destination:
+          ord.destinationLat !== null && ord.destinationLng !== null
+            ? { lat: ord.destinationLat, lng: ord.destinationLng }
+            : null,
       })
     )
 

@@ -692,6 +692,9 @@ export interface LifecycleOrder {
   customerName: string
   customerPhone: string
   deliveryAddress: string
+  /** Titik GPS tujuan (opsional) untuk tautan maps di pesan WA kurir/admin. */
+  destinationLat: number | null
+  destinationLng: number | null
   totalAmount: number
   shippingFee: number
   productSubtotal: number | null
@@ -785,6 +788,8 @@ export async function fetchLifecycleOrder(
     customerName: order.customerName,
     customerPhone: order.customerPhone,
     deliveryAddress: order.deliveryAddress,
+    destinationLat: n(order.destinationLat),
+    destinationLng: n(order.destinationLng),
     totalAmount: n(order.totalAmount) ?? 0,
     shippingFee: n(order.shippingFee) ?? 0,
     productSubtotal: n(order.productSubtotal),
@@ -1641,6 +1646,9 @@ export interface OfferedCourierOrder {
   orderNumber: string
   customerName: string
   deliveryAddress: string
+  /** Titik GPS tujuan (opsional) untuk tautan maps di pesan WA kurir. */
+  destinationLat: number | null
+  destinationLng: number | null
   paymentMethod: string
   paymentStatus: string
   totalAmount: number
@@ -1673,6 +1681,8 @@ export async function fetchOfferedCourierOrders(): Promise<OfferedCourierOrder[]
       orderNumber: orders.orderNumber,
       customerName: orders.customerName,
       deliveryAddress: orders.deliveryAddress,
+      destinationLat: orders.destinationLat,
+      destinationLng: orders.destinationLng,
       paymentMethod: orders.paymentMethod,
       paymentStatus: orders.paymentStatus,
       totalAmount: orders.totalAmount,
@@ -1752,6 +1762,8 @@ export async function fetchOfferedCourierOrders(): Promise<OfferedCourierOrder[]
       orderNumber: r.orderNumber,
       customerName: r.customerName,
       deliveryAddress: r.deliveryAddress,
+      destinationLat: n(r.destinationLat),
+      destinationLng: n(r.destinationLng),
       paymentMethod: r.paymentMethod,
       paymentStatus: r.paymentStatus,
       totalAmount: n(r.totalAmount) ?? 0,
@@ -1773,6 +1785,9 @@ export interface UnassignedCourierOrder {
   customerName: string
   customerPhone: string | null
   deliveryAddress: string
+  /** Titik GPS tujuan (opsional) untuk tautan maps di pesan WA kurir. */
+  destinationLat: number | null
+  destinationLng: number | null
   paymentMethod: string
   totalAmount: number
   productSubtotal: number | null
@@ -1806,6 +1821,8 @@ export async function fetchUnassignedCourierOrders(): Promise<UnassignedCourierO
       customerName: orders.customerName,
       customerPhone: orders.customerPhone,
       deliveryAddress: orders.deliveryAddress,
+      destinationLat: orders.destinationLat,
+      destinationLng: orders.destinationLng,
       paymentMethod: orders.paymentMethod,
       totalAmount: orders.totalAmount,
       productSubtotal: orders.productSubtotal,
@@ -1879,6 +1896,8 @@ export async function fetchUnassignedCourierOrders(): Promise<UnassignedCourierO
       customerName: r.customerName,
       customerPhone: r.customerPhone,
       deliveryAddress: r.deliveryAddress,
+      destinationLat: n(r.destinationLat),
+      destinationLng: n(r.destinationLng),
       paymentMethod: r.paymentMethod,
       totalAmount: n(r.totalAmount) ?? 0,
       productSubtotal: n(r.productSubtotal),

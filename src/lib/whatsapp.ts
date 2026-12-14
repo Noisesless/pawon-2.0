@@ -74,7 +74,8 @@ export function formatOrderMessage(
   totalPrice: number,
   shippingFee: number,
   grandTotal: number,
-  paymentMethod: 'cod' | 'qris' = 'cod'
+  paymentMethod: 'cod' | 'qris' = 'cod',
+  destination?: { lat: number; lng: number } | null
 ): string {
   const itemLines = items
     .map(
@@ -86,12 +87,17 @@ export function formatOrderMessage(
   const paymentLabel =
     paymentMethod === 'qris' ? 'QRIS (Menunggu Verifikasi)' : 'COD (Bayar di Tempat)'
 
+  const gpsLine =
+    destination && Number.isFinite(destination.lat) && Number.isFinite(destination.lng)
+      ? `\nTitik GPS   : https://maps.google.com/?q=${destination.lat},${destination.lng}`
+      : ''
+
   return `*PAWON PONDOKREJO - PESANAN BARU*
 ${LINE}
 No. Pesanan : ${orderNumber}
 Pemesan     : ${customerName}
 WhatsApp    : ${customerPhone}
-Alamat      : ${customerAddress}
+Alamat      : ${customerAddress}${gpsLine}
 Metode      : ${paymentLabel}
 ${LINE}
 Daftar Belanja:
@@ -313,6 +319,7 @@ export function buildCourierOfferMessage(params: {
   sellerSubtotal?: number
   items: WaItemSummary[]
   notice?: string
+  destination?: { lat: number; lng: number } | null
 }): string {
   const cleanBase = params.baseUrl.replace(/\/+$/, '')
   const billingText = formatCourierBillingText(params.paymentMethod, params.totalAmount)
@@ -352,13 +359,19 @@ export function buildCourierOfferMessage(params: {
   })
 
   const extraNotice = params.notice ? `\nCatatan: ${params.notice}\n` : ''
+  const gpsLine =
+    params.destination &&
+    Number.isFinite(params.destination.lat) &&
+    Number.isFinite(params.destination.lng)
+      ? `\nTitik GPS    : https://maps.google.com/?q=${params.destination.lat},${params.destination.lng}`
+      : ''
 
   return `*PAWON PONDOKREJO - TUGAS PENGANTARAN BARU*
 ${LINE}
 Halo ${params.courierName}, ada giliran pengantaran pesanan baru untuk Anda.${extraNotice}
 No. Pesanan : ${params.orderNumber}
 Penerima    : ${params.customerName}
-Alamat      : ${params.deliveryAddress}
+Alamat      : ${params.deliveryAddress}${gpsLine}
 Tagihan     : ${billingText}${sellerPayLine}
 ${LINE}
 Barang yang diambil:
@@ -389,6 +402,7 @@ export function buildCourierNextStepMessage(params: {
   totalAmount?: number
   sellerSubtotal?: number
   items?: WaItemSummary[]
+  destination?: { lat: number; lng: number } | null
 }): string {
   const cleanBase = params.baseUrl.replace(/\/+$/, '')
   const billingText = formatCourierBillingText(params.paymentMethod, params.totalAmount)
@@ -414,11 +428,17 @@ export function buildCourierNextStepMessage(params: {
       courierId: params.courierId,
     })
     const pickupBlock = formatPickupLocationsBlock(params.items)
+    const gpsLine =
+      params.destination &&
+      Number.isFinite(params.destination.lat) &&
+      Number.isFinite(params.destination.lng)
+        ? `\nTitik GPS    : https://maps.google.com/?q=${params.destination.lat},${params.destination.lng}`
+        : ''
 
     return `*PAWON PONDOKREJO - LANGKAH PENGANTARAN*
 ${LINE}
 Tugas pesanan ${params.orderNumber} tercatat atas nama ${params.courierName}.${billingLine}${sellerPayLine}${pickupBlock ? `\n${pickupBlock}\n` : '\n'}
-Tujuan antar : ${params.customerName} (${params.deliveryAddress})
+Tujuan antar : ${params.customerName} (${params.deliveryAddress})${gpsLine}
 
 Saat barang sudah diambil dari penjual dan mulai berangkat mengantar, klik tautan berikut:
 [1] Barang Diambil & Mulai Jalan Antar ke Pembeli:
@@ -442,10 +462,16 @@ Portal Kurir: ${cleanBase}/kurir`
     label: 'Laporkan Kendala Pengiriman',
     courierId: params.courierId,
   })
+  const gpsLine =
+    params.destination &&
+    Number.isFinite(params.destination.lat) &&
+    Number.isFinite(params.destination.lng)
+      ? `\nTitik GPS    : https://maps.google.com/?q=${params.destination.lat},${params.destination.lng}`
+      : ''
 
   return `*PAWON PONDOKREJO - KONFIRMASI PENGANTARAN*
 ${LINE}
-Anda sedang dalam perjalanan mengantar pesanan ${params.orderNumber} ke ${params.customerName}.${billingLine}
+Anda sedang dalam perjalanan mengantar pesanan ${params.orderNumber} ke ${params.customerName}.${billingLine}${gpsLine}
 
 Saat pesanan sudah diterima pembeli, klik tautan berikut:
 [1] Pesanan Sudah Diserahkan ke Pembeli:
