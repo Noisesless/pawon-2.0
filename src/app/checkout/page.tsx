@@ -271,7 +271,7 @@ export default function CheckoutPage() {
                 type="button"
                 disabled={checkingPayment}
                 onClick={() => refreshQrisPaymentStatus(true)}
-                className="w-full bg-green-600 text-white font-bold py-4 rounded-2xl hover:bg-green-700 transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+                className="w-full bg-red-600 text-white font-bold py-4 rounded-2xl hover:bg-red-700 transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
               >
                 {checkingPayment ? <Loader2 className="w-5 h-5 animate-spin" /> : null}
                 <span>{checkingPayment ? 'Memeriksa Status...' : 'Cek Status Pembayaran QRIS'}</span>
@@ -296,7 +296,7 @@ export default function CheckoutPage() {
             Terima kasih, <strong>{formData.name}</strong>. Pesanan Anda <span className="font-mono bg-gray-100 px-2 py-1 rounded">{orderInfo.orderNumber}</span> telah kami terima.
           </p>
           
-          <div className="bg-green-50 p-6 rounded-2xl mb-8 text-left text-sm text-green-800">
+          <div className="bg-red-50 p-6 rounded-2xl mb-8 text-left text-sm text-red-800">
             <p className="font-bold mb-3 flex items-center gap-2">
               <MessageCircle className="w-5 h-5" />
               Notifikasi Terkirim
@@ -311,7 +311,7 @@ export default function CheckoutPage() {
           <div className="space-y-3">
             <button
               onClick={() => router.push(`/track/${orderInfo.orderNumber}`)}
-              className="w-full bg-green-600 text-white font-bold py-4 rounded-2xl hover:bg-green-700 transition-colors"
+              className="w-full bg-red-600 text-white font-bold py-4 rounded-2xl hover:bg-red-700 transition-colors"
             >
               Lacak Pesanan Ini
             </button>
@@ -341,7 +341,7 @@ export default function CheckoutPage() {
               <input
                 required
                 type="text"
-                className="w-full p-4 bg-gray-50 border rounded-2xl focus:ring-2 focus:ring-green-500 outline-none transition-all"
+                className="w-full p-4 bg-gray-50 border rounded-2xl focus:ring-2 focus:ring-red-500 outline-none transition-all"
                 placeholder="Contoh: Pak Slamet"
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
@@ -352,7 +352,7 @@ export default function CheckoutPage() {
               <input
                 required
                 type="tel"
-                className="w-full p-4 bg-gray-50 border rounded-2xl focus:ring-2 focus:ring-green-500 outline-none transition-all"
+                className="w-full p-4 bg-gray-50 border rounded-2xl focus:ring-2 focus:ring-red-500 outline-none transition-all"
                 placeholder="Contoh: 081234567890"
                 value={formData.phone}
                 onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
@@ -365,7 +365,7 @@ export default function CheckoutPage() {
               <textarea
                 required
                 rows={3}
-                className="w-full p-4 bg-gray-50 border rounded-2xl focus:ring-2 focus:ring-green-500 outline-none transition-all"
+                className="w-full p-4 bg-gray-50 border rounded-2xl focus:ring-2 focus:ring-red-500 outline-none transition-all"
                 placeholder="Contoh: Dusun Glagahmalang RT 01 RW 02, rumah cat hijau dekat Masjid / timur perempatan"
                 value={formData.address}
                 onChange={(e) => setFormData({ ...formData, address: e.target.value })}
@@ -373,7 +373,7 @@ export default function CheckoutPage() {
             </div>
 
             {isDistanceShippingEnabled && (
-              <div className="p-4 rounded-2xl bg-green-50/70 border border-green-100 space-y-2">
+              <div className="p-4 rounded-2xl bg-red-50/70 border border-red-100 space-y-2">
                 <label className="block text-xs font-bold text-green-900">
                   Pilih Dusun Tujuan / Titik GPS (Wajib untuk hitung ongkir)
                 </label>
@@ -389,7 +389,7 @@ export default function CheckoutPage() {
                       const found = PONDOKREJO_DUSUNS.find((d) => d.name === val)
                       setDestinationPoint(found ? { lat: found.lat, lng: found.lng } : null)
                     }}
-                    className="flex-1 p-3 bg-white border border-green-200 rounded-xl text-sm font-semibold text-gray-800"
+                    className="flex-1 p-3 bg-white border border-red-200 rounded-xl text-sm font-semibold text-gray-800"
                   >
                     <option value="">-- Pilih Dusun Tujuan --</option>
                     {PONDOKREJO_DUSUNS.map((d) => (
@@ -402,7 +402,7 @@ export default function CheckoutPage() {
                     type="button"
                     onClick={handleUseGps}
                     disabled={gpsLoading}
-                    className="px-4 py-3 rounded-xl bg-white border border-green-300 text-green-800 text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:bg-green-100"
+                    className="px-4 py-3 rounded-xl bg-white border border-red-300 text-red-800 text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:bg-red-100"
                   >
                     {gpsLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <MapPin className="w-4 h-4" />}
                     <span>Lokasi Saya</span>
@@ -412,7 +412,7 @@ export default function CheckoutPage() {
                   <p className="text-xs font-semibold text-slate-600">{gpsNotice}</p>
                 )}
                 {estimatedDistanceKm !== null && (
-                  <p className="text-xs font-semibold text-green-800">
+                  <p className="text-xs font-semibold text-red-800">
                     Estimasi jarak pengantaran: {estimatedDistanceKm} km (Ongkir: Rp{effectiveShippingFee.toLocaleString('id-ID')})
                   </p>
                 )}
@@ -439,7 +439,7 @@ export default function CheckoutPage() {
                 <button
                   type="button"
                   onClick={() => setFormData({ ...formData, paymentMethod: 'cod' })}
-                  className={`p-4 rounded-2xl border-2 transition-all flex flex-col items-center justify-center gap-2 ${formData.paymentMethod === 'cod' ? 'border-green-500 bg-green-50 text-green-700' : 'border-gray-200 hover:border-green-200'}`}
+                  className={`p-4 rounded-2xl border-2 transition-all flex flex-col items-center justify-center gap-2 ${formData.paymentMethod === 'cod' ? 'border-red-500 bg-red-50 text-red-700' : 'border-gray-200 hover:border-red-200'}`}
                 >
                   <span className="font-bold">Bayar di Tempat</span>
                   <span className="text-xs opacity-70">Tunai ke Kurir (COD)</span>
@@ -448,7 +448,7 @@ export default function CheckoutPage() {
                   type="button"
                   disabled={!qrisConfig.isQrisEnabled}
                   onClick={() => setFormData({ ...formData, paymentMethod: 'qris' })}
-                  className={`p-4 rounded-2xl border-2 transition-all flex flex-col items-center justify-center gap-2 ${formData.paymentMethod === 'qris' ? 'border-green-500 bg-green-50 text-green-700' : 'border-gray-200 hover:border-green-200'} ${!qrisConfig.isQrisEnabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+                  className={`p-4 rounded-2xl border-2 transition-all flex flex-col items-center justify-center gap-2 ${formData.paymentMethod === 'qris' ? 'border-red-500 bg-red-50 text-red-700' : 'border-gray-200 hover:border-red-200'} ${!qrisConfig.isQrisEnabled ? 'opacity-50 cursor-not-allowed' : ''}`}
                 >
                   <span className="font-bold">QRIS</span>
                   <span className="text-xs opacity-70">
@@ -461,7 +461,7 @@ export default function CheckoutPage() {
             <button
               disabled={loading || !operatingStatus.isOpen}
               type="submit"
-              className="w-full bg-green-600 text-white font-bold py-4 rounded-2xl hover:bg-green-700 transition-colors shadow-lg shadow-green-100 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full bg-red-600 text-white font-bold py-4 rounded-2xl hover:bg-red-700 transition-colors shadow-lg shadow-red-100 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loading ? <Loader2 className="w-6 h-6 animate-spin" /> : formData.paymentMethod === 'qris' ? 'Buat Pesanan & Bayar QRIS' : 'Buat Pesanan Sekarang (COD)'}
             </button>
@@ -503,7 +503,7 @@ export default function CheckoutPage() {
             </div>
             <div className="border-t pt-4 mt-4 flex justify-between items-center">
               <span className="text-lg font-bold">Total Pembayaran</span>
-              <span className="text-2xl font-black text-green-700">Rp {effectiveGrandTotal.toLocaleString('id-ID')}</span>
+              <span className="text-2xl font-black text-red-700">Rp {effectiveGrandTotal.toLocaleString('id-ID')}</span>
             </div>
             {formData.paymentMethod === 'cod' && (
               <div className="bg-yellow-50 p-4 rounded-2xl text-xs text-yellow-800 flex items-start gap-2">
@@ -514,7 +514,7 @@ export default function CheckoutPage() {
               </div>
             )}
             {formData.paymentMethod === 'qris' && (
-              <div className="bg-green-50 p-4 rounded-2xl text-xs text-green-900 border border-green-100">
+              <div className="bg-red-50 p-4 rounded-2xl text-xs text-green-900 border border-red-100">
                 <p className="font-bold">
                   Kode QRIS Dinamis sesuai nominal di atas akan muncul setelah Anda menekan tombol Buat Pesanan &amp; Bayar QRIS. Pembayaran wajib diverifikasi Admin sebelum diteruskan ke penjual dan kurir.
                 </p>

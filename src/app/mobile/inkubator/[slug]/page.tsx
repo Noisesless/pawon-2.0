@@ -80,8 +80,8 @@ export default async function MobileIncubatorDetailPage({ params }: Props) {
                 "Meningkatkan omzet & daya saing"
               ].map((benefit, idx) => (
                 <div key={idx} className="flex gap-4 items-start bg-slate-50 p-5 rounded-3xl">
-                  <div className="bg-green-100 p-1 rounded-full flex-shrink-0">
-                    <CheckCircle2 className="w-4 h-4 text-green-600" />
+                  <div className="bg-red-100 p-1 rounded-full flex-shrink-0">
+                    <CheckCircle2 className="w-4 h-4 text-red-600" />
                   </div>
                   <p className="text-sm font-bold text-slate-700">{benefit}</p>
                 </div>
@@ -101,7 +101,7 @@ export default async function MobileIncubatorDetailPage({ params }: Props) {
                 Mulai Konsultasi Gratis
               </a>
             </div>
-            <div className="absolute bottom-0 right-0 w-32 h-32 bg-green-500/10 blur-2xl rounded-full -mr-16 -mb-16"></div>
+            <div className="absolute bottom-0 right-0 w-32 h-32 bg-red-500/10 blur-2xl rounded-full -mr-16 -mb-16"></div>
           </div>
         </div>
       </main>

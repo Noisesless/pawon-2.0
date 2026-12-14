@@ -48,7 +48,7 @@ export default async function MobileProductsPage({ searchParams }: Props) {
         <div className="flex gap-2 overflow-x-auto no-scrollbar pb-4">
           <Link 
             href="/products"
-            className={`px-4 py-2 rounded-full text-xs font-black whitespace-nowrap transition-all ${!category ? 'bg-green-600 text-white shadow-lg shadow-green-600/20' : 'bg-slate-100 text-slate-500'}`}
+            className={`px-4 py-2 rounded-full text-xs font-black whitespace-nowrap transition-all ${!category ? 'bg-red-600 text-white shadow-lg shadow-red-600/20' : 'bg-slate-100 text-slate-500'}`}
           >
             Semua
           </Link>
@@ -56,7 +56,7 @@ export default async function MobileProductsPage({ searchParams }: Props) {
             <Link
               key={cat._id}
               href={`/products?category=${cat.slug}${search ? `&q=${search}` : ''}`}
-              className={`px-4 py-2 rounded-full text-xs font-black whitespace-nowrap transition-all ${category === cat.slug ? 'bg-green-600 text-white shadow-lg shadow-green-600/20' : 'bg-slate-100 text-slate-500'}`}
+              className={`px-4 py-2 rounded-full text-xs font-black whitespace-nowrap transition-all ${category === cat.slug ? 'bg-red-600 text-white shadow-lg shadow-red-600/20' : 'bg-slate-100 text-slate-500'}`}
             >
               {cat.name}
             </Link>

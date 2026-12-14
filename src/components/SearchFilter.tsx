@@ -45,15 +45,15 @@ export default function SearchFilter() {
       <div className="relative group">
         <input
           type="text"
-          className="w-full p-4 pl-12 pr-12 bg-white border-2 border-gray-100 rounded-3xl focus:border-green-500 focus:ring-4 focus:ring-green-500/10 outline-none transition-all shadow-sm font-bold text-slate-900 placeholder:text-slate-300"
+          className="w-full p-4 pl-12 pr-12 bg-white border-2 border-gray-100 rounded-3xl focus:border-red-500 focus:ring-4 focus:ring-red-500/10 outline-none transition-all shadow-sm font-bold text-slate-900 placeholder:text-slate-300"
           placeholder="Cari produk desa..."
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <Search className={`absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 transition-colors ${isPending ? 'text-green-500' : 'text-slate-400'}`} />
+        <Search className={`absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 transition-colors ${isPending ? 'text-red-500' : 'text-slate-400'}`} />
         
         <div className="absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-2">
-          {isPending && <Loader2 className="w-4 h-4 animate-spin text-green-500" />}
+          {isPending && <Loader2 className="w-4 h-4 animate-spin text-red-500" />}
           {query && !isPending && (
             <button 
               onClick={() => setQuery('')}

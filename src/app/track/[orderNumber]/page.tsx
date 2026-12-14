@@ -194,7 +194,7 @@ export default async function OrderResultPage({ params }: Props) {
   return (
     <div className="container mx-auto px-4 py-8">
       <div className="max-w-3xl mx-auto">
-        <Link href="/track" className="text-green-700 font-bold mb-6 inline-block hover:underline">
+        <Link href="/track" className="text-red-700 font-bold mb-6 inline-block hover:underline">
           &larr; Kembali ke Pelacakan
         </Link>
 
@@ -527,7 +527,7 @@ export default async function OrderResultPage({ params }: Props) {
                       ? 'Total Tagihan (Estimasi)'
                       : 'Total COD'}
                 </span>
-                <span className="text-3xl font-black text-green-700">
+                <span className="text-3xl font-black text-red-700">
                   Rp {order.totalAmount.toLocaleString('id-ID')}
                 </span>
               </div>

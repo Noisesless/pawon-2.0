@@ -62,7 +62,7 @@ export default async function MobileIncubatorPage() {
             </div>
           )}
           <div className="relative z-10">
-            <div className="inline-flex items-center gap-2 bg-green-500/20 text-green-400 px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest mb-4 border border-green-500/30">
+            <div className="inline-flex items-center gap-2 bg-red-500/20 text-red-400 px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest mb-4 border border-red-500/30">
               Program Desa
             </div>
             <h2 className="text-4xl font-black mb-4 tracking-tighter leading-tight">Membangun Bisnis dari <span className="text-green-500">Kalurahan</span>.</h2>
@@ -74,7 +74,7 @@ export default async function MobileIncubatorPage() {
               Konsultasi Sekarang
             </a>
           </div>
-          <div className="absolute top-0 right-0 w-48 h-48 bg-green-500/10 blur-[80px] rounded-full -mr-24 -mt-24"></div>
+          <div className="absolute top-0 right-0 w-48 h-48 bg-red-500/10 blur-[80px] rounded-full -mr-24 -mt-24"></div>
         </section>
 
         {/* Services List */}
@@ -88,7 +88,7 @@ export default async function MobileIncubatorPage() {
                   href={`/inkubator/${service.slug}`}
                   className="bg-white p-6 rounded-[2.5rem] shadow-lg shadow-slate-200/50 border border-slate-100 flex gap-6 items-start active:scale-[0.98] transition-all"
                 >
-                  <div className="bg-slate-50 p-4 rounded-2xl text-green-600 flex-shrink-0">
+                  <div className="bg-slate-50 p-4 rounded-2xl text-red-600 flex-shrink-0">
                     <Icon className="w-6 h-6" />
                   </div>
                   <div className="flex-grow">
@@ -120,7 +120,7 @@ export default async function MobileIncubatorPage() {
                   Hubungi via WhatsApp
                 </a>
               </div>
-              <div className="absolute bottom-0 right-0 w-32 h-32 bg-green-500/10 blur-2xl rounded-full -mr-16 -mb-16"></div>
+              <div className="absolute bottom-0 right-0 w-32 h-32 bg-red-500/10 blur-2xl rounded-full -mr-16 -mb-16"></div>
            </div>
         </div>
       </main>

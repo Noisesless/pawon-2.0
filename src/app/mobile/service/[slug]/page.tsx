@@ -89,7 +89,7 @@ export default async function MobileServiceDetailPage({ params }: Props) {
         </h1>
         
         <div className="flex items-baseline gap-3 mb-6">
-          <span className="text-2xl font-black text-green-700">
+          <span className="text-2xl font-black text-red-700">
             Rp{service.price.toLocaleString("id-ID")}
           </span>
           <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">
@@ -103,9 +103,9 @@ export default async function MobileServiceDetailPage({ params }: Props) {
         <div className="grid grid-cols-3 gap-3 mb-8">
           {[1, 2, 3].map((i) => (
             <div key={i} className="bg-slate-50 rounded-2xl p-4 flex flex-col items-center text-center">
-              {i === 1 && <ShieldCheck className="w-6 h-6 text-green-600 mb-2" />}
-              {i === 2 && <Clock className="w-6 h-6 text-green-600 mb-2" />}
-              {i === 3 && <BadgeCheck className="w-6 h-6 text-green-600 mb-2" />}
+              {i === 1 && <ShieldCheck className="w-6 h-6 text-red-600 mb-2" />}
+              {i === 2 && <Clock className="w-6 h-6 text-red-600 mb-2" />}
+              {i === 3 && <BadgeCheck className="w-6 h-6 text-red-600 mb-2" />}
               <p className="text-[8px] font-black uppercase tracking-widest text-slate-400">
                 {i === 1 && 'Aman'}
                 {i === 2 && 'Cepat'}
@@ -127,7 +127,7 @@ export default async function MobileServiceDetailPage({ params }: Props) {
           <div className="relative z-10">
             <div className="flex items-center gap-4 mb-4">
               <div className="bg-white/10 p-2 rounded-xl backdrop-blur-md">
-                <MapPin className="w-5 h-5 text-green-400" />
+                <MapPin className="w-5 h-5 text-red-400" />
               </div>
               <div>
                 <h4 className="font-black">{displayVendorName}</h4>
@@ -135,7 +135,7 @@ export default async function MobileServiceDetailPage({ params }: Props) {
               </div>
             </div>
           </div>
-          <div className="absolute top-0 right-0 w-24 h-24 bg-green-500/10 blur-xl rounded-full -mr-12 -mt-12"></div>
+          <div className="absolute top-0 right-0 w-24 h-24 bg-red-500/10 blur-xl rounded-full -mr-12 -mt-12"></div>
         </div>
       </div>
 

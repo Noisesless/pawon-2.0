@@ -27,7 +27,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   const ogImage = service.image
     ? urlFor(service.image).width(1200).height(630).url()
-    : "/logo.webp";
+    : "/logo-pawon.webp";
   const priceText = `Rp${Number(service.price || 0).toLocaleString("id-ID")}`;
   const description =
     service.description?.slice(0, 155) ||
@@ -98,9 +98,9 @@ export default async function ServiceDetailPage({ params }: Props) {
             <div className="mt-12 grid grid-cols-3 gap-6">
               {[1, 2, 3].map((i) => (
                 <div key={i} className="bg-slate-50 rounded-[2rem] p-6 flex flex-col items-center text-center">
-                  {i === 1 && <ShieldCheck className="w-8 h-8 text-green-600 mb-3" />}
-                  {i === 2 && <Clock className="w-8 h-8 text-green-600 mb-3" />}
-                  {i === 3 && <BadgeCheck className="w-8 h-8 text-green-600 mb-3" />}
+                  {i === 1 && <ShieldCheck className="w-8 h-8 text-red-600 mb-3" />}
+                  {i === 2 && <Clock className="w-8 h-8 text-red-600 mb-3" />}
+                  {i === 3 && <BadgeCheck className="w-8 h-8 text-red-600 mb-3" />}
                   <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 leading-tight">
                     {i === 1 && 'Terpercaya'}
                     {i === 2 && 'Respon Cepat'}
@@ -135,7 +135,7 @@ export default async function ServiceDetailPage({ params }: Props) {
                 {priceTypeLabels[service.priceType] || 'Harga Layanan'}
               </span>
               <div className="flex items-baseline gap-4">
-                <span className="text-4xl font-black text-green-700">
+                <span className="text-4xl font-black text-red-700">
                   Rp{service.price.toLocaleString("id-ID")}
                 </span>
                 {originalPrice && (
@@ -162,7 +162,7 @@ export default async function ServiceDetailPage({ params }: Props) {
           />
 
           <div className="mt-12 flex items-center gap-3 text-slate-500 text-sm font-semibold bg-slate-50 p-6 rounded-3xl">
-            <MapPin className="w-5 h-5 text-green-600 shrink-0" />
+            <MapPin className="w-5 h-5 text-red-600 shrink-0" />
             <span>Lokasi Vendor: {formatDisplayAddress(service.vendor.address) || 'Pondokrejo'}</span>
           </div>
         </div>

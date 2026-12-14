@@ -42,7 +42,7 @@ export default function AddToCartButton({ product }: { product: Product }) {
       className={`flex items-center justify-center gap-3 font-black py-4 px-8 rounded-3xl transition-all active:scale-95 shadow-xl w-full group ${
         added 
           ? 'bg-amber-500 text-white shadow-amber-500/30' 
-          : 'bg-green-600 hover:bg-green-700 text-white shadow-green-600/30'
+          : 'bg-red-600 hover:bg-red-700 text-white shadow-red-600/30'
       }`}
     >
       {added ? (

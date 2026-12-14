@@ -14,7 +14,7 @@ export default function ArticleCard({ article }: { article: Article }) {
   const categoryColors: Record<string, string> = {
     pelatihan: "bg-purple-100 text-purple-700",
     pengumuman: "bg-blue-100 text-blue-700",
-    panduan: "bg-green-100 text-green-700",
+    panduan: "bg-red-100 text-red-700",
   };
 
   return (
@@ -40,11 +40,11 @@ export default function ArticleCard({ article }: { article: Article }) {
 
       <div className="p-8 flex flex-col flex-grow">
         <div className="flex items-center gap-2 text-slate-400 text-[10px] font-black uppercase tracking-widest mb-4">
-          <Calendar className="w-3.5 h-3.5 text-green-600" />
+          <Calendar className="w-3.5 h-3.5 text-red-600" />
           {date}
         </div>
         
-        <h3 className="text-xl font-black text-slate-900 mb-3 group-hover:text-green-600 transition-colors leading-tight line-clamp-2">
+        <h3 className="text-xl font-black text-slate-900 mb-3 group-hover:text-red-600 transition-colors leading-tight line-clamp-2">
           {article.title}
         </h3>
         
@@ -52,7 +52,7 @@ export default function ArticleCard({ article }: { article: Article }) {
           {article.excerpt || "Baca informasi selengkapnya mengenai dukungan dan kegiatan terbaru dari Kalurahan Pondokrejo."}
         </p>
 
-        <div className="mt-auto flex items-center gap-2 text-green-700 font-black text-xs uppercase tracking-widest">
+        <div className="mt-auto flex items-center gap-2 text-red-700 font-black text-xs uppercase tracking-widest">
           Baca Selengkapnya
           <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
         </div>

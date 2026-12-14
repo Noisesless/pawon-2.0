@@ -68,8 +68,8 @@ export default function ServiceBookingForm({ serviceId, serviceName, vendorPhone
   if (success) {
     return (
       <div className="bg-white rounded-[3rem] p-10 text-center shadow-xl border border-slate-100">
-        <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
-          <CheckCircle2 className="w-10 h-10 text-green-600" />
+        <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-6">
+          <CheckCircle2 className="w-10 h-10 text-red-600" />
         </div>
         <h3 className="text-2xl font-black text-slate-900 mb-2">Pesanan Jasa Diterima!</h3>
         <p className="text-slate-500 mb-6 font-medium">Penjual akan segera mengkonfirmasi kesanggupannya. ID Pesanan Anda:</p>
@@ -107,7 +107,7 @@ export default function ServiceBookingForm({ serviceId, serviceName, vendorPhone
             <input
               required
               type="datetime-local"
-              className="w-full pl-14 pr-5 py-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-green-600 outline-none transition-all font-bold text-slate-900"
+              className="w-full pl-14 pr-5 py-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-red-600 outline-none transition-all font-bold text-slate-900"
               value={formData.serviceDate}
               onChange={(e) => setFormData({...formData, serviceDate: e.target.value})}
             />
@@ -122,7 +122,7 @@ export default function ServiceBookingForm({ serviceId, serviceName, vendorPhone
               required
               type="text"
               placeholder="Nama lengkap Anda"
-              className="w-full pl-14 pr-5 py-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-green-600 outline-none transition-all font-bold text-slate-900"
+              className="w-full pl-14 pr-5 py-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-red-600 outline-none transition-all font-bold text-slate-900"
               value={formData.customerName}
               onChange={(e) => setFormData({...formData, customerName: e.target.value})}
             />
@@ -137,7 +137,7 @@ export default function ServiceBookingForm({ serviceId, serviceName, vendorPhone
               required
               type="tel"
               placeholder="0812..."
-              className="w-full pl-14 pr-5 py-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-green-600 outline-none transition-all font-bold text-slate-900"
+              className="w-full pl-14 pr-5 py-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-red-600 outline-none transition-all font-bold text-slate-900"
               value={formData.customerPhone}
               onChange={(e) => setFormData({...formData, customerPhone: e.target.value})}
             />
@@ -152,7 +152,7 @@ export default function ServiceBookingForm({ serviceId, serviceName, vendorPhone
               required
               rows={3}
               placeholder="Nama Jalan, RT/RW, pedukuhan..."
-              className="w-full pl-14 pr-5 py-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-green-600 outline-none transition-all font-bold text-slate-900 resize-none text-sm leading-relaxed"
+              className="w-full pl-14 pr-5 py-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-red-600 outline-none transition-all font-bold text-slate-900 resize-none text-sm leading-relaxed"
               value={formData.deliveryAddress}
               onChange={(e) => setFormData({...formData, deliveryAddress: e.target.value})}
             />

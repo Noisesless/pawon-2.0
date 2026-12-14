@@ -33,7 +33,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const displayAddress = formatDisplayAddress(vendor.address) || "Pondokrejo";
   const ogImage = vendor.logo
     ? urlFor(vendor.logo).width(1200).height(630).url()
-    : "/logo.webp";
+    : "/logo-pawon.webp";
   const cleanDescription = formatDescriptionText(vendor.description);
   const description =
     cleanDescription.slice(0, 155) ||
@@ -88,7 +88,7 @@ export default async function VendorShopPage({ params }: Props) {
     description:
       cleanDescription ||
       `UMKM Lokal di Kalurahan Pondokrejo, Tempel, Sleman.`,
-    image: vendor.logo ? urlFor(vendor.logo).width(800).url() : `${siteUrl}/logo.webp`,
+    image: vendor.logo ? urlFor(vendor.logo).width(800).url() : `${siteUrl}/logo-pawon.webp`,
     address: displayAddress
       ? {
           "@type": "PostalAddress",
@@ -120,8 +120,8 @@ export default async function VendorShopPage({ params }: Props) {
                 className="object-contain"
               />
             ) : (
-              <div className="w-full h-full flex items-center justify-center bg-green-50 rounded-3xl">
-                <Store className="w-16 h-16 text-green-600" />
+              <div className="w-full h-full flex items-center justify-center bg-red-50 rounded-3xl">
+                <Store className="w-16 h-16 text-red-600" />
               </div>
             )}
           </div>
@@ -146,7 +146,7 @@ export default async function VendorShopPage({ params }: Props) {
             </div>
 
             <div className="flex items-center justify-center md:justify-start gap-1.5 text-slate-500 text-sm font-bold mb-5">
-              <MapPin className="w-4 h-4 text-green-600 shrink-0" />
+              <MapPin className="w-4 h-4 text-red-600 shrink-0" />
               <span>{displayAddress}</span>
             </div>
 
@@ -157,7 +157,7 @@ export default async function VendorShopPage({ params }: Props) {
                     key={idx}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-700 text-sm font-semibold"
                   >
-                    <Check className="w-4 h-4 text-green-600 shrink-0" />
+                    <Check className="w-4 h-4 text-red-600 shrink-0" />
                     <span>{item}</span>
                   </span>
                 ))}
@@ -185,7 +185,7 @@ export default async function VendorShopPage({ params }: Props) {
         </div>
 
         {/* Decorative Gradients */}
-        <div className="absolute top-0 right-0 w-64 h-64 bg-green-600/5 blur-[100px] rounded-full -mr-32 -mt-32"></div>
+        <div className="absolute top-0 right-0 w-64 h-64 bg-red-600/5 blur-[100px] rounded-full -mr-32 -mt-32"></div>
         <div className="absolute bottom-0 left-0 w-64 h-64 bg-blue-600/5 blur-[100px] rounded-full -ml-32 -mb-32"></div>
       </header>
 
@@ -193,8 +193,8 @@ export default async function VendorShopPage({ params }: Props) {
       {products.length > 0 && (
         <section className="mb-20">
           <div className="flex items-center gap-3 mb-10">
-            <div className="bg-green-100 p-2 rounded-xl">
-              <Package className="w-6 h-6 text-green-700" />
+            <div className="bg-red-100 p-2 rounded-xl">
+              <Package className="w-6 h-6 text-red-700" />
             </div>
             <h2 className="text-3xl font-black text-slate-900 tracking-tight">Katalog Produk</h2>
           </div>

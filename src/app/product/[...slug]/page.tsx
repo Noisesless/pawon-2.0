@@ -30,7 +30,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   const ogImage = product.image
     ? urlFor(product.image).width(1200).height(630).url()
-    : "/logo.webp";
+    : "/logo-pawon.webp";
   const priceText = `Rp${Number(product.price || 0).toLocaleString("id-ID")}`;
   const vendorName = product.vendor?.name || "UMKM Pondokrejo";
   const description =
@@ -80,7 +80,7 @@ export default async function ProductPage({ params }: Props) {
     description:
       cleanDescription ||
       `${displayProductName} dari ${displayVendorName}`,
-    image: product.image ? urlFor(product.image).width(800).url() : `${siteUrl}/logo.webp`,
+    image: product.image ? urlFor(product.image).width(800).url() : `${siteUrl}/logo-pawon.webp`,
     offers: {
       "@type": "Offer",
       priceCurrency: "IDR",
@@ -103,8 +103,8 @@ export default async function ProductPage({ params }: Props) {
           __html: JSON.stringify(productJsonLd).replace(/</g, '\\u003c'),
         }}
       />
-      <Link href="/" className="inline-flex items-center gap-2 text-slate-400 font-bold mb-8 hover:text-green-700 transition-colors group">
-        <div className="p-2 rounded-lg bg-white border border-slate-100 group-hover:border-green-100 group-hover:bg-green-50 transition-all">
+      <Link href="/" className="inline-flex items-center gap-2 text-slate-400 font-bold mb-8 hover:text-red-700 transition-colors group">
+        <div className="p-2 rounded-lg bg-white border border-slate-100 group-hover:border-red-100 group-hover:bg-red-50 transition-all">
           <ChevronLeft className="w-4 h-4" />
         </div>
         Kembali ke Pasar
@@ -130,17 +130,17 @@ export default async function ProductPage({ params }: Props) {
         <div className="lg:col-span-5 flex flex-col pt-4">
           <div className="mb-10">
             <div className="flex flex-wrap items-center gap-2.5 mb-5">
-              <span className="bg-green-100 text-green-700 px-3.5 py-1 rounded-full text-xs font-bold">
+              <span className="bg-red-100 text-red-700 px-3.5 py-1 rounded-full text-xs font-bold">
                 {displayVendorName}
               </span>
-              <span className={`text-xs font-bold px-3 py-1 rounded-full border ${product.stock > 0 ? "border-green-200 text-green-600 bg-green-50" : "border-red-200 text-red-600 bg-red-50"}`}>
+              <span className={`text-xs font-bold px-3 py-1 rounded-full border ${product.stock > 0 ? "border-red-200 text-red-600 bg-red-50" : "border-red-200 text-red-600 bg-red-50"}`}>
                 {product.stock > 0 ? "Stok Ready" : "Stok Habis"}
               </span>
             </div>
             <h1 className="text-3xl md:text-5xl font-black text-slate-900 leading-tight tracking-tight mb-4">
               {displayProductName}
             </h1>
-            <p className="text-3xl md:text-4xl font-black text-green-700">
+            <p className="text-3xl md:text-4xl font-black text-red-700">
               Rp{product.price.toLocaleString("id-ID")}
             </p>
           </div>
@@ -175,19 +175,19 @@ export default async function ProductPage({ params }: Props) {
             <div className="relative z-10">
               <div className="flex items-center gap-4 mb-6">
                 <div className="bg-white/20 p-3 rounded-2xl backdrop-blur-md">
-                  <MapPin className="w-6 h-6 text-green-400" />
+                  <MapPin className="w-6 h-6 text-red-400" />
                 </div>
                 <div>
                   <h4 className="text-xl font-black">{displayVendorName}</h4>
                   <p className="text-slate-400 text-sm font-medium">{displayAddress}</p>
                 </div>
               </div>
-              <Link href={`/vendor/${product.vendor.slug || ''}`} className="inline-flex text-sm font-bold text-green-400 hover:text-green-300 transition-colors">
+              <Link href={`/vendor/${product.vendor.slug || ''}`} className="inline-flex text-sm font-bold text-red-400 hover:text-red-300 transition-colors">
                 Lihat Semua Produk Toko Ini &rarr;
               </Link>
             </div>
             {/* Decor */}
-            <div className="absolute top-0 right-0 w-32 h-32 bg-green-500/10 blur-2xl rounded-full -mr-16 -mt-16 group-hover:bg-green-500/20 transition-colors"></div>
+            <div className="absolute top-0 right-0 w-32 h-32 bg-red-500/10 blur-2xl rounded-full -mr-16 -mt-16 group-hover:bg-red-500/20 transition-colors"></div>
           </div>
         </div>
       </div>

@@ -158,7 +158,7 @@ export default function TrackLandingPage() {
       <div className="container mx-auto px-4 py-10 max-w-4xl">
         <div className="bg-white rounded-[3rem] p-8 shadow-xl border border-slate-100 mb-8 flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-6 text-center md:text-left">
-            <div className="w-20 h-20 bg-green-100 rounded-[2rem] flex items-center justify-center text-green-600">
+            <div className="w-20 h-20 bg-red-100 rounded-[2rem] flex items-center justify-center text-red-600">
               <User className="w-10 h-10" />
             </div>
             <div>
@@ -197,7 +197,7 @@ export default function TrackLandingPage() {
                 value={oldPin}
                 onChange={e => setOldPin(e.target.value)}
                 required
-                className="w-full md:w-auto p-4 bg-slate-50 border-2 border-slate-100 rounded-xl focus:border-green-500 outline-none"
+                className="w-full md:w-auto p-4 bg-slate-50 border-2 border-slate-100 rounded-xl focus:border-red-500 outline-none"
               />
               <input 
                 type="password" 
@@ -205,7 +205,7 @@ export default function TrackLandingPage() {
                 value={newPin}
                 onChange={e => setNewPin(e.target.value)}
                 required
-                className="w-full md:w-auto p-4 bg-slate-50 border-2 border-slate-100 rounded-xl focus:border-green-500 outline-none"
+                className="w-full md:w-auto p-4 bg-slate-50 border-2 border-slate-100 rounded-xl focus:border-red-500 outline-none"
               />
               <button 
                 type="submit" 
@@ -269,7 +269,7 @@ export default function TrackLandingPage() {
                       className={`mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-bold ${
                         order.courierOfferedAt
                           ? 'bg-amber-50 text-amber-800'
-                          : 'bg-green-50 text-green-800'
+                          : 'bg-red-50 text-red-800'
                       }`}
                     >
                       <Truck className="w-3.5 h-3.5 shrink-0" />
@@ -291,7 +291,7 @@ export default function TrackLandingPage() {
                   
                   <Link 
                     href={`/track/${order.orderNumber}`}
-                    className="w-full md:w-auto px-6 py-3 bg-green-50 text-green-700 font-black rounded-xl hover:bg-green-100 transition-colors text-center text-sm"
+                    className="w-full md:w-auto px-6 py-3 bg-red-50 text-red-700 font-black rounded-xl hover:bg-red-100 transition-colors text-center text-sm"
                   >
                     Lacak Detail
                   </Link>
@@ -312,7 +312,7 @@ export default function TrackLandingPage() {
           <div className="flex justify-start mb-4">
             <Link
               href="/"
-              className="inline-flex items-center gap-1.5 text-xs font-black text-green-700 hover:underline"
+              className="inline-flex items-center gap-1.5 text-xs font-black text-red-700 hover:underline"
             >
               <ArrowLeft className="w-4 h-4" /> Kembali ke Beranda
             </Link>
@@ -322,7 +322,7 @@ export default function TrackLandingPage() {
           </div>
           <h1 className="text-2xl font-black text-slate-900 mb-2">Dasbor Pembeli</h1>
           <p className="text-slate-500 font-bold mb-4 text-sm">Masuk untuk melihat riwayat pesanan Anda.</p>
-          <Link href="/manual/pembeli" className="inline-flex items-center gap-1.5 text-xs font-black text-green-600 bg-green-50 px-4 py-2 rounded-xl hover:bg-green-100 transition-colors mb-8">
+          <Link href="/manual/pembeli" className="inline-flex items-center gap-1.5 text-xs font-black text-red-600 bg-red-50 px-4 py-2 rounded-xl hover:bg-red-100 transition-colors mb-8">
             <BookOpen className="w-3.5 h-3.5" /> Baca Panduan Pembeli
           </Link>
           
@@ -355,13 +355,13 @@ export default function TrackLandingPage() {
       </div>
 
       {/* Kanan: Lacak Cepat */}
-      <div className="w-full md:w-1/2 p-6 md:p-12 flex items-center justify-center bg-green-600 text-white">
+      <div className="w-full md:w-1/2 p-6 md:p-12 flex items-center justify-center bg-red-600 text-white">
         <div className="w-full max-w-md text-center">
           <div className="bg-white/20 w-20 h-20 rounded-[2rem] flex items-center justify-center mx-auto mb-8 backdrop-blur-sm">
             <Package className="w-10 h-10 text-white" />
           </div>
           <h1 className="text-4xl font-black mb-4">Lacak Cepat</h1>
-          <p className="text-green-100 mb-10 text-lg font-medium">
+          <p className="text-red-100 mb-10 text-lg font-medium">
             Tidak ingin login? Lacak langsung menggunakan Nomor Pesanan Anda (ORD-XXX).
           </p>
           
@@ -369,7 +369,7 @@ export default function TrackLandingPage() {
             <TrackOrderForm />
           </div>
 
-          <div className="mt-10 text-left text-sm text-green-100/80 max-w-xs mx-auto">
+          <div className="mt-10 text-left text-sm text-red-100/80 max-w-xs mx-auto">
             <p className="font-bold mb-2">Tips:</p>
             <ul className="list-disc ml-4 space-y-2">
               <li>Nomor pesanan diawali <strong>ORD-</strong></li>

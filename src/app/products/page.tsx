@@ -37,7 +37,7 @@ export default async function ProductsPage({ searchParams }: Props) {
         <aside className="lg:w-1/4 space-y-8">
           <div>
             <h2 className="text-xl font-black text-slate-900 mb-6 flex items-center gap-2">
-              <span className="w-1.5 h-6 bg-green-600 rounded-full"></span>
+              <span className="w-1.5 h-6 bg-red-600 rounded-full"></span>
               Filter Produk
             </h2>
             
@@ -48,7 +48,7 @@ export default async function ProductsPage({ searchParams }: Props) {
                 <div className="flex flex-col gap-2">
                   <Link 
                     href="/products"
-                    className={`px-4 py-2.5 rounded-xl font-bold transition-all ${!category ? 'bg-green-600 text-white shadow-lg shadow-green-600/20' : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-100'}`}
+                    className={`px-4 py-2.5 rounded-xl font-bold transition-all ${!category ? 'bg-red-600 text-white shadow-lg shadow-red-600/20' : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-100'}`}
                   >
                     Semua Produk
                   </Link>
@@ -61,7 +61,7 @@ export default async function ProductsPage({ searchParams }: Props) {
                         ...(minPrice && { minPrice }),
                         ...(maxPrice && { maxPrice })
                       }).toString()}`}
-                      className={`px-4 py-2.5 rounded-xl font-bold transition-all flex items-center justify-between gap-2 ${category === cat.slug ? 'bg-green-600 text-white shadow-lg shadow-green-600/20' : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-100'}`}
+                      className={`px-4 py-2.5 rounded-xl font-bold transition-all flex items-center justify-between gap-2 ${category === cat.slug ? 'bg-red-600 text-white shadow-lg shadow-red-600/20' : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-100'}`}
                     >
                       <span>{cat.name}</span>
                       {typeof cat.productCount === 'number' && (
@@ -91,7 +91,7 @@ export default async function ProductsPage({ searchParams }: Props) {
                         minPrice: range.min.toString(),
                         maxPrice: range.max.toString()
                       }).toString()}`}
-                      className={`px-4 py-2.5 rounded-xl font-bold transition-all ${minPrice === range.min.toString() && maxPrice === range.max.toString() ? 'bg-green-600 text-white shadow-lg shadow-green-600/20' : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-100'}`}
+                      className={`px-4 py-2.5 rounded-xl font-bold transition-all ${minPrice === range.min.toString() && maxPrice === range.max.toString() ? 'bg-red-600 text-white shadow-lg shadow-red-600/20' : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-100'}`}
                     >
                       {range.label}
                     </Link>
@@ -101,7 +101,7 @@ export default async function ProductsPage({ searchParams }: Props) {
 
               <Link 
                 href="/products"
-                className="block text-center text-sm font-bold text-slate-400 hover:text-green-700 transition-colors py-4 border-t border-slate-100"
+                className="block text-center text-sm font-bold text-slate-400 hover:text-red-700 transition-colors py-4 border-t border-slate-100"
               >
                 Reset Semua Filter
               </Link>
@@ -127,7 +127,7 @@ export default async function ProductsPage({ searchParams }: Props) {
             {products.length === 0 && (
               <div className="col-span-full py-32 text-center bg-white rounded-[3rem] border-2 border-dashed border-slate-200">
                 <p className="text-slate-400 font-bold text-xl">Tidak ada produk yang sesuai kriteria.</p>
-                <Link href="/products" className="mt-4 inline-block text-green-700 font-bold hover:underline">
+                <Link href="/products" className="mt-4 inline-block text-red-700 font-bold hover:underline">
                   Lihat Semua Produk
                 </Link>
               </div>

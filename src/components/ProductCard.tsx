@@ -74,7 +74,7 @@ export default function ProductCard({ product, forceBestSellerBadge = false }: P
       
       <div className="p-3 sm:p-6 flex flex-col flex-grow">
         <div className="flex flex-wrap gap-1 sm:gap-2 items-center mb-1.5 sm:mb-3">
-          <div className="flex items-center gap-1 text-[11px] text-green-700 font-bold bg-green-50 px-2 py-0.5 rounded-md line-clamp-1">
+          <div className="flex items-center gap-1 text-[11px] text-red-700 font-bold bg-red-50 px-2 py-0.5 rounded-md line-clamp-1">
             {product.vendor?.isVerified && <BadgeCheck className="w-3 h-3 text-blue-500 flex-shrink-0" />}
             {displayVendorName || 'UMKM Pondokrejo'}
           </div>
@@ -87,7 +87,7 @@ export default function ProductCard({ product, forceBestSellerBadge = false }: P
         </div>
         
         <Link href={`/product/${product.slug}`} className="flex-grow block mt-0.5">
-          <h3 className="text-xs sm:text-lg font-bold text-slate-800 mb-1 group-hover:text-green-700 transition-colors line-clamp-2 leading-snug">
+          <h3 className="text-xs sm:text-lg font-bold text-slate-800 mb-1 group-hover:text-red-700 transition-colors line-clamp-2 leading-snug">
             {displayProductName}
           </h3>
         </Link>
@@ -115,7 +115,7 @@ export default function ProductCard({ product, forceBestSellerBadge = false }: P
                 ? 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
                 : added 
                   ? 'bg-amber-500 text-white shadow-amber-500/30' 
-                  : 'bg-green-600 hover:bg-green-700 text-white shadow-green-600/30'
+                  : 'bg-red-600 hover:bg-red-700 text-white shadow-red-600/30'
             }`}
           >
             {added ? (

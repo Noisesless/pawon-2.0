@@ -14,7 +14,7 @@ export default async function InfoPage() {
           Kabar Kalurahan
         </div>
         <h1 className="text-4xl md:text-6xl font-black text-slate-900 mb-4 tracking-tighter">
-          Info & <span className="text-green-600">Pengumuman</span>.
+          Info & <span className="text-red-600">Pengumuman</span>.
         </h1>
         <p className="text-slate-500 font-medium max-w-2xl mx-auto">
           Dapatkan informasi terbaru mengenai pelatihan UMKM, panduan penggunaan aplikasi PAWON, dan dukungan dari Pemerintah Kalurahan Pondokrejo.

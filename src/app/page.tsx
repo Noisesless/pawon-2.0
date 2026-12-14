@@ -48,27 +48,27 @@ export default async function Home({ searchParams }: Props) {
           </div>
 
           <div className="relative z-10 max-w-2xl">
-            <div className="inline-flex items-center gap-2 bg-green-500/20 text-green-400 px-4 py-2 rounded-full text-xs font-black uppercase tracking-widest mb-6 border border-green-500/30">
+            <div className="inline-flex items-center gap-2 bg-red-500/20 text-red-400 px-4 py-2 rounded-full text-xs font-black uppercase tracking-widest mb-6 border border-red-500/30">
               <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-green-50"></span>
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-red-50"></span>
               </span>
               Produk Lokal Pondokrejo
             </div>            <h1 className="text-5xl md:text-7xl font-black mb-6 leading-[1.1] tracking-tight">
-              PAWON - <span className="text-green-500">Pasar Online</span> Warga Pondokrejo
+              PAWON - <span className="text-red-500">Pasar Online</span> Warga Pondokrejo
             </h1>
             <p className="text-lg text-slate-400 mb-10 leading-relaxed max-w-lg">
-              Pasar digital resmi Kalurahan Pondokrejo. Temukan hasil bumi dan produk UMKM berkualitas tinggi langsung dari warga kita sendiri.
+              Belanja produk UMKM, kuliner, dan jasa warga Pondokrejo dengan antar kurir desa.
             </p>
             <div className="flex flex-wrap gap-4">
-              <a href="#products" className="bg-green-600 text-white font-black px-10 py-4 rounded-2xl hover:bg-green-700 transition-all hover:scale-105 active:scale-95 shadow-xl shadow-green-600/30">
+              <a href="#products" className="bg-red-600 text-white font-black px-10 py-4 rounded-2xl hover:bg-red-700 transition-all hover:scale-105 active:scale-95 shadow-xl shadow-red-600/30">
                 Jelajahi Produk
               </a>
             </div>
           </div>
           
           {/* Decorative gradients */}
-          <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-green-600/20 blur-[120px] rounded-full -mr-32 -mt-32"></div>
+          <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-red-600/20 blur-[120px] rounded-full -mr-32 -mt-32"></div>
           <div className="absolute bottom-0 left-0 w-[300px] h-[300px] bg-blue-600/10 blur-[100px] rounded-full -ml-32 -mb-32"></div>
         </div>
       </section>
@@ -85,10 +85,10 @@ export default async function Home({ searchParams }: Props) {
         <section className="mb-20">
           <div className="flex items-center justify-between mb-10">
             <div>
-              <h2 className="text-3xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2.5"><LayoutGrid className="w-7 h-7 text-green-600 shrink-0" /><span>Kategori Pilihan</span></h2>
+              <h2 className="text-3xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2.5"><LayoutGrid className="w-7 h-7 text-red-600 shrink-0" /><span>Kategori Pilihan</span></h2>
               <p className="text-slate-500 font-medium">Cari kebutuhan Anda lebih cepat</p>
             </div>
-            <Link href="/categories" className="text-green-700 font-bold hover:underline underline-offset-8 decoration-2">
+            <Link href="/categories" className="text-red-700 font-bold hover:underline underline-offset-8 decoration-2">
               Lihat Semua &rarr;
             </Link>
           </div>
@@ -130,7 +130,7 @@ export default async function Home({ searchParams }: Props) {
               <h2 className="text-3xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2.5"><Tag className="w-7 h-7 text-red-500 shrink-0" /><span>Lagi Promo Nih!</span></h2>
               <p className="text-slate-500 font-medium">Harga spesial buat kamu hari ini</p>
             </div>
-            <Link href="/products" className="text-green-700 font-bold hover:underline underline-offset-8 decoration-2">
+            <Link href="/products" className="text-red-700 font-bold hover:underline underline-offset-8 decoration-2">
               Lihat Semua &rarr;
             </Link>
           </div>
@@ -158,7 +158,7 @@ export default async function Home({ searchParams }: Props) {
                 <h2 className="text-3xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2.5"><Flame className="w-7 h-7 text-amber-500 shrink-0" /><span>Paling Laris</span></h2>
                 <p className="text-slate-500 font-medium">Produk favorit warga Pondokrejo</p>
               </div>
-              <Link href="/products" className="text-green-700 font-bold hover:underline underline-offset-8 decoration-2">
+              <Link href="/products" className="text-red-700 font-bold hover:underline underline-offset-8 decoration-2">
                 Lihat Semua &rarr;
               </Link>
             </div>
@@ -176,10 +176,10 @@ export default async function Home({ searchParams }: Props) {
         <section className="mb-20">
           <div className="flex items-center justify-between mb-10">
             <div>
-              <h2 className="text-3xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2.5"><Wrench className="w-7 h-7 text-purple-600 shrink-0" /><span>Jasa Profesional Kalurahan</span></h2>
-              <p className="text-slate-500 font-medium">Layanan terpercaya langsung dari tenaga ahli Pondokrejo</p>
+              <h2 className="text-3xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2.5"><Wrench className="w-7 h-7 text-purple-600 shrink-0" /><span>Jasa Warga Pondokrejo</span></h2>
+              <p className="text-slate-500 font-medium">Layanan langsung dari penyedia jasa setempat.</p>
             </div>
-            <Link href="/services" className="text-green-700 font-bold hover:underline underline-offset-8 decoration-2">
+            <Link href="/services" className="text-red-700 font-bold hover:underline underline-offset-8 decoration-2">
               Lihat Semua Jasa &rarr;
             </Link>
           </div>
@@ -199,10 +199,10 @@ export default async function Home({ searchParams }: Props) {
                 <BadgeCheck className="w-5 h-5 text-blue-500" />
                 <span className="text-blue-600 text-[10px] font-black uppercase tracking-wider">Produk Terverifikasi</span>
               </div>
-              <h2 className="text-3xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2.5"><ShieldCheck className="w-7 h-7 text-green-600 shrink-0" /><span>Barang Nyata &amp; Terpercaya</span></h2>
+              <h2 className="text-3xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2.5"><ShieldCheck className="w-7 h-7 text-red-600 shrink-0" /><span>Produk UMKM Pondokrejo</span></h2>
               <p className="text-slate-500 font-medium">Semua produk di bawah ini telah diverifikasi langsung oleh Pemerintah Kalurahan Pondokrejo</p>
             </div>
-            <Link href="/products" className="hidden sm:block text-green-700 font-bold hover:underline underline-offset-8 decoration-2">
+            <Link href="/products" className="hidden sm:block text-red-700 font-bold hover:underline underline-offset-8 decoration-2">
               Lihat Semua &rarr;
             </Link>
           </div>
@@ -227,7 +227,7 @@ export default async function Home({ searchParams }: Props) {
                 <h2 className="text-3xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2.5"><Newspaper className="w-7 h-7 text-blue-600 shrink-0" /><span>Kabar Kalurahan</span></h2>
                 <p className="text-slate-500 font-medium">Info pelatihan, dukungan UMKM, dan pengumuman resmi Kalurahan Pondokrejo</p>
               </div>
-              <Link href="/info" className="text-green-700 font-bold hover:underline underline-offset-8 decoration-2">
+              <Link href="/info" className="text-red-700 font-bold hover:underline underline-offset-8 decoration-2">
                 Lihat Semua Berita &rarr;
               </Link>
             </div>
@@ -243,20 +243,20 @@ export default async function Home({ searchParams }: Props) {
         <section className="mb-20">
           <div className="bg-slate-900 rounded-[4rem] p-12 md:p-20 text-white flex flex-col md:flex-row items-center gap-16 relative overflow-hidden">
             <div className="relative z-10 text-center md:text-left flex-grow">
-              <div className="inline-flex items-center gap-2 bg-green-500/20 text-green-400 px-4 py-2 rounded-full text-xs font-black uppercase tracking-widest mb-6 border border-green-500/30">
-                Program Unggulan Kalurahan
+              <div className="inline-flex items-center gap-2 bg-red-500/20 text-red-400 px-4 py-2 rounded-full text-xs font-black uppercase tracking-widest mb-6 border border-red-500/30">
+                Inkubator UMKM
               </div>
-              <h2 className="text-4xl md:text-6xl font-black mb-6 tracking-tight leading-tight">Bawa Usaha Anda <br/>ke Level <span className="text-green-500">Profesional</span>.</h2>
-              <p className="text-slate-400 text-lg mb-10 font-medium max-w-xl">Bergabunglah dengan Inkubator UMKM PAWON. Dapatkan pelatihan, mentoring, bantuan legalitas, hingga akses modal gratis dari Kalurahan.</p>
-              <Link href="/inkubator" className="inline-flex items-center gap-3 bg-white text-slate-900 font-black px-10 py-4 rounded-2xl hover:bg-green-500 hover:text-white transition-all shadow-xl active:scale-95">
+              <h2 className="text-4xl md:text-6xl font-black mb-6 tracking-tight leading-tight">Dampingi Usaha <span className="text-red-500">Warga Pondokrejo</span>.</h2>
+              <p className="text-slate-400 text-lg mb-10 font-medium max-w-xl">Pelatihan, legalitas, dan pendampingan usaha dari Kalurahan.</p>
+              <Link href="/inkubator" className="inline-flex items-center gap-3 bg-white text-slate-900 font-black px-10 py-4 rounded-2xl hover:bg-red-500 hover:text-white transition-all shadow-xl active:scale-95">
                 Pelajari Program
                 <ArrowRight className="w-5 h-5" />
               </Link>
             </div>
-            <div className="relative z-10 hidden lg:block w-1/3 aspect-square rounded-[3rem] bg-gradient-to-br from-green-500/20 to-blue-500/20 backdrop-blur-3xl border border-white/10 p-12">
-               <Rocket className="w-full h-full text-green-500/40" />
+            <div className="relative z-10 hidden lg:block w-1/3 aspect-square rounded-[3rem] bg-gradient-to-br from-red-500/20 to-blue-500/20 backdrop-blur-3xl border border-white/10 p-12">
+               <Rocket className="w-full h-full text-red-500/40" />
             </div>
-            <div className="absolute top-0 right-0 w-[600px] h-[600px] bg-green-600/10 blur-[120px] rounded-full -mr-32 -mt-32"></div>
+            <div className="absolute top-0 right-0 w-[600px] h-[600px] bg-red-600/10 blur-[120px] rounded-full -mr-32 -mt-32"></div>
           </div>
         </section>
       </div>

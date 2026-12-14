@@ -76,19 +76,19 @@ export default async function IncubatorDetailPage({ params }: Props) {
         <div className="container mx-auto px-4">
           <Link 
             href="/inkubator"
-            className="inline-flex items-center gap-2 text-slate-400 font-black text-xs uppercase tracking-widest mb-8 hover:text-green-600 transition-colors"
+            className="inline-flex items-center gap-2 text-slate-400 font-black text-xs uppercase tracking-widest mb-8 hover:text-red-600 transition-colors"
           >
             <ChevronLeft className="w-4 h-4" />
             Kembali ke Inkubator
           </Link>
 
           <div className="flex flex-col md:flex-row items-center md:items-start gap-8 md:gap-12">
-            <div className="bg-green-600 text-white p-8 rounded-[2.5rem] shadow-xl shadow-green-600/20">
+            <div className="bg-red-600 text-white p-8 rounded-[2.5rem] shadow-xl shadow-red-600/20">
               <Icon className="w-16 h-16" />
             </div>
             <div className="text-center md:text-left">
-              <div className="inline-flex items-center gap-2 bg-green-50 text-green-700 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest mb-4 border border-green-100">
-                Layanan Unggulan Inkubator
+              <div className="inline-flex items-center gap-2 bg-red-50 text-red-700 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest mb-4 border border-red-100">
+                Layanan Inkubator
               </div>
               <h1 className="text-4xl md:text-6xl font-black text-slate-900 tracking-tighter leading-tight mb-4">
                 {service.title}
@@ -107,26 +107,26 @@ export default async function IncubatorDetailPage({ params }: Props) {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-12 mb-20">
             <div className="bg-white p-10 rounded-[3rem] shadow-xl shadow-slate-200/50 border border-slate-100">
               <h3 className="text-xl font-black text-slate-900 mb-6 flex items-center gap-3">
-                <CheckCircle2 className="w-6 h-6 text-green-600" />
+                <CheckCircle2 className="w-6 h-6 text-red-600" />
                 Manfaat Program
               </h3>
               <ul className="space-y-4 text-slate-600 font-medium">
                 <li className="flex items-start gap-3">
-                  <div className="w-1.5 h-1.5 bg-green-500 rounded-full mt-2 flex-shrink-0" />
-                  <span>Pendampingan intensif oleh tenaga ahli di bidangnya.</span>
+                  <div className="w-1.5 h-1.5 bg-red-500 rounded-full mt-2 flex-shrink-0" />
+                  <span>Pendampingan usaha oleh tim berpengalaman.</span>
                 </li>
                 <li className="flex items-start gap-3">
-                  <div className="w-1.5 h-1.5 bg-green-500 rounded-full mt-2 flex-shrink-0" />
-                  <span>Akses eksklusif ke jaringan pemasaran Kalurahan Pondokrejo.</span>
+                  <div className="w-1.5 h-1.5 bg-red-500 rounded-full mt-2 flex-shrink-0" />
+                  <span>Akses ke jaringan pemasaran Kalurahan Pondokrejo.</span>
                 </li>
                 <li className="flex items-start gap-3">
-                  <div className="w-1.5 h-1.5 bg-green-500 rounded-full mt-2 flex-shrink-0" />
-                  <span>Meningkatkan kredibilitas dan profesionalisme usaha Anda.</span>
+                  <div className="w-1.5 h-1.5 bg-red-500 rounded-full mt-2 flex-shrink-0" />
+                  <span>Membantu kesiapan legalitas dan pengelolaan usaha.</span>
                 </li>
               </ul>
             </div>
 
-            <div className="bg-slate-900 p-10 rounded-[3rem] text-white shadow-2xl shadow-green-900/20 relative overflow-hidden">
+            <div className="bg-slate-900 p-10 rounded-[3rem] text-white shadow-2xl shadow-red-900/20 relative overflow-hidden">
               <div className="relative z-10">
                 <h3 className="text-xl font-black mb-4">Konsultasi Sekarang</h3>
                 <p className="text-slate-400 mb-8 font-medium leading-relaxed">
@@ -142,7 +142,7 @@ export default async function IncubatorDetailPage({ params }: Props) {
                   Hubungi via WhatsApp
                 </a>
               </div>
-              <div className="absolute top-0 right-0 w-32 h-32 bg-green-500/10 blur-2xl rounded-full -mr-16 -mt-16"></div>
+              <div className="absolute top-0 right-0 w-32 h-32 bg-red-500/10 blur-2xl rounded-full -mr-16 -mt-16"></div>
             </div>
           </div>
 

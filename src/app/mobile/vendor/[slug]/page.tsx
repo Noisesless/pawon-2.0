@@ -64,8 +64,8 @@ export default async function MobileVendorShopPage({ params }: Props) {
                   className="object-contain"
                 />
               ) : (
-                <div className="w-full h-full flex items-center justify-center bg-green-50 rounded-2xl">
-                  <Store className="w-9 h-9 text-green-600" />
+                <div className="w-full h-full flex items-center justify-center bg-red-50 rounded-2xl">
+                  <Store className="w-9 h-9 text-red-600" />
                 </div>
               )}
             </div>
@@ -88,7 +88,7 @@ export default async function MobileVendorShopPage({ params }: Props) {
                 )}
               </div>
               <div className="flex items-start gap-1 text-slate-500 font-semibold text-xs">
-                <MapPin className="w-3.5 h-3.5 text-green-600 shrink-0 mt-0.5" />
+                <MapPin className="w-3.5 h-3.5 text-red-600 shrink-0 mt-0.5" />
                 <span>{displayAddress}</span>
               </div>
             </div>
@@ -101,7 +101,7 @@ export default async function MobileVendorShopPage({ params }: Props) {
                   key={idx}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-700 text-xs font-semibold"
                 >
-                  <Check className="w-3.5 h-3.5 text-green-600 shrink-0" />
+                  <Check className="w-3.5 h-3.5 text-red-600 shrink-0" />
                   <span>{item}</span>
                 </span>
               ))}
@@ -131,8 +131,8 @@ export default async function MobileVendorShopPage({ params }: Props) {
           {products.length > 0 && (
             <section>
               <div className="flex items-center gap-2 mb-6">
-                <div className="bg-green-100 p-1.5 rounded-lg">
-                  <Package className="w-4 h-4 text-green-700" />
+                <div className="bg-red-100 p-1.5 rounded-lg">
+                  <Package className="w-4 h-4 text-red-700" />
                 </div>
                 <h3 className="text-xl font-black text-slate-900 tracking-tight">Katalog Produk</h3>
               </div>

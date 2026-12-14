@@ -52,11 +52,11 @@ export default async function MobileHome({ searchParams }: Props) {
           
           <div className="relative z-20 w-full">
             <div className="inline-flex items-center gap-2 bg-white/10 text-white px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest mb-4 border border-white/20 backdrop-blur-md">
-              <Image src="/logo.webp" alt="Logo" width={16} height={16} className="object-contain" />
+              <img src="/icon-192.png" alt="Logo PAWON" className="w-4 h-4 object-contain rounded-sm" />
               Produk Lokal Pondokrejo
             </div>
             <h1 className="text-4xl font-black text-white leading-tight tracking-tight mb-4">
-              PAWON - <span className="text-green-500">Pasar Online</span> Warga Pondokrejo
+              PAWON - <span className="text-red-500">Pasar Online</span> Warga Pondokrejo
             </h1>
           </div>
         </section>
@@ -76,7 +76,7 @@ export default async function MobileHome({ searchParams }: Props) {
               href="/lapak"
               className="bg-white border border-slate-100 rounded-2xl p-3 flex flex-col items-center text-center gap-1.5 active:scale-95 transition-transform"
             >
-              <span className="w-9 h-9 rounded-xl bg-green-50 text-green-700 flex items-center justify-center">
+              <span className="w-9 h-9 rounded-xl bg-red-50 text-red-700 flex items-center justify-center">
                 <Store className="w-4 h-4" />
               </span>
               <span className="text-[11px] font-black text-slate-900 leading-tight">Login Penjual</span>
@@ -106,7 +106,7 @@ export default async function MobileHome({ searchParams }: Props) {
           <section className="animate-in fade-in slide-in-from-top-4 duration-500">
             <div className="flex items-center justify-between mb-8">
               <div>
-                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-green-600 mb-1">Hasil Pencarian</p>
+                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-red-600 mb-1">Hasil Pencarian</p>
                 <h2 className="text-2xl font-black text-slate-900 tracking-tight italic">"{search}"</h2>
               </div>
               <Link href="/" className="text-xs font-black text-slate-400 uppercase tracking-widest bg-slate-100 px-4 py-2 rounded-xl">
@@ -136,8 +136,8 @@ export default async function MobileHome({ searchParams }: Props) {
             {displayCategories.length > 0 && (
               <section>
                 <div className="flex items-center justify-between mb-6">
-                  <h2 className="text-xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2"><LayoutGrid className="w-5 h-5 text-green-600 shrink-0" /><span>Kategori</span></h2>
-                  <Link href="/categories" className="text-xs font-black text-green-700 uppercase tracking-widest">
+                  <h2 className="text-xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2"><LayoutGrid className="w-5 h-5 text-red-600 shrink-0" /><span>Kategori</span></h2>
+                  <Link href="/categories" className="text-xs font-black text-red-700 uppercase tracking-widest">
                     Semua &rarr;
                   </Link>
                 </div>
@@ -173,7 +173,7 @@ export default async function MobileHome({ searchParams }: Props) {
               <section>
                 <div className="flex items-center justify-between mb-6">
                   <h2 className="text-xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2"><Tag className="w-5 h-5 text-red-500 shrink-0" /><span>Promo Menarik</span></h2>
-                  <Link href="/products" className="text-xs font-black text-green-700 uppercase tracking-widest">
+                  <Link href="/products" className="text-xs font-black text-red-700 uppercase tracking-widest">
                     Semua &rarr;
                   </Link>
                 </div>
@@ -199,7 +199,7 @@ export default async function MobileHome({ searchParams }: Props) {
               <section className="bg-slate-50 -mx-6 px-6 py-10 rounded-[3rem]">
                 <div className="flex items-center justify-between mb-6">
                   <h2 className="text-xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2"><Flame className="w-5 h-5 text-amber-500 shrink-0" /><span>Paling Laris</span></h2>
-                  <Link href="/products" className="text-xs font-black text-green-700 uppercase tracking-widest">
+                  <Link href="/products" className="text-xs font-black text-red-700 uppercase tracking-widest">
                     Semua &rarr;
                   </Link>
                 </div>
@@ -218,7 +218,7 @@ export default async function MobileHome({ searchParams }: Props) {
               <section>
                 <div className="flex items-center justify-between mb-6">
                   <h2 className="text-xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2"><Wrench className="w-5 h-5 text-purple-600 shrink-0" /><span>Jasa Kalurahan</span></h2>
-                  <Link href="/services" className="text-xs font-black text-green-700 uppercase tracking-widest">
+                  <Link href="/services" className="text-xs font-black text-red-700 uppercase tracking-widest">
                     Semua &rarr;
                   </Link>
                 </div>
@@ -240,9 +240,9 @@ export default async function MobileHome({ searchParams }: Props) {
                     <BadgeCheck className="w-3 h-3 text-blue-500" />
                     <span className="text-blue-600 text-[8px] font-black uppercase tracking-wider">Terverifikasi Kalurahan</span>
                   </div>
-                  <h2 className="text-xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2"><ShieldCheck className="w-5 h-5 text-green-600 shrink-0" /><span>Barang Nyata</span></h2>
+                  <h2 className="text-xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2"><ShieldCheck className="w-5 h-5 text-red-600 shrink-0" /><span>Produk UMKM</span></h2>
                 </div>
-                <Link href="/products" className="text-xs font-black text-green-700 uppercase tracking-widest">
+                <Link href="/products" className="text-xs font-black text-red-700 uppercase tracking-widest">
                   Semua &rarr;
                 </Link>
               </div>
@@ -263,7 +263,7 @@ export default async function MobileHome({ searchParams }: Props) {
               <section className="pb-10">
                 <div className="flex items-center justify-between mb-6">
                   <h2 className="text-xl font-black text-slate-900 tracking-tight inline-flex items-center gap-2"><Newspaper className="w-5 h-5 text-blue-600 shrink-0" /><span>Kabar Kalurahan</span></h2>
-                  <Link href="/info" className="text-xs font-black text-green-700 uppercase tracking-widest">
+                  <Link href="/info" className="text-xs font-black text-red-700 uppercase tracking-widest">
                     Semua &rarr;
                   </Link>
                 </div>
@@ -282,22 +282,22 @@ export default async function MobileHome({ searchParams }: Props) {
               <div className="bg-slate-900 rounded-[2.5rem] p-8 text-white relative overflow-hidden">
                 <div className="relative z-10 text-center">
                    <h3 className="text-2xl font-black mb-4 inline-flex items-center justify-center gap-2">
-                     <Rocket className="w-6 h-6 text-green-400" />
+                     <Rocket className="w-6 h-6 text-red-400" />
                      <span>Ingin Usaha Naik Kelas?</span>
                    </h3>
                    <p className="text-slate-400 text-sm mb-6 leading-relaxed">Dapatkan mentoring, bantuan modal, dan pelatihan gratis dari Inkubator UMKM Pondokrejo.</p>
-                   <Link href="/inkubator" className="block w-full bg-green-600 text-white font-black py-4 rounded-2xl shadow-xl active:scale-95 transition-all">
+                   <Link href="/inkubator" className="block w-full bg-red-600 text-white font-black py-4 rounded-2xl shadow-xl active:scale-95 transition-all">
                       Pelajari Program
                    </Link>
                 </div>
-                <div className="absolute top-0 right-0 w-32 h-32 bg-green-500/10 blur-2xl rounded-full -mr-16 -mt-16"></div>
+                <div className="absolute top-0 right-0 w-32 h-32 bg-red-500/10 blur-2xl rounded-full -mr-16 -mt-16"></div>
               </div>
             </section>
             {/* Portal & Registration CTA */}
             <section className="pb-10">
               <div className="grid grid-cols-2 gap-3">
                 <Link href="/lapak" className="bg-white border border-slate-100 rounded-2xl p-5 flex flex-col items-center justify-center text-center active:scale-95 transition-all">
-                  <div className="w-11 h-11 bg-green-100 text-green-700 rounded-full flex items-center justify-center mb-2.5">
+                  <div className="w-11 h-11 bg-red-100 text-red-700 rounded-full flex items-center justify-center mb-2.5">
                     <Store className="w-5 h-5" />
                   </div>
                   <h4 className="font-black text-sm text-slate-900 mb-0.5">Login Penjual</h4>

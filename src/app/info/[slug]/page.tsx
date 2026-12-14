@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   const ogImage = article.image
     ? urlFor(article.image).width(1200).height(630).url()
-    : "/logo.webp";
+    : "/logo-pawon.webp";
   const description =
     article.excerpt?.slice(0, 155) ||
     `${article.title} — Kabar & Panduan Kalurahan Pondokrejo di PAWON.`;
@@ -87,7 +87,7 @@ export default async function ArticleDetailPage({ params }: Props) {
     <article className="container mx-auto px-4 py-12 max-w-4xl">
       <Link 
         href="/info"
-        className="inline-flex items-center gap-2 text-slate-400 font-black text-xs uppercase tracking-widest mb-8 hover:text-green-600 transition-colors"
+        className="inline-flex items-center gap-2 text-slate-400 font-black text-xs uppercase tracking-widest mb-8 hover:text-red-600 transition-colors"
       >
         <ChevronLeft className="w-4 h-4" />
         Kembali ke Info Kalurahan
@@ -98,7 +98,7 @@ export default async function ArticleDetailPage({ params }: Props) {
           {article.category}
         </span>
         <div className="flex items-center gap-1.5 text-slate-400 text-[10px] font-black uppercase tracking-widest">
-          <Calendar className="w-3.5 h-3.5 text-green-600" />
+          <Calendar className="w-3.5 h-3.5 text-red-600" />
           {date}
         </div>
       </div>

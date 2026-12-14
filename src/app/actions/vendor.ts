@@ -28,6 +28,13 @@ export async function registerVendor(formData: FormData) {
 
     // Upload logo ke public/uploads (self-host, path disimpan di kolom logo)
     if (logoFile && logoFile.size > 0) {
+      if (logoFile.size > 5 * 1024 * 1024) {
+        return { success: false, error: 'Ukuran logo maksimal 5 MB.' }
+      }
+      const allowedMime = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
+      if (logoFile.type && !allowedMime.has(logoFile.type.toLowerCase())) {
+        return { success: false, error: 'Tipe MIME logo tidak diizinkan.' }
+      }
       const rawExt = (logoFile.name.split('.').pop() || '').toLowerCase()
       const ext = rawExt.replace(/[^a-z0-9]/g, '')
       if (!ALLOWED_LOGO_EXT.has(ext)) {

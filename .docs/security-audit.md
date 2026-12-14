@@ -137,3 +137,14 @@ Mitigasi worm lifecycle (Shai-Hulud) belum dipasang. Tambahkan `ignore-scripts=t
 ---
 
 *Catatan pasca-remediasi (2026-12-12): AUD-001..AUD-004 telah diperbaiki dan terverifikasi (tsc/vitest/build/verify-gate PASSED). Sesuai protokol, berkas berisi detail kerentanan ini tidak boleh tayang di repo publik — simpan di luar tree atau hapus setelah tidak dibutuhkan.*
+
+---
+
+## Audit Ulang `[ANTI-STALE]` (2026-12-14)
+
+- **SP-001 (SQL Injection / Drizzle):** `[Evidence:]` `rg -n "sql\.raw" src/` hanya di `src/db/orderRepository.ts:347,630` menggunakan whitelist kolom statis `PATCHABLE_COLUMNS`; seluruh query lain memakai Drizzle parameterized binding. Status: **PASSED**.
+- **SP-002 (XSS / JSON-LD):** `[Evidence:]` `src/app/product/[...slug]/page.tsx:103`, `src/app/vendor/[slug]/page.tsx:108`, dan `src/app/layout.tsx:140` seluruhnya meng-escape `<` menjadi `\u003c`; `AdminMapTab.tsx:28` memakai `escapeHtml()`. Status: **PASSED** (layout.tsx diperbaiki 2026-12-14).
+- **SP-003 (Auth & Diagnostic Route):** `[Evidence:]` `src/app/actions/admin.ts` dilindungi `requireAdminSession()`; `src/app/api/debug-couriers/route.ts:6` mengembalikan `404` di `production` dan memvalidasi `CRON_SECRET`. Status: **PASSED**.
+- **SP-008 (File Upload):** `[Evidence:]` `uploadAdminImage` (`src/app/actions/admin.ts:335-355`), `registerVendor` (`src/app/actions/vendor.ts:30-37`), dan `uploadVendorImage` (`src/app/actions/vendor-products.ts:6-20`) memvalidasi ekstensi (`jpg|jpeg|png|webp|gif`), MIME type (`image/*`), dan batas ukuran maksimal `5 MB`. Status: **PASSED** (diperbaiki 2026-12-14).
+- **SP-012 / SP-023 (Security & PWA Headers):** `[Evidence:]` `next.config.ts` memasang `poweredByHeader: false`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, HSTS, COOP/CORP, serta header `/manifest.json` & `/sw.js`. Status: **PASSED**.
+- **SP-032 / SP-033 (Secret Hygiene):** `[Evidence:]` Pemindaian `rg` pada `src/`, `.docs/`, `README.md` menemukan **0** API key/private key/token hardcoded. Status: **PASSED**.

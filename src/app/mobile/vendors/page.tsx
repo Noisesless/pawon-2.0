@@ -25,7 +25,7 @@ export default async function MobileVendorsPage() {
 
       <main className="p-6 space-y-6 pb-20">
         <div className="mb-8">
-          <h2 className="text-2xl font-black text-slate-900 leading-tight">Dukung <span className="text-green-600">UMKM</span> Lokal Pondokrejo.</h2>
+          <h2 className="text-2xl font-black text-slate-900 leading-tight">Dukung <span className="text-red-600">UMKM</span> Lokal Pondokrejo.</h2>
           <p className="text-slate-500 text-sm font-medium mt-2">Berbelanja langsung dari warga terverifikasi.</p>
         </div>
 
@@ -49,8 +49,8 @@ export default async function MobileVendorsPage() {
                       className="object-contain"
                     />
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center bg-green-50 rounded-2xl">
-                      <Store className="w-6 h-6 text-green-600" />
+                    <div className="w-full h-full flex items-center justify-center bg-red-50 rounded-2xl">
+                      <Store className="w-6 h-6 text-red-600" />
                     </div>
                   )}
                 </div>
@@ -75,17 +75,17 @@ export default async function MobileVendorsPage() {
                 <RatingBadge compact avg={vendor.ratingAvg} count={vendor.ratingCount} />
               </div>
               <div className="flex items-center gap-1.5 text-slate-500 text-xs font-semibold mb-3">
-                <MapPin className="w-3.5 h-3.5 text-green-600 shrink-0" />
+                <MapPin className="w-3.5 h-3.5 text-red-600 shrink-0" />
                 <span className="line-clamp-1">{displayAddress}</span>
               </div>
               
               <p className="text-slate-500 text-xs leading-relaxed mb-6 line-clamp-2 font-medium">
-                {cleanDescription || 'UMKM terpercaya di kalurahan Pondokrejo.'}
+                {cleanDescription || 'Lapak UMKM Pondokrejo.'}
               </p>
 
               <Link 
                 href={`/vendor/${vendor.slug}`}
-                className="w-full bg-slate-900 text-white text-center font-black py-4 rounded-2xl text-sm shadow-lg shadow-slate-900/10 active:bg-green-600 transition-all"
+                className="w-full bg-slate-900 text-white text-center font-black py-4 rounded-2xl text-sm shadow-lg shadow-slate-900/10 active:bg-red-600 transition-all"
               >
                 Kunjungi Toko &rarr;
               </Link>

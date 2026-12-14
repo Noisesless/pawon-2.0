@@ -30,7 +30,7 @@ export default function CartPage() {
           <ShoppingBag className="w-16 h-16 text-gray-300 mx-auto mb-4" />
           <h1 className="text-2xl font-bold text-gray-800 mb-2">Keranjang Belanja Kosong</h1>
           <p className="text-gray-500 mb-8">Wah, keranjangmu masih kosong nih. Yuk cari produk UMKM terbaik!</p>
-          <Link href="/" className="bg-green-600 text-white font-bold py-3 px-8 rounded-full hover:bg-green-700 transition-colors">
+          <Link href="/" className="bg-red-600 text-white font-bold py-3 px-8 rounded-full hover:bg-red-700 transition-colors">
             Mulai Belanja
           </Link>
         </div>
@@ -43,7 +43,7 @@ export default function CartPage() {
       <div className="max-w-6xl mx-auto">
         <div className="flex items-end gap-3 mb-12">
           <h1 className="text-4xl md:text-5xl font-black text-slate-900 tracking-tighter">Keranjang Saya</h1>
-          <div className="bg-green-100 text-green-700 px-3 py-1 rounded-full text-sm font-black mb-2">
+          <div className="bg-red-100 text-red-700 px-3 py-1 rounded-full text-sm font-black mb-2">
             {items.length} Barang
           </div>
         </div>
@@ -65,7 +65,7 @@ export default function CartPage() {
                 </div>
                 
                 <div className="flex-grow text-center sm:text-left">
-                  <div className="text-[10px] text-green-600 font-black uppercase tracking-widest mb-1">{item.vendorName}</div>
+                  <div className="text-[10px] text-red-600 font-black uppercase tracking-widest mb-1">{item.vendorName}</div>
                   <h3 className="text-xl font-black text-slate-800 mb-2 leading-tight">{item.name}</h3>
                   <div className="text-2xl font-black text-slate-900">Rp{item.price.toLocaleString('id-ID')}</div>
                   <ItemNoteInput
@@ -79,14 +79,14 @@ export default function CartPage() {
                   <div className="flex items-center bg-slate-50 rounded-2xl p-1 border border-slate-100 shadow-inner">
                     <button 
                       onClick={() => updateQuantity(item._id, -1)}
-                      className="p-3 hover:bg-white hover:text-green-600 rounded-xl transition-all shadow-sm group/btn"
+                      className="p-3 hover:bg-white hover:text-red-600 rounded-xl transition-all shadow-sm group/btn"
                     >
                       <Minus className="w-4 h-4" />
                     </button>
                     <span className="px-5 font-black text-slate-700">{item.quantity}</span>
                     <button 
                       onClick={() => updateQuantity(item._id, 1)}
-                      className="p-3 hover:bg-white hover:text-green-600 rounded-xl transition-all shadow-sm"
+                      className="p-3 hover:bg-white hover:text-red-600 rounded-xl transition-all shadow-sm"
                     >
                       <Plus className="w-4 h-4" />
                     </button>
@@ -118,7 +118,7 @@ export default function CartPage() {
                 </div>
                 <div className="flex justify-between items-end border-t border-white/10 pt-6">
                   <span className="text-slate-400 font-bold">TOTAL BAYAR</span>
-                  <span className="text-3xl font-black text-green-400 tracking-tighter">
+                  <span className="text-3xl font-black text-red-400 tracking-tighter">
                     Rp{grandTotal.toLocaleString('id-ID')}
                   </span>
                 </div>
@@ -130,7 +130,7 @@ export default function CartPage() {
                   <span>{closedReason}</span>
                 </div>
               ) : (
-                <Link href="/checkout" className="block w-full bg-green-600 text-white text-center font-black py-5 rounded-2xl hover:bg-green-500 transition-all shadow-xl shadow-green-600/20 hover:scale-[1.02] active:scale-95">
+                <Link href="/checkout" className="block w-full bg-red-600 text-white text-center font-black py-5 rounded-2xl hover:bg-red-500 transition-all shadow-xl shadow-red-600/20 hover:scale-[1.02] active:scale-95">
                   Checkout Pesanan
                 </Link>
               )}

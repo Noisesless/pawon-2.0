@@ -31,7 +31,7 @@ export default function MobileCartPage() {
         </div>
         <h2 className="text-2xl font-black text-slate-900 mb-2">Keranjang Kosong</h2>
         <p className="text-slate-500 mb-8">Wah, belum ada produk yang kamu pilih nih.</p>
-        <Link href="/products" className="w-full bg-green-600 text-white font-black py-4 rounded-2xl shadow-xl shadow-green-600/20 active:scale-95 transition-all">
+        <Link href="/products" className="w-full bg-red-600 text-white font-black py-4 rounded-2xl shadow-xl shadow-red-600/20 active:scale-95 transition-all">
           Mulai Belanja
         </Link>
       </div>
@@ -63,7 +63,7 @@ export default function MobileCartPage() {
             <div className="flex-grow flex flex-col justify-between py-1">
               <div>
                 <h3 className="font-black text-slate-900 line-clamp-1">{item.name}</h3>
-                <p className="text-green-700 font-bold text-sm">Rp{item.price.toLocaleString('id-ID')}</p>
+                <p className="text-red-700 font-bold text-sm">Rp{item.price.toLocaleString('id-ID')}</p>
               </div>
               <div className="flex items-center justify-between mt-2">
                 <div className="flex items-center bg-slate-100 rounded-xl p-1">
@@ -71,7 +71,7 @@ export default function MobileCartPage() {
                     type="button"
                     aria-label="Kurangi jumlah"
                     onClick={() => updateQuantity(item._id, -1)}
-                    className="w-9 h-9 flex items-center justify-center text-slate-500 hover:text-green-600 active:scale-90 transition-all"
+                    className="w-9 h-9 flex items-center justify-center text-slate-500 hover:text-red-600 active:scale-90 transition-all"
                   >
                     <Minus className="w-4 h-4" />
                   </button>
@@ -80,7 +80,7 @@ export default function MobileCartPage() {
                     type="button"
                     aria-label="Tambah jumlah"
                     onClick={() => updateQuantity(item._id, 1)}
-                    className="w-9 h-9 flex items-center justify-center text-slate-500 hover:text-green-600 active:scale-90 transition-all"
+                    className="w-9 h-9 flex items-center justify-center text-slate-500 hover:text-red-600 active:scale-90 transition-all"
                   >
                     <Plus className="w-4 h-4" />
                   </button>
@@ -124,7 +124,7 @@ export default function MobileCartPage() {
             <span>{closedReason}</span>
           </div>
         ) : (
-          <Link href="/checkout" className="block w-full bg-green-600 text-white text-center font-black py-5 rounded-2xl shadow-xl shadow-green-600/20 active:scale-95 transition-all">
+          <Link href="/checkout" className="block w-full bg-red-600 text-white text-center font-black py-5 rounded-2xl shadow-xl shadow-red-600/20 active:scale-95 transition-all">
             Lanjut ke Pembayaran
           </Link>
         )}

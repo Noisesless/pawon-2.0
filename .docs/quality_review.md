@@ -1,7 +1,7 @@
 # Tinjauan Kualitas Kode & Analisis Deprecation
 
 **Pasar Warga Pondokrejo — Evaluasi Arsitektur Next.js 16, Testing, & Sanity**
-*Terakhir disinkronkan: 2026-12-14 (89 unit + 21 E2E; verifikasi produksi alur pembatalan per toko)*
+*Terakhir disinkronkan: 2026-12-14 (90 unit + 21 E2E; rebranding Merah PAWON, perbaikan PWA iOS, pembersihan AI-slop, & perbaikan SP-008/SP-002)*
 
 ---
 
@@ -13,8 +13,8 @@
 | **Server-First Architecture** | Baik | Pemisahan tegas antara Server Components, Client Components, dan Server Actions (`src/app/actions/*`). |
 | **Admin & Vendor Zero-Draft** | Baik | CRUD Admin (`/admin`) dan hapus katalog Penjual (`/lapak`) menjaga integritas transaksi lewat `*NameSnapshot`. |
 | **Dynamic QRIS, Shipping & SOP** | Teruji | Logika TLV EMVCo (`qrisEngine.ts`), klasifikasi SLA & QRIS timeout (`orderSopEngine.ts`), serta `shippingCalculator.ts` dipisahkan sebagai pure functions. |
-| **Automated Testing (Vitest)** | Baik | **19 berkas unit** (**89 test case**) lulus 100% — `adminWaLog`, `bestSellers`, `cart`, `categories`, `courierFinance`, `courierReassignSweep`, `dusunNormalisasi`, `financeReport`, `formatDisplay`, `operatingAndShipping`, `orderEta`, `orderItemNote`, `orderSopEngine`, `partialCancel`, `productionBugFixes`, `qrisEngine`, `workflowSync`, `order.test`, `AddToCartButton.test`. Ditambah **2 berkas E2E live** (**21 test case**) yang menyentuh DB MariaDB & gateway WA nyata. |
-| **UI Anti-Slop & Zero-Emoji UI** | Bersih | Pemindaian `src/` mengonfirmasi `0` raw Unicode UI emoji; seluruh ikon memakai `lucide-react`. |
+| **Automated Testing (Vitest)** | Baik | **19 berkas unit** (**90 test case**) lulus 100% — `adminWaLog`, `bestSellers`, `cart`, `categories`, `courierFinance`, `courierReassignSweep`, `dusunNormalisasi`, `financeReport`, `formatDisplay`, `operatingAndShipping`, `orderEta`, `orderItemNote`, `orderSopEngine`, `partialCancel`, `productionBugFixes`, `qrisEngine`, `workflowSync`, `order.test`, `AddToCartButton.test`. Ditambah **2 berkas E2E live** (**21 test case**) yang menyentuh DB MariaDB & gateway WA nyata. |
+| **UI Anti-Slop & PWA iOS** | Bersih | Pemindaian `src/` mengonfirmasi `0` raw Unicode UI emoji; seluruh ikon memakai `lucide-react`; copy halaman utama/footer/inkubator bebas fluff AI-slop; PWA iOS kompatibel (`apple-mobile-web-app-capable`, `apple-touch-icon.png` 180×180, `manifest.json` id & purpose terpisah, `sw.js` `pawon-v3`). |
 | **Next.js 16 Conventions** | Pantau | Peringatan deprecation non-blocking (`middleware.ts` ➜ `proxy.ts`, `@sanity/image-url` default export, `defineLive` log dev). |
 
 ---

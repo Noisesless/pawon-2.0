@@ -34,14 +34,14 @@ export default function RegisterCourierPage() {
     return (
       <div className="container mx-auto px-4 py-20 text-center">
         <div className="bg-white rounded-[3rem] p-12 shadow-xl shadow-slate-200/50 inline-block max-w-md">
-          <CheckCircle className="w-20 h-20 text-green-500 mx-auto mb-6" />
+          <CheckCircle className="w-20 h-20 text-red-500 mx-auto mb-6" />
           <h1 className="text-3xl font-black text-slate-900 mb-4">Pendaftaran Terkirim!</h1>
           <p className="text-slate-500 mb-8 leading-relaxed">
             Terima kasih telah mendaftar sebagai Kurir Desa. Data Anda sedang ditinjau oleh Admin Kalurahan Pondokrejo. Kami akan menghubungi Anda segera.
           </p>
           <button 
             onClick={() => router.push('/')}
-            className="w-full bg-slate-900 text-white font-black py-4 rounded-2xl hover:bg-green-600 transition-all active:scale-95"
+            className="w-full bg-slate-900 text-white font-black py-4 rounded-2xl hover:bg-red-600 transition-all active:scale-95"
           >
             Kembali ke Beranda
           </button>
@@ -54,14 +54,14 @@ export default function RegisterCourierPage() {
     <div className="container mx-auto px-4 py-12">
       <div className="max-w-xl mx-auto">
         <div className="mb-12">
-          <Link href="/" className="inline-flex items-center gap-2 text-slate-400 font-black text-xs uppercase tracking-widest hover:text-green-600 transition-colors mb-8">
+          <Link href="/" className="inline-flex items-center gap-2 text-slate-400 font-black text-xs uppercase tracking-widest hover:text-red-600 transition-colors mb-8">
             <ChevronLeft className="w-4 h-4" />
             Kembali
           </Link>
-          <div className="bg-green-100 w-20 h-20 rounded-[2rem] flex items-center justify-center mb-6 shadow-lg shadow-green-100/50">
-            <Truck className="w-10 h-10 text-green-700" />
+          <div className="bg-red-100 w-20 h-20 rounded-[2rem] flex items-center justify-center mb-6 shadow-lg shadow-red-100/50">
+            <Truck className="w-10 h-10 text-red-700" />
           </div>
-          <h1 className="text-4xl md:text-5xl font-black text-slate-900 tracking-tighter mb-4">Gabung Jadi <span className="text-green-600">Kurir Kalurahan</span>.</h1>
+          <h1 className="text-4xl md:text-5xl font-black text-slate-900 tracking-tighter mb-4">Gabung Jadi <span className="text-red-600">Kurir Kalurahan</span>.</h1>
           <p className="text-slate-500 font-medium">Bantu pengantaran produk warga dan dapatkan penghasilan tambahan melalui ekosistem PAWON.</p>
         </div>
 
@@ -73,7 +73,7 @@ export default function RegisterCourierPage() {
                 required
                 type="text"
                 placeholder="Masukkan nama sesuai KTP"
-                className="w-full p-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-green-600 outline-none transition-all font-bold text-slate-900"
+                className="w-full p-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-red-600 outline-none transition-all font-bold text-slate-900"
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
               />
@@ -85,7 +85,7 @@ export default function RegisterCourierPage() {
                 required
                 type="tel"
                 placeholder="Contoh: 081234567890"
-                className="w-full p-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-green-600 outline-none transition-all font-bold text-slate-900"
+                className="w-full p-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-red-600 outline-none transition-all font-bold text-slate-900"
                 value={formData.phone}
                 onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
               />
@@ -95,7 +95,7 @@ export default function RegisterCourierPage() {
               <label className="text-xs font-black uppercase tracking-widest text-slate-400 ml-4">Pedukuhan / Dusun Domisili</label>
               <select
                 required
-                className="w-full p-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-green-600 outline-none transition-all font-bold text-slate-900"
+                className="w-full p-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-red-600 outline-none transition-all font-bold text-slate-900"
                 value={formData.dusun}
                 onChange={(e) => setFormData({ ...formData, dusun: e.target.value })}
               >
@@ -114,7 +114,7 @@ export default function RegisterCourierPage() {
                 required
                 type="text"
                 placeholder="RT/RW & patokan rumah"
-                className="w-full p-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-green-600 outline-none transition-all font-bold text-slate-900"
+                className="w-full p-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-red-600 outline-none transition-all font-bold text-slate-900"
                 value={formData.address}
                 onChange={(e) => setFormData({ ...formData, address: e.target.value })}
               />
@@ -123,7 +123,7 @@ export default function RegisterCourierPage() {
             <button
               disabled={loading}
               type="submit"
-              className="w-full bg-green-600 text-white font-black py-5 rounded-3xl shadow-xl shadow-green-600/30 hover:bg-green-700 transition-all active:scale-95 flex items-center justify-center gap-3"
+              className="w-full bg-red-600 text-white font-black py-5 rounded-3xl shadow-xl shadow-red-600/30 hover:bg-red-700 transition-all active:scale-95 flex items-center justify-center gap-3"
             >
               {loading ? (
                 <Loader2 className="w-6 h-6 animate-spin" />

@@ -134,7 +134,7 @@ export default function OrderReviewForm({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="text-[11px] font-black uppercase tracking-wider text-green-700">
+              <p className="text-[11px] font-black uppercase tracking-wider text-red-700">
                 Toko / Penjual
               </p>
               <p className="text-sm font-black text-slate-900">{v.vendorName}</p>
@@ -159,7 +159,7 @@ export default function OrderReviewForm({
                 [v.vendorId]: { ...(prev[v.vendorId] || { rating: 5 }), comment: e.target.value },
               }))
             }
-            className="w-full p-3 text-xs font-medium bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-green-600"
+            className="w-full p-3 text-xs font-medium bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-red-600"
           />
         </div>
       ))}
@@ -188,7 +188,7 @@ export default function OrderReviewForm({
       <button
         type="submit"
         disabled={submitting}
-        className="w-full py-3.5 px-5 bg-slate-900 hover:bg-green-700 text-white text-xs font-black uppercase tracking-wider rounded-2xl transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+        className="w-full py-3.5 px-5 bg-slate-900 hover:bg-red-700 text-white text-xs font-black uppercase tracking-wider rounded-2xl transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
       >
         {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Star className="w-4 h-4 fill-current" />}
         <span>{submitting ? 'Menyimpan Ulasan...' : 'Kirim Bintang & Ulasan'}</span>

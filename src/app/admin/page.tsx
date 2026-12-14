@@ -248,9 +248,11 @@ export default function AdminDashboardPage() {
           onSubmit={handleLogin}
           className="bg-[var(--vibe-surface)] p-10 rounded-3xl border border-[var(--vibe-border)] max-w-sm w-full text-center"
         >
-          <div className="w-16 h-16 bg-[var(--vibe-text-main)] text-white rounded-2xl flex items-center justify-center mx-auto mb-6">
-            <Package className="w-8 h-8" />
-          </div>
+          <img
+            src="/logo-pawon.webp"
+            alt="Logo PAWON — Pasar Warga Pondokrejo"
+            className="h-12 w-auto object-contain mx-auto mb-5"
+          />
           <h1 className="text-2xl font-black text-[var(--vibe-text-main)] mb-2">
             Admin PAWON
           </h1>
@@ -360,12 +362,14 @@ export default function AdminDashboardPage() {
       <header className="bg-[var(--vibe-surface)] border-b border-[var(--vibe-border)] sticky top-0 z-40 print:hidden">
         <div className="container mx-auto px-3 sm:px-4 py-3 sm:py-4 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 bg-[var(--vibe-accent-1)] text-white rounded-xl flex items-center justify-center shrink-0">
-              <Package className="w-5 h-5" />
-            </div>
+            <img
+              src="/logo-pawon.webp"
+              alt="Logo PAWON"
+              className="h-8 sm:h-9 w-auto object-contain shrink-0"
+            />
             <div className="min-w-0">
               <h1 className="text-sm sm:text-base font-black text-[var(--vibe-text-main)] leading-tight truncate">
-                Admin PAWON
+                Panel Admin
               </h1>
               <p className="text-[11px] text-[var(--vibe-text-sub)] font-bold truncate">
                 Kalurahan Pondokrejo

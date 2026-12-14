@@ -55,7 +55,7 @@ export default function RegisterVendorPage() {
           <p className="text-slate-500 mb-8 font-medium">
             Data usaha Anda telah masuk ke sistem. Silakan tunggu Admin Kalurahan Pondokrejo untuk melakukan verifikasi.
           </p>
-          <Link href="/" className="inline-flex items-center gap-2 text-green-600 font-black hover:text-green-700 transition-colors">
+          <Link href="/" className="inline-flex items-center gap-2 text-red-600 font-black hover:text-red-700 transition-colors">
             Kembali ke Beranda <ChevronRight className="w-5 h-5" />
           </Link>
         </div>
@@ -67,8 +67,8 @@ export default function RegisterVendorPage() {
     <div className="min-h-screen bg-slate-50 py-20 px-4">
       <div className="max-w-2xl mx-auto">
         <div className="text-center mb-12">
-          <div className="w-20 h-20 bg-green-100 rounded-[2rem] flex items-center justify-center mx-auto mb-6 shadow-lg shadow-green-100/50">
-            <Store className="w-10 h-10 text-green-600" />
+          <div className="w-20 h-20 bg-red-100 rounded-[2rem] flex items-center justify-center mx-auto mb-6 shadow-lg shadow-red-100/50">
+            <Store className="w-10 h-10 text-red-600" />
           </div>
           <h1 className="text-4xl font-black text-slate-900 mb-4">Daftar Mitra UMKM</h1>
           <p className="text-slate-500 text-lg font-medium max-w-lg mx-auto">
@@ -109,9 +109,9 @@ export default function RegisterVendorPage() {
               <div className="grid grid-cols-2 gap-4">
                 <label className="cursor-pointer">
                   <input type="radio" name="businessType" value="product" className="peer hidden" defaultChecked />
-                  <div className="p-4 border-2 border-slate-100 rounded-2xl text-center peer-checked:border-green-600 peer-checked:bg-green-50 transition-all">
-                    <Store className="w-6 h-6 mx-auto mb-2 text-slate-400 peer-checked:text-green-600" />
-                    <span className="font-bold text-slate-700 peer-checked:text-green-700">Jual Produk</span>
+                  <div className="p-4 border-2 border-slate-100 rounded-2xl text-center peer-checked:border-red-600 peer-checked:bg-red-50 transition-all">
+                    <Store className="w-6 h-6 mx-auto mb-2 text-slate-400 peer-checked:text-red-600" />
+                    <span className="font-bold text-slate-700 peer-checked:text-red-700">Jual Produk</span>
                   </div>
                 </label>
                 <label className="cursor-pointer">
@@ -131,7 +131,7 @@ export default function RegisterVendorPage() {
                 name="name"
                 type="text" 
                 placeholder="Contoh: Warung Bu Tejo" 
-                className="w-full p-5 bg-slate-50 border-2 border-slate-50 rounded-2xl focus:border-green-600 focus:bg-white outline-none transition-all font-medium"
+                className="w-full p-5 bg-slate-50 border-2 border-slate-50 rounded-2xl focus:border-red-600 focus:bg-white outline-none transition-all font-medium"
               />
             </div>
             
@@ -142,7 +142,7 @@ export default function RegisterVendorPage() {
                 name="phone"
                 type="tel" 
                 placeholder="081234567890" 
-                className="w-full p-5 bg-slate-50 border-2 border-slate-50 rounded-2xl focus:border-green-600 focus:bg-white outline-none transition-all font-medium"
+                className="w-full p-5 bg-slate-50 border-2 border-slate-50 rounded-2xl focus:border-red-600 focus:bg-white outline-none transition-all font-medium"
               />
             </div>
 
@@ -152,7 +152,7 @@ export default function RegisterVendorPage() {
                 required
                 name="dusun"
                 defaultValue=""
-                className="w-full p-5 bg-slate-50 border-2 border-slate-50 rounded-2xl focus:border-green-600 focus:bg-white outline-none transition-all font-medium"
+                className="w-full p-5 bg-slate-50 border-2 border-slate-50 rounded-2xl focus:border-red-600 focus:bg-white outline-none transition-all font-medium"
               >
                 <option value="">-- Pilih Pedukuhan --</option>
                 {PONDOKREJO_DUSUNS.map((d) => (
@@ -170,7 +170,7 @@ export default function RegisterVendorPage() {
                 name="address"
                 rows={3}
                 placeholder="Nama jalan, RT/RW, pedukuhan..." 
-                className="w-full p-5 bg-slate-50 border-2 border-slate-50 rounded-2xl focus:border-green-600 focus:bg-white outline-none transition-all font-medium resize-none"
+                className="w-full p-5 bg-slate-50 border-2 border-slate-50 rounded-2xl focus:border-red-600 focus:bg-white outline-none transition-all font-medium resize-none"
               ></textarea>
             </div>
 
@@ -180,7 +180,7 @@ export default function RegisterVendorPage() {
                 name="description"
                 rows={2}
                 placeholder="Jual makanan ringan, sayuran, dll..." 
-                className="w-full p-5 bg-slate-50 border-2 border-slate-50 rounded-2xl focus:border-green-600 focus:bg-white outline-none transition-all font-medium resize-none"
+                className="w-full p-5 bg-slate-50 border-2 border-slate-50 rounded-2xl focus:border-red-600 focus:bg-white outline-none transition-all font-medium resize-none"
               ></textarea>
             </div>
 

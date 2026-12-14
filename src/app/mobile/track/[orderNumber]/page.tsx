@@ -300,7 +300,7 @@ export default async function MobileOrderDetailPage({ params }: Props) {
                           : 'Total QRIS (Menunggu Verifikasi)'
                     : 'Total COD'}
                 </span>
-                <span className="text-xl font-black text-green-700">
+                <span className="text-xl font-black text-red-700">
                   Rp{order.totalAmount.toLocaleString('id-ID')}
                 </span>
               </div>

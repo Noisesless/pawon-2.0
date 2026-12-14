@@ -101,7 +101,7 @@ pm2 list
 ## 6. Verifikasi Pasca-Deployment (Smoke Test)
 
 1. Cek status HTTP `200` pada `/`, `/checkout`, `/track`, `/lapak`, `/kurir`, `/admin`, `/manual/pembeli`, `/manual/penjual`, `/manual/kurir`, dan `/api/version`.
-2. Cek aset PWA & Peta: `/manifest.json`, `/sw.js`, `/pwa-toast.png`, `/icon-192.png`, `/icon-512.png`, `/geo/pondokrejo-boundary.geojson`.
+2. Cek aset PWA & Peta: `/manifest.json`, `/sw.js`, `/pwa-toast.png`, `/logo-pawon.webp`, `/apple-touch-icon.png`, `/favicon.png`, `/icon-192.png`, `/icon-512.png`, `/geo/pondokrejo-boundary.geojson`.
 3. Cek `pm2 logs pawon-app --lines 50` untuk memastikan worker startup berjalan tanpa error Sanity.
 
 ---

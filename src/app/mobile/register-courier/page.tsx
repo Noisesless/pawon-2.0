@@ -31,8 +31,8 @@ export default function MobileRegisterCourierPage() {
   if (success) {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen p-6 text-center bg-white">
-        <div className="bg-green-100 p-8 rounded-[3rem] mb-6 shadow-lg shadow-green-100/50">
-          <CheckCircle className="w-16 h-16 text-green-600" />
+        <div className="bg-red-100 p-8 rounded-[3rem] mb-6 shadow-lg shadow-red-100/50">
+          <CheckCircle className="w-16 h-16 text-red-600" />
         </div>
         <h1 className="text-3xl font-black text-slate-900 mb-2">Terdaftar!</h1>
         <p className="text-slate-500 mb-10 px-4">
@@ -57,8 +57,8 @@ export default function MobileRegisterCourierPage() {
 
       <main className="p-6 pb-32">
         <div className="mb-10 text-center">
-          <div className="bg-green-100 w-20 h-20 rounded-[2rem] flex items-center justify-center mx-auto mb-6">
-            <Truck className="w-10 h-10 text-green-700" />
+          <div className="bg-red-100 w-20 h-20 rounded-[2rem] flex items-center justify-center mx-auto mb-6">
+            <Truck className="w-10 h-10 text-red-700" />
           </div>
           <h2 className="text-2xl font-black text-slate-900 mb-3">Gabung Tim Kurir</h2>
           <p className="text-slate-500 text-sm font-medium px-4">
@@ -72,7 +72,7 @@ export default function MobileRegisterCourierPage() {
               required
               type="text"
               placeholder="Nama Lengkap"
-              className="w-full p-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-green-600 outline-none transition-all font-bold text-slate-900"
+              className="w-full p-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-red-600 outline-none transition-all font-bold text-slate-900"
               value={formData.name}
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
             />
@@ -87,7 +87,7 @@ export default function MobileRegisterCourierPage() {
             <select
               required
               aria-label="Pedukuhan Domisili"
-              className="w-full p-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-green-600 outline-none transition-all font-bold text-slate-900"
+              className="w-full p-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-red-600 outline-none transition-all font-bold text-slate-900"
               value={formData.dusun}
               onChange={(e) => setFormData({ ...formData, dusun: e.target.value })}
             >
@@ -102,7 +102,7 @@ export default function MobileRegisterCourierPage() {
               required
               type="text"
               placeholder="Alamat Rumah (RT/RW & patokan)"
-              className="w-full p-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-green-600 outline-none transition-all font-bold text-slate-900"
+              className="w-full p-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-red-600 outline-none transition-all font-bold text-slate-900"
               value={formData.address}
               onChange={(e) => setFormData({ ...formData, address: e.target.value })}
             />
@@ -111,7 +111,7 @@ export default function MobileRegisterCourierPage() {
           <button
             disabled={loading}
             type="submit"
-            className="w-full bg-green-600 text-white font-black py-5 rounded-3xl shadow-xl shadow-green-600/20 active:scale-95 transition-all flex items-center justify-center gap-3"
+            className="w-full bg-red-600 text-white font-black py-5 rounded-3xl shadow-xl shadow-red-600/20 active:scale-95 transition-all flex items-center justify-center gap-3"
           >
             {loading ? <Loader2 className="w-6 h-6 animate-spin" /> : 'Kirim Pendaftaran Kurir'}
           </button>

@@ -274,7 +274,7 @@ export default function MobileCheckoutPage() {
                 type="button"
                 disabled={checkingPayment}
                 onClick={() => refreshQrisPaymentStatus(true)}
-                className="w-full bg-green-600 text-white font-black py-4 rounded-3xl shadow-lg shadow-green-600/20 active:scale-95 transition-all flex items-center justify-center gap-2 disabled:opacity-60"
+                className="w-full bg-red-600 text-white font-black py-4 rounded-3xl shadow-lg shadow-red-600/20 active:scale-95 transition-all flex items-center justify-center gap-2 disabled:opacity-60"
               >
                 {checkingPayment ? <Loader2 className="w-5 h-5 animate-spin" /> : null}
                 <span>{checkingPayment ? 'Memeriksa...' : 'Cek Status Pembayaran QRIS'}</span>
@@ -290,7 +290,7 @@ export default function MobileCheckoutPage() {
 
     return (
       <div className="flex flex-col items-center justify-center min-h-[100dvh] p-6 text-center bg-white">
-        <div className="bg-green-100 p-8 rounded-[3rem] mb-6">
+        <div className="bg-red-100 p-8 rounded-[3rem] mb-6">
           <CheckCircle className="w-16 h-16 text-green-600" />
         </div>
         <h1 className="text-3xl font-black text-slate-900 mb-2">
@@ -301,8 +301,8 @@ export default function MobileCheckoutPage() {
           {orderInfo.paymentMethod === 'qris' ? 'sudah lunas & diproses.' : 'telah diterima.'}
         </p>
         
-        <div className="bg-green-50 p-6 rounded-[2.5rem] mb-8 text-left w-full max-w-sm border border-green-100">
-          <h4 className="text-sm font-black uppercase tracking-widest text-green-700 mb-3 flex items-center gap-2">
+        <div className="bg-red-50 p-6 rounded-[2.5rem] mb-8 text-left w-full max-w-sm border border-red-100">
+          <h4 className="text-sm font-black uppercase tracking-widest text-red-700 mb-3 flex items-center gap-2">
             <MessageCircle className="w-4 h-4" />
             NOTIFIKASI TERKIRIM
           </h4>
@@ -316,7 +316,7 @@ export default function MobileCheckoutPage() {
         <div className="w-full max-w-sm space-y-3">
           <button
             onClick={() => router.push(`/track/${orderInfo.orderNumber}`)}
-            className="w-full bg-green-600 text-white font-black py-4 rounded-3xl shadow-xl active:scale-95 transition-all"
+            className="w-full bg-red-600 text-white font-black py-4 rounded-3xl shadow-xl active:scale-95 transition-all"
           >
             Lacak Pesanan Ini
           </button>
@@ -344,7 +344,7 @@ export default function MobileCheckoutPage() {
         <form id="checkout-form" onSubmit={handleSubmit} className="space-y-8">
           <div>
             <h2 className="text-xs font-black uppercase tracking-[0.2em] text-slate-400 mb-6 flex items-center gap-2">
-              <User className="w-4 h-4 text-green-600" />
+              <User className="w-4 h-4 text-red-600" />
               Data Pembeli
             </h2>
             <div className="space-y-5">
@@ -353,7 +353,7 @@ export default function MobileCheckoutPage() {
                   required
                   type="text"
                   placeholder="Nama Lengkap"
-                  className="w-full p-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-green-600 outline-none transition-all font-bold text-slate-900"
+                  className="w-full p-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-red-600 outline-none transition-all font-bold text-slate-900"
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 />
@@ -376,13 +376,13 @@ export default function MobileCheckoutPage() {
                   required
                   rows={3}
                   placeholder="Contoh: Dusun Glagahmalang RT 01, rumah cat hijau dekat Masjid / timur perempatan"
-                  className="w-full p-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-green-600 outline-none transition-all font-bold text-slate-900"
+                  className="w-full p-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-red-600 outline-none transition-all font-bold text-slate-900"
                   value={formData.address}
                   onChange={(e) => setFormData({ ...formData, address: e.target.value })}
                 />
               </div>
               {isDistanceShippingEnabled && (
-                <div className="p-4 rounded-3xl bg-green-50 border border-green-100 space-y-2.5">
+                <div className="p-4 rounded-3xl bg-red-50 border border-red-100 space-y-2.5">
                   <label className="block text-[11px] font-black text-green-900">
                     Dusun Tujuan / GPS (Wajib untuk hitung ongkir)
                   </label>
@@ -398,7 +398,7 @@ export default function MobileCheckoutPage() {
                         const found = PONDOKREJO_DUSUNS.find((d) => d.name === val)
                         setDestinationPoint(found ? { lat: found.lat, lng: found.lng } : null)
                       }}
-                      className="flex-1 p-3 bg-white border border-green-200 rounded-2xl text-xs font-bold text-slate-900"
+                      className="flex-1 p-3 bg-white border border-red-200 rounded-2xl text-xs font-bold text-slate-900"
                     >
                       <option value="">Pilih Dusun Tujuan</option>
                       {PONDOKREJO_DUSUNS.map((d) => (
@@ -411,7 +411,7 @@ export default function MobileCheckoutPage() {
                       type="button"
                       onClick={handleUseGps}
                       disabled={gpsLoading}
-                      className="px-3.5 py-3 rounded-2xl bg-white border border-green-300 text-green-800 text-xs font-black inline-flex items-center gap-1"
+                      className="px-3.5 py-3 rounded-2xl bg-white border border-red-300 text-red-800 text-xs font-black inline-flex items-center gap-1"
                     >
                       {gpsLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <MapPin className="w-4 h-4" />}
                       <span>GPS</span>
@@ -421,7 +421,7 @@ export default function MobileCheckoutPage() {
                     <p className="text-[11px] font-bold text-slate-600">{gpsNotice}</p>
                   )}
                   {estimatedDistanceKm !== null && (
-                    <p className="text-[11px] font-bold text-green-800">
+                    <p className="text-[11px] font-bold text-red-800">
                       Jarak: {estimatedDistanceKm} km • Ongkir Rp{effectiveShippingFee.toLocaleString('id-ID')}
                     </p>
                   )}
@@ -444,7 +444,7 @@ export default function MobileCheckoutPage() {
 
           <div>
             <h2 className="text-xs font-black uppercase tracking-[0.2em] text-slate-400 mb-6 flex items-center gap-2">
-              <ShoppingBag className="w-4 h-4 text-green-600" />
+              <ShoppingBag className="w-4 h-4 text-red-600" />
               Ringkasan Pesanan
             </h2>
             <div className="bg-slate-50 rounded-[2.5rem] p-6 space-y-4">
@@ -474,21 +474,21 @@ export default function MobileCheckoutPage() {
               </div>
               <div className="border-t border-slate-200 pt-4 flex justify-between items-center">
                 <span className="font-black text-slate-900">Total Bayar</span>
-                <span className="text-xl font-black text-green-700">Rp{effectiveGrandTotal.toLocaleString('id-ID')}</span>
+                <span className="text-xl font-black text-red-700">Rp{effectiveGrandTotal.toLocaleString('id-ID')}</span>
               </div>
             </div>
           </div>
 
           <div>
             <h2 className="text-xs font-black uppercase tracking-[0.2em] text-slate-400 mb-6 flex items-center gap-2">
-              <span className="w-4 h-4 flex items-center justify-center bg-green-600 text-white rounded-full text-[10px]">Rp</span>
+              <span className="w-4 h-4 flex items-center justify-center bg-red-600 text-white rounded-full text-[10px]">Rp</span>
               Metode Pembayaran
             </h2>
             <div className="grid grid-cols-2 gap-4">
               <button
                 type="button"
                 onClick={() => setFormData({ ...formData, paymentMethod: 'cod' })}
-                className={`p-4 rounded-[2rem] border-2 transition-all flex flex-col items-center justify-center gap-2 ${formData.paymentMethod === 'cod' ? 'border-green-600 bg-green-50 text-green-700' : 'border-transparent bg-slate-50 text-slate-600 hover:bg-slate-100'}`}
+                className={`p-4 rounded-[2rem] border-2 transition-all flex flex-col items-center justify-center gap-2 ${formData.paymentMethod === 'cod' ? 'border-red-600 bg-red-50 text-red-700' : 'border-transparent bg-slate-50 text-slate-600 hover:bg-slate-100'}`}
               >
                 <span className="font-black text-sm">Tunai (COD)</span>
                 <span className="text-[10px] font-bold opacity-70">Bayar di Tempat</span>
@@ -497,7 +497,7 @@ export default function MobileCheckoutPage() {
                 type="button"
                 disabled={!qrisConfig.isQrisEnabled}
                 onClick={() => setFormData({ ...formData, paymentMethod: 'qris' })}
-                className={`p-4 rounded-[2rem] border-2 transition-all flex flex-col items-center justify-center gap-2 ${formData.paymentMethod === 'qris' ? 'border-green-600 bg-green-50 text-green-700' : 'border-transparent bg-slate-50 text-slate-600 hover:bg-slate-100'} ${!qrisConfig.isQrisEnabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+                className={`p-4 rounded-[2rem] border-2 transition-all flex flex-col items-center justify-center gap-2 ${formData.paymentMethod === 'qris' ? 'border-red-600 bg-red-50 text-red-700' : 'border-transparent bg-slate-50 text-slate-600 hover:bg-slate-100'} ${!qrisConfig.isQrisEnabled ? 'opacity-50 cursor-not-allowed' : ''}`}
               >
                 <span className="font-black text-sm">QRIS</span>
                 <span className="text-[10px] font-bold opacity-70">
@@ -506,8 +506,8 @@ export default function MobileCheckoutPage() {
               </button>
             </div>
             {formData.paymentMethod === 'qris' && (
-              <div className="mt-6 p-4 bg-green-50 rounded-2xl text-left border border-green-100 flex items-start gap-3">
-                <span className="text-green-600 mt-0.5"><Info className="w-5 h-5" /></span>
+              <div className="mt-6 p-4 bg-red-50 rounded-2xl text-left border border-red-100 flex items-start gap-3">
+                <span className="text-red-600 mt-0.5"><Info className="w-5 h-5" /></span>
                 <p className="text-xs font-bold text-green-900 leading-relaxed">
                   Kode QRIS Dinamis tampil pada langkah berikutnya setelah pesanan dicatat. Pembayaran wajib dikonfirmasi Admin sebelum diproses ke penjual &amp; kurir.
                 </p>
@@ -530,7 +530,7 @@ export default function MobileCheckoutPage() {
           form="checkout-form"
           disabled={loading || !operatingStatus.isOpen}
           type="submit"
-          className="w-full bg-green-600 text-white font-black py-5 rounded-[2rem] shadow-xl shadow-green-600/30 active:scale-95 transition-all flex items-center justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="w-full bg-red-600 text-white font-black py-5 rounded-[2rem] shadow-xl shadow-red-600/30 active:scale-95 transition-all flex items-center justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {loading ? (
             <Loader2 className="w-6 h-6 animate-spin" />

@@ -42,10 +42,10 @@ export default function BottomNav() {
               key={item.name}
               href={item.href}
               className={`flex flex-col items-center gap-1 transition-all relative ${
-                isActive ? 'text-green-600 scale-110' : 'text-slate-400'
+                isActive ? 'text-red-600 scale-110' : 'text-slate-400'
               }`}
             >
-              <item.icon className={`w-6 h-6 ${isActive ? 'fill-green-600/10' : ''}`} />
+              <item.icon className={`w-6 h-6 ${isActive ? 'fill-red-600/10' : ''}`} />
               
               {isCart && totalItems > 0 && (
                 <span className="absolute -top-1 -right-1 bg-amber-500 text-white text-[8px] font-black w-4 h-4 flex items-center justify-center rounded-full ring-2 ring-white animate-bounce">

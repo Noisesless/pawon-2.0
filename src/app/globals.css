@@ -2,23 +2,23 @@
 
 :root {
   --background: #f8fafc; /* light slate 50 */
-  --foreground: #0f172a; /* slate 900 */
-  --primary: #15803d; /* green 700 */
-  --primary-light: #f0fdf4; /* green 50 */
-  --accent: #f59e0b; /* amber 500 */
+  --foreground: #0a2240; /* PAWON navy */
+  --primary: #dc2626; /* PAWON red 600 */
+  --primary-light: #fef2f2; /* red 50 */
+  --accent: #0a2240; /* PAWON navy */
 
   /* PAWON Design System SSOT Tokens (.docs/design-system.md) */
   --vibe-background: #f8fafc;
   --vibe-surface: #ffffff;
   --vibe-surface-sub: #f1f5f9;
   --vibe-border: #e2e8f0;
-  --vibe-text-main: #0f172a;
+  --vibe-text-main: #0a2240;
   --vibe-text-sub: #475569;
   --vibe-text-muted: #94a3b8;
-  --vibe-accent-1: #15803d;
-  --vibe-accent-1-lt: #f0fdf4;
-  --vibe-accent-2: #f59e0b;
-  --vibe-accent-2-lt: #fffbeb;
+  --vibe-accent-1: #dc2626;
+  --vibe-accent-1-lt: #fef2f2;
+  --vibe-accent-2: #0a2240;
+  --vibe-accent-2-lt: #eff6ff;
   --vibe-success: #16a34a;
   --vibe-warning: #eab308;
   --vibe-error: #dc2626;
@@ -81,7 +81,7 @@ body {
 }
 
 .text-gradient {
-  background: linear-gradient(to right, #15803d, #16a34a);
+  background: linear-gradient(to right, #dc2626, #0a2240);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }

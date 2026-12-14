@@ -65,7 +65,7 @@ export default function PromoBanner({ banners }: { banners: Banner[] }) {
               <h2 className="text-3xl sm:text-6xl font-black mb-4 leading-tight drop-shadow-lg">
                 {cleanBannerTitle}
               </h2>
-              <div className="inline-block bg-green-600 text-white font-black px-8 py-3 rounded-xl shadow-xl hover:bg-green-700 transition-all active:scale-95">
+              <div className="inline-block bg-red-600 text-white font-black px-8 py-3 rounded-xl shadow-xl hover:bg-red-700 transition-all active:scale-95">
                 Lihat Detail &rarr;
               </div>
             </div>
@@ -94,7 +94,7 @@ export default function PromoBanner({ banners }: { banners: Banner[] }) {
               <button
                 key={idx}
                 onClick={() => setCurrent(idx)}
-                className={`h-1.5 rounded-full transition-all ${idx === current ? 'w-8 bg-green-500' : 'w-2 bg-white/50'}`}
+                className={`h-1.5 rounded-full transition-all ${idx === current ? 'w-8 bg-red-500' : 'w-2 bg-white/50'}`}
               />
             ))}
           </div>

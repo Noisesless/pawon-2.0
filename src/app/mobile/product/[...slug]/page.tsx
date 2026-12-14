@@ -65,10 +65,10 @@ export default async function MobileProductPage({ params }: Props) {
       {/* Info Section */}
       <div className="p-6 -mt-8 bg-white rounded-t-[3rem] relative z-10 shadow-[-4px_-10px_30px_rgba(0,0,0,0.05)]">
         <div className="flex flex-wrap items-center gap-2 mb-4">
-          <span className="bg-green-100 text-green-700 px-3 py-1 rounded-full text-xs font-bold">
+          <span className="bg-red-100 text-red-700 px-3 py-1 rounded-full text-xs font-bold">
             {displayVendorName}
           </span>
-          <span className={`text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full border ${product.stock > 0 ? "border-green-200 text-green-600 bg-green-50" : "border-red-200 text-red-600 bg-red-50"}`}>
+          <span className={`text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full border ${product.stock > 0 ? "border-red-200 text-red-600 bg-red-50" : "border-red-200 text-red-600 bg-red-50"}`}>
             {product.stock > 0 ? "Stok Ready" : "Stok Habis"}
           </span>
         </div>
@@ -76,7 +76,7 @@ export default async function MobileProductPage({ params }: Props) {
         <h1 className="text-2xl font-black text-slate-900 mb-2 leading-tight">
           {displayProductName}
         </h1>
-        <p className="text-2xl font-black text-green-700 mb-6">
+        <p className="text-2xl font-black text-red-700 mb-6">
           Rp{product.price.toLocaleString("id-ID")}
         </p>
 
@@ -94,7 +94,7 @@ export default async function MobileProductPage({ params }: Props) {
           <div className="relative z-10">
             <div className="flex items-center gap-4 mb-4">
               <div className="bg-white/10 p-2 rounded-xl backdrop-blur-md">
-                <MapPin className="w-5 h-5 text-green-400" />
+                <MapPin className="w-5 h-5 text-red-400" />
               </div>
               <div>
                 <h4 className="font-black">{displayVendorName}</h4>
@@ -113,7 +113,7 @@ export default async function MobileProductPage({ params }: Props) {
               </a>
             )}
           </div>
-          <div className="absolute top-0 right-0 w-24 h-24 bg-green-500/10 blur-xl rounded-full -mr-12 -mt-12"></div>
+          <div className="absolute top-0 right-0 w-24 h-24 bg-red-500/10 blur-xl rounded-full -mr-12 -mt-12"></div>
         </div>
       </div>
 

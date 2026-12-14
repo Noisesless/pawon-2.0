@@ -1,34 +1,34 @@
 # Sistem Desain Visual PAWON (Design System)
 
 **Pasar Warga Pondokrejo — Single Source of Truth Visual & Token Komponen**
-*Terakhir disinkronkan: 2026-12-11 (tidak ada perubahan visual pada Fase 0–3 — migrasi lapisan data saja)*
+*Terakhir disinkronkan: 2026-12-14 (Rebranding PAWON Merah + Navy Gelap, ikon troli merah, logo `/logo-pawon.webp`, pembersihan AI-slop)*
 
 ---
 
 ## 1. Visual DNA & Color Tokens (`src/app/globals.css`)
 
-PAWON mengusung nuansa **Agri-Commerce & Village Warmth** dengan hijau persawahan (`#15803d`), aksen kunyit hangat (`#f59e0b`), dan permukaan clean slate (`#f8fafc`) demi kontras baca tinggi di layar smartphone maupun desktop.
+PAWON mengusung identitas visual **Merah PAWON (`#dc2626`)** dan **Navy Gelap (`#0a2240`)** di atas permukaan clean slate (`#f8fafc`), selaras dengan logo `/logo-pawon.webp` dan ikon troli merah (`/apple-touch-icon.png` 180×180, `/icon-192.png`, `/icon-512.png`, `/favicon.png`). Warna hijau (`#16a34a`) dipertahankan khusus untuk tombol WhatsApp dan badge status sukses/lunas/toko buka.
 
 ```css
 :root {
   --background: #f8fafc;
-  --foreground: #0f172a;
-  --primary: #15803d;
-  --primary-light: #f0fdf4;
-  --accent: #f59e0b;
+  --foreground: #0a2240;
+  --primary: #dc2626;
+  --primary-light: #fef2f2;
+  --accent: #0a2240;
 
   /* PAWON Design System SSOT Tokens */
   --vibe-background: #f8fafc;
   --vibe-surface: #ffffff;
   --vibe-surface-sub: #f1f5f9;
   --vibe-border: #e2e8f0;
-  --vibe-text-main: #0f172a;
+  --vibe-text-main: #0a2240;
   --vibe-text-sub: #475569;
   --vibe-text-muted: #94a3b8;
-  --vibe-accent-1: #15803d;
-  --vibe-accent-1-lt: #f0fdf4;
-  --vibe-accent-2: #f59e0b;
-  --vibe-accent-2-lt: #fffbeb;
+  --vibe-accent-1: #dc2626;
+  --vibe-accent-1-lt: #fef2f2;
+  --vibe-accent-2: #0a2240;
+  --vibe-accent-2-lt: #eff6ff;
   --vibe-success: #16a34a;
   --vibe-warning: #eab308;
   --vibe-error: #dc2626;

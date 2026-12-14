@@ -56,7 +56,7 @@ export default function MobileRegisterVendorPage() {
         </p>
         <Link 
           href="/" 
-          className="w-full bg-white text-green-700 font-black py-4 rounded-2xl active:scale-95 transition-all"
+          className="w-full bg-white text-red-700 font-black py-4 rounded-2xl active:scale-95 transition-all"
         >
           Kembali ke Beranda
         </Link>
@@ -75,8 +75,8 @@ export default function MobileRegisterVendorPage() {
 
       <main className="flex-grow p-6 pb-12">
         <div className="mb-8 text-center">
-          <div className="w-16 h-16 bg-green-100 rounded-[1.5rem] flex items-center justify-center mx-auto mb-4 shadow-lg shadow-green-100/50">
-            <Store className="w-8 h-8 text-green-600" />
+          <div className="w-16 h-16 bg-red-100 rounded-[1.5rem] flex items-center justify-center mx-auto mb-4 shadow-lg shadow-red-100/50">
+            <Store className="w-8 h-8 text-red-600" />
           </div>
           <p className="text-slate-500 text-sm font-medium leading-relaxed">
             Bergabunglah bersama ratusan UMKM Pondokrejo lainnya.
@@ -110,9 +110,9 @@ export default function MobileRegisterVendorPage() {
             <div className="grid grid-cols-2 gap-3">
               <label className="cursor-pointer">
                 <input type="radio" name="businessType" value="product" className="peer hidden" defaultChecked />
-                <div className="p-3 border-2 border-slate-100 rounded-2xl text-center peer-checked:border-green-600 peer-checked:bg-green-50 transition-all">
-                  <Store className="w-5 h-5 mx-auto mb-1 text-slate-400 peer-checked:text-green-600" />
-                  <span className="font-bold text-slate-700 peer-checked:text-green-700 text-xs">Jual Produk</span>
+                <div className="p-3 border-2 border-slate-100 rounded-2xl text-center peer-checked:border-red-600 peer-checked:bg-red-50 transition-all">
+                  <Store className="w-5 h-5 mx-auto mb-1 text-slate-400 peer-checked:text-red-600" />
+                  <span className="font-bold text-slate-700 peer-checked:text-red-700 text-xs">Jual Produk</span>
                 </div>
               </label>
               <label className="cursor-pointer">
@@ -132,7 +132,7 @@ export default function MobileRegisterVendorPage() {
               name="name"
               type="text" 
               placeholder="Contoh: Warung Bu Tejo" 
-              className="w-full p-4 bg-white border border-slate-200 rounded-2xl focus:border-green-600 focus:ring-1 focus:ring-green-600 outline-none transition-all font-medium text-sm"
+              className="w-full p-4 bg-white border border-slate-200 rounded-2xl focus:border-red-600 focus:ring-1 focus:ring-red-600 outline-none transition-all font-medium text-sm"
             />
           </div>
           
@@ -143,7 +143,7 @@ export default function MobileRegisterVendorPage() {
               name="phone"
               type="tel" 
               placeholder="081234567890" 
-              className="w-full p-4 bg-white border border-slate-200 rounded-2xl focus:border-green-600 focus:ring-1 focus:ring-green-600 outline-none transition-all font-medium text-sm"
+              className="w-full p-4 bg-white border border-slate-200 rounded-2xl focus:border-red-600 focus:ring-1 focus:ring-red-600 outline-none transition-all font-medium text-sm"
             />
           </div>
 
@@ -153,7 +153,7 @@ export default function MobileRegisterVendorPage() {
               required
               name="dusun"
               defaultValue=""
-              className="w-full p-4 bg-white border border-slate-200 rounded-2xl focus:border-green-600 focus:ring-1 focus:ring-green-600 outline-none transition-all font-medium text-sm"
+              className="w-full p-4 bg-white border border-slate-200 rounded-2xl focus:border-red-600 focus:ring-1 focus:ring-red-600 outline-none transition-all font-medium text-sm"
             >
               <option value="">-- Pilih Pedukuhan --</option>
               {PONDOKREJO_DUSUNS.map((d) => (
@@ -171,7 +171,7 @@ export default function MobileRegisterVendorPage() {
               name="address"
               rows={3}
               placeholder="RT/RW, pedukuhan..." 
-              className="w-full p-4 bg-white border border-slate-200 rounded-2xl focus:border-green-600 focus:ring-1 focus:ring-green-600 outline-none transition-all font-medium resize-none text-sm"
+              className="w-full p-4 bg-white border border-slate-200 rounded-2xl focus:border-red-600 focus:ring-1 focus:ring-red-600 outline-none transition-all font-medium resize-none text-sm"
             ></textarea>
           </div>
 
@@ -181,7 +181,7 @@ export default function MobileRegisterVendorPage() {
               name="description"
               rows={2}
               placeholder="Jual makanan ringan, dll..." 
-              className="w-full p-4 bg-white border border-slate-200 rounded-2xl focus:border-green-600 focus:ring-1 focus:ring-green-600 outline-none transition-all font-medium resize-none text-sm"
+              className="w-full p-4 bg-white border border-slate-200 rounded-2xl focus:border-red-600 focus:ring-1 focus:ring-red-600 outline-none transition-all font-medium resize-none text-sm"
             ></textarea>
           </div>
 

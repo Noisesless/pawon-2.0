@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
-import { Download, X } from 'lucide-react'
+import { Download, Share, X } from 'lucide-react'
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>
@@ -15,7 +15,7 @@ const DISMISS_MS = 7 * 24 * 60 * 60 * 1000
 export default function PwaInstallToast() {
   const pathname = usePathname()
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null)
-  const [showIosGuide, setShowIosGuide] = useState(false)
+  const [iosGuideMode, setIosGuideMode] = useState<'safari' | 'inapp' | null>(null)
   const [visible, setVisible] = useState(false)
   const [installing, setInstalling] = useState(false)
 
@@ -41,12 +41,15 @@ export default function PwaInstallToast() {
     if (Date.now() < dismissedUntil) return
 
     const ua = window.navigator.userAgent || ''
-    const isIos = /iPhone|iPad|iPod/i.test(ua) && !/CriOS|FxiOS|EdgiOS/i.test(ua)
+    const isIpadOs =
+      window.navigator.platform === 'MacIntel' && (window.navigator.maxTouchPoints || 0) > 1
+    const isIos = /iPhone|iPad|iPod/i.test(ua) || isIpadOs
+    const isIosNonSafari = /CriOS|FxiOS|EdgiOS|WhatsApp|FBAN|FBAV|Instagram|Line/i.test(ua)
 
     const handleBeforeInstall = (e: Event) => {
       e.preventDefault()
       setDeferredPrompt(e as BeforeInstallPromptEvent)
-      setShowIosGuide(false)
+      setIosGuideMode(null)
       setVisible(true)
     }
 
@@ -55,7 +58,7 @@ export default function PwaInstallToast() {
     let iosTimer: ReturnType<typeof setTimeout> | undefined
     if (isIos) {
       iosTimer = setTimeout(() => {
-        setShowIosGuide(true)
+        setIosGuideMode(isIosNonSafari ? 'inapp' : 'safari')
         setVisible(true)
       }, 1500)
     }
@@ -107,9 +110,15 @@ export default function PwaInstallToast() {
         <p className="text-xs font-black text-[var(--vibe-text-main)] leading-tight">
           Pasang Aplikasi PAWON
         </p>
-        {showIosGuide ? (
+        {iosGuideMode === 'safari' ? (
+          <p className="text-[11px] font-medium text-[var(--vibe-text-sub)] mt-0.5 leading-snug inline-flex flex-wrap items-center gap-1">
+            <span>Tap ikon Bagikan</span>
+            <Share className="w-3.5 h-3.5 inline text-[var(--vibe-accent-1)]" />
+            <span>lalu pilih Tambah ke Layar Utama.</span>
+          </p>
+        ) : iosGuideMode === 'inapp' ? (
           <p className="text-[11px] font-medium text-[var(--vibe-text-sub)] mt-0.5 leading-snug">
-            Tap ikon Bagikan lalu pilih Tambah ke Layar Utama.
+            Buka di Safari, lalu tap Bagikan dan pilih Tambah ke Layar Utama.
           </p>
         ) : (
           <button

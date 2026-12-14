@@ -194,7 +194,7 @@ export default function MobileTrackLandingPage() {
                   value={oldPin}
                   onChange={e => setOldPin(e.target.value)}
                   required
-                  className="w-full p-3 text-sm bg-slate-50 border border-slate-100 rounded-xl focus:border-green-500 outline-none"
+                  className="w-full p-3 text-sm bg-slate-50 border border-slate-100 rounded-xl focus:border-red-500 outline-none"
                 />
                 <input 
                   type="password" 
@@ -202,7 +202,7 @@ export default function MobileTrackLandingPage() {
                   value={newPin}
                   onChange={e => setNewPin(e.target.value)}
                   required
-                  className="w-full p-3 text-sm bg-slate-50 border border-slate-100 rounded-xl focus:border-green-500 outline-none"
+                  className="w-full p-3 text-sm bg-slate-50 border border-slate-100 rounded-xl focus:border-red-500 outline-none"
                 />
                 <button 
                   type="submit" 
@@ -270,7 +270,7 @@ export default function MobileTrackLandingPage() {
                         {order.courier?.name && (
                           <p
                             className={`text-[11px] font-bold inline-flex items-center gap-1 mt-0.5 ${
-                              order.courierOfferedAt ? 'text-amber-700' : 'text-green-700'
+                              order.courierOfferedAt ? 'text-amber-700' : 'text-red-700'
                             }`}
                           >
                             <Truck className="w-3 h-3 shrink-0" />
@@ -284,7 +284,7 @@ export default function MobileTrackLandingPage() {
                       </div>
                       <Link 
                         href={`/mobile/track/${order.orderNumber}`}
-                        className="px-4 py-2 bg-green-50 text-green-700 text-xs font-black rounded-lg"
+                        className="px-4 py-2 bg-red-50 text-red-700 text-xs font-black rounded-lg"
                       >
                         Detail &rarr;
                       </Link>
@@ -346,13 +346,13 @@ export default function MobileTrackLandingPage() {
         </div>
 
         {/* FAST TRACK */}
-        <div className="bg-green-600 rounded-[2rem] p-6 text-white shadow-xl shadow-green-600/20 text-center relative overflow-hidden">
+        <div className="bg-red-600 rounded-[2rem] p-6 text-white shadow-xl shadow-red-600/20 text-center relative overflow-hidden">
           <div className="absolute -top-10 -right-10 opacity-10">
             <Package className="w-40 h-40" />
           </div>
           
           <h2 className="text-2xl font-black mb-2 relative z-10">Lacak Cepat</h2>
-          <p className="text-green-100 text-xs font-medium mb-6 relative z-10">
+          <p className="text-red-100 text-xs font-medium mb-6 relative z-10">
             Tanpa login? Lacak langsung dengan <br/><strong>Nomor Pesanan (ORD-XXX)</strong>.
           </p>
           

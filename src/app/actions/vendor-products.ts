@@ -4,6 +4,8 @@ import type { PortalCatalogItem } from '@/db/portalRepository'
 import { sanitizeSlug } from '@/lib/slug'
 
 const ALLOWED_UPLOAD_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif'])
+const ALLOWED_UPLOAD_MIME = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 
 /**
  * Unggah gambar ke public/uploads (self-host) — path dikembalikan sebagai assetId.
@@ -12,6 +14,12 @@ export async function uploadVendorImage(formData: FormData) {
   try {
     const file = formData.get('file') as File
     if (!file) return { success: false, error: 'File tidak ditemukan.' }
+    if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) {
+      return { success: false, error: 'Ukuran gambar maksimal 5 MB.' }
+    }
+    if (file.type && !ALLOWED_UPLOAD_MIME.has(file.type.toLowerCase())) {
+      return { success: false, error: 'Tipe MIME gambar tidak diizinkan.' }
+    }
 
     const rawExt = (file.name.split('.').pop() || '').toLowerCase()
     const ext = rawExt.replace(/[^a-z0-9]/g, '')

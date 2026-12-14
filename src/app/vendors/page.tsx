@@ -18,7 +18,7 @@ export default async function VendorsPage() {
     <div className="container mx-auto px-4 py-12">
       <div className="text-center mb-16">
         <h1 className="text-4xl md:text-6xl font-black text-slate-900 mb-4 tracking-tighter">
-          UMKM <span className="text-green-600">Pondokrejo</span>.
+          UMKM <span className="text-red-600">Pondokrejo</span>.
         </h1>
         <p className="text-slate-500 font-medium max-w-2xl mx-auto">
           Dukung tetangga dengan berbelanja langsung dari pelaku usaha lokal terverifikasi di kalurahan kita.
@@ -45,8 +45,8 @@ export default async function VendorsPage() {
                     className="object-contain group-hover:scale-105 transition-transform duration-500"
                   />
                 ) : (
-                  <div className="w-full h-full flex items-center justify-center bg-green-50 rounded-2xl">
-                    <Store className="w-8 h-8 text-green-600" />
+                  <div className="w-full h-full flex items-center justify-center bg-red-50 rounded-2xl">
+                    <Store className="w-8 h-8 text-red-600" />
                   </div>
                 )}
               </div>
@@ -66,13 +66,13 @@ export default async function VendorsPage() {
 
             <div className="flex-grow">
               <div className="flex flex-wrap items-center gap-2 mb-2">
-                <h2 className="text-2xl font-black text-slate-900 group-hover:text-green-600 transition-colors">
+                <h2 className="text-2xl font-black text-slate-900 group-hover:text-red-600 transition-colors">
                   {displayVendorName}
                 </h2>
                 <RatingBadge compact avg={vendor.ratingAvg} count={vendor.ratingCount} />
               </div>
               <div className="flex items-center gap-1.5 text-slate-500 text-sm font-semibold mb-4">
-                <MapPin className="w-4 h-4 text-green-600 shrink-0" />
+                <MapPin className="w-4 h-4 text-red-600 shrink-0" />
                 <span className="line-clamp-1">{displayAddress}</span>
               </div>
               <p className="text-slate-500 text-sm leading-relaxed mb-8 line-clamp-3 font-medium">
@@ -82,7 +82,7 @@ export default async function VendorsPage() {
 
             <Link 
               href={`/vendor/${vendor.slug}`}
-              className="w-full bg-slate-900 text-white text-center font-black py-4 rounded-2xl group-hover:bg-green-600 transition-all shadow-xl shadow-slate-900/10 active:scale-95"
+              className="w-full bg-slate-900 text-white text-center font-black py-4 rounded-2xl group-hover:bg-red-600 transition-all shadow-xl shadow-slate-900/10 active:scale-95"
             >
               Lihat Lapak &rarr;
             </Link>

@@ -14,7 +14,7 @@ export default async function CategoriesPage() {
     <div className="container mx-auto px-4 py-12">
       <div className="text-center mb-16">
         <h1 className="text-4xl md:text-6xl font-black text-slate-900 mb-4 tracking-tighter">
-          Kategori <span className="text-green-600">Pilihan</span>.
+          Kategori <span className="text-red-600">Pilihan</span>.
         </h1>
         <p className="text-slate-500 font-medium max-w-2xl mx-auto">
           Temukan berbagai produk unggulan dari Pondokrejo berdasarkan kategori favorit Anda.
