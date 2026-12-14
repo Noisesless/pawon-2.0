@@ -1,7 +1,7 @@
 # Pelacak Isu & Catatan Teknis (Issues Tracker)
 
 **Pasar Warga Pondokrejo — Pelacakan Masalah, Bug, & Riwayat Penyelesaian**
-*Terakhir disinkronkan: 2026-12-14 (Penanda kesiapan per toko + penutupan pembatalan saat barang diambil)*
+*Terakhir disinkronkan: 2026-12-14 (ISS-040 batas filter periode WIB; ISS-034 & ISS-030 dicatat sebagai keputusan user)*
 
 ---
 
@@ -15,26 +15,23 @@
 - **Rencana Solusi**: Migrasi ke konvensi `proxy.ts` saat seluruh adapter stabil.
 
 ### [ISS-030] Kerentanan Dependensi dari `npm audit` (13 produksi: 5 high, 7 moderate, 1 low)
-- **Status**: OPEN
-- **Prioritas**: Sedang (sebelum cutover produksi)
+- **Status**: OPEN — *diterima sebagai risiko (keputusan user 2026-12-14)*
+- **Prioritas**: Rendah
 - **Komponen**: rantai `@ducanh2912/next-pwa` → `workbox-build` → `@rollup/plugin-terser` → `serialize-javascript`, `browserslist`, `brace-expansion`, `fast-uri`, `source-map-js`, `terser`, `glob`
 - **Deskripsi**: Hasil `npm audit --omit=dev` 2026-12-12: 13 kerentanan (total dengan dev-dependencies: 26 — 9 high, 16 moderate, 1 low). Mayoritas berada di rantai build-time PWA (workbox/terser) dan toolchain browser (`browserslist`), bukan jalur runtime server. Tanpa fix tersedia untuk `glob` dan `serialize-javascript` pada versi terpasang. `tar@7.5.23` punya safe-patch ke `7.5.24` yang belum diterapkan.
-- **Rencana Solusi**: Jalankan `npm audit fix` untuk yang tersedia fix, evaluasi ulang setelah `next-pwa` rilis versi baru; catat sebagai prasyarat sebelum deploy 5.4.
+- **Kondisi per 2026-12-14**: `npm audit fix` sudah dijalankan — tersisa **6 kerentanan produksi** (5 moderate, 1 high `serialize-javascript`) yang semuanya ber-chain `next-pwa` (build-time) dan **tidak ada fix hulu**.
+- **Keputusan (2026-12-14)**: sisanya diterima sebagai risiko karena berada di jalur build, bukan runtime server. dievaluasi ulang saat `@ducanh2912/next-pwa` rilis versi baru.
+- **Rencana Solusi**: pantau rilis `next-pwa`; jalankan `npm audit fix` lagi saat fix tersedia.
 
 ### [ISS-034] Data produksi belum lengkap untuk ongkir berbasis jarak
-- **Status**: OPEN
-- **Prioritas**: Sedang (menutup cakupan Lapis 1–2 antrean kurir)
+- **Status**: OPEN — *ditunda (data diisi dari sisi klien saat produksi, bukan backfill massal)*
+- **Prioritas**: Rendah
 - **Komponen**: tabel `couriers` (`dusun`, `latitude`, `longitude`), `vendors` (koordinat), `orders.destination_dusun`
 - **Deskripsi** (dihitung langsung dari DB, 2026-12-12): dari **5 kurir aktif hanya 1** yang punya dusun + koordinat, jadi 4 kurir lain selalu jatuh ke Lapis 3 (flat `Rp6.000`) dan antrean zona `1.5 km` tidak pernah aktif. **11 dari 22 vendor** belum punya koordinat (3 di antaranya juga belum terisi dusun). Kolom `orders.destination_dusun` masih **0 dari 82 order** terisi — write-path `createOrder` sudah ada (`resolveDusunName`), jadi ini murni soal data lama yang belum di-backfill; order baru akan terisi otomatis.
+- **Kondisi per 2026-12-14** (dihitung ulang dari DB produksi): 7 kurir tanpa dusun, 13 vendor tanpa koordinat, 29 order tanpa `destination_dusun`.
 - **Dampak produksi**: ongkir & prioritas kurir berjalan flat, bukan berbasis jarak. Tidak membuat order gagal, tapi formula multi-padukuhan belum benar-benar dipakai.
-- **Rencana Solusi**: Lengkapi dusun/koordinat mitra lewat `/admin` (tab Mitra & Peta UMKM) sebelum cutover.
-
-### [ISS-040] Filter Periode Admin (Hari Ini / Minggu Ini) Tidak Menyaring
-- **Status**: OPEN
-- **Prioritas**: Sedang
-- **Komponen**: `src/db/adminRepository.ts` (`buildOrderListFilters`), `AdminOrdersTab.tsx`
-- **Deskripsi**: Tombol periode di Pusat Kendali tidak mengubah hasil. `buildOrderListFilters` menghitung batas waktu dari `new Date()` mesin server (UTC di VPS) lalu membandingkannya dengan `orders.created_at` yang ditulis dalam WIB (`DB_TIMEZONE = '+07:00'`), sehingga selisih 7 jam membuat batas "Hari Ini"/"Minggu Ini" salah atau tidak berefek.
-- **Rencana Solusi**: Samakan zona waktu — hitung batas hari dalam WIB (pola `getWibParts`/`wibDateHourToIso` yang sudah dipakai `getCourierDailyHistory`) alih-alih jam lokal server.
+- **Keputusan (2026-12-14)**: backfill massal dilewati atas perintah user — data mitra (padukuhan/koordinat) dapat dilengkapi lewat antarmuka klien saat produksi berjalan. Issue tetap terbuka sebagai pemantau, tanpa pekerjaan backfill di sisi dev.
+- **Rencana Solusi**: mitra mengisi dusun/koordinat lewat `/admin` (tab Mitra & Peta UMKM) seiring pemakaian; tidak ada migrasi data massal.
 
 ### [ISS-002] Deprecation Ekspor Default `@sanity/image-url`
 - **Status**: RESOLVED (2026-12-11 — paket `@sanity/image-url` dan seluruh `src/sanity/` dihapus di Fase 4)
@@ -45,6 +42,14 @@
 ---
 
 ## RESOLVED ISSUES (Terbaru — FIFO Ringkas)
+
+### [ISS-040] Batas Filter Periode Admin Bergantung pada Zona Waktu Proses
+- **Status**: RESOLVED (2026-12-14, commit `166ab56`, ter-deploy ke produksi)
+- **Komponen**: `src/lib/courierFinanceEngine.ts` (`wibPeriodStart`), `src/db/adminRepository.ts` (`buildOrderListFilters`), `src/__tests__/productionBugFixes.test.ts`
+- **Deskripsi**: `buildOrderListFilters` (filter periode Pusat Kendali) menghitung batas "Hari Ini"/"Minggu Ini"/"Bulan Ini" dari `new Date()` — yaitu zona waktu proses Node — lalu membandingkannya dengan `orders.created_at` yang disimpan sebagai dinding jam WIB (`DB_TIMEZONE = '+07:00'`). Kalau proses berjalan di host non-WIB, batas bergeser sampai 7 jam dan filter tidak lagi selaras dengan isi kolom.
+- **Catatan verifikasi (penting)**: premis awal "VPS berjalan UTC" **tidak terbukti**. Pemeriksaan 2026-12-14 (`date`, `timedatectl`) menunjukkan TZ server adalah **WIB**, dan tidak ada order pada tanggal hari itu atau minggu itu (order tersebar 4, 8, 9, 10, 11 Desember) — jadi gejala "filter tidak menyaring" tidak dapat direproduksi dari data produksi saat ini. Perbaikan dilakukan sebagai **penguatan preventif**: batas filter tidak boleh bergantung pada konfigurasi zona host.
+- **Solusi**: helper `wibPeriodStart(period, nowMs)` (satu sumber perhitungan dinding jam WIB, mengikuti pola `getWibParts`/`addDaysToDateKey` yang sudah dipakai `getCourierDailyHistory`) dipakai `buildOrderListFilters`; blok `new Date()` lama dihapus.
+- **Verifikasi**: unit test mengunci `process.env.TZ = 'UTC'` dan asserts batas `today`/`week`/`month` dalam WIB (`7/7` tes di `productionBugFixes.test.ts` lulus); `tsc` 0 error; suite `19` file / `90` tes lulus; `eslint` 3 file tersentuh 0 error; `npm run build` sukses; `verify-gate.sh --fix` PASSED; bundle produksi memuat `wibPeriodStart`. Integrasi terhadap DB nyata diuji lewat tes sementara (`all` > `today`, `month` == `all`) lalu dihapus.
 
 ### [ISS-039] Pembatalan Toko Tertutup oleh Toko Lain + Item Batal Masih Tampil di Kurir
 - **Status**: RESOLVED (2026-12-14, commit `da6d88a`, `9cec7e5`)
@@ -57,7 +62,7 @@
   4. `confirm()`/`alert()` di portal kurir diganti `ConfirmDialog` (elemen `<dialog>` Top Layer) + banner error inline.
   5. Portal kurir & penjual memuat ulang data saat `visibilitychange` agar pembatalan yang terjadi saat halaman terbuka langsung terlihat.
 - **Verifikasi**: `tsc` 0 error, vitest 89/89, `verify-gate.sh --fix` PASSED. Tes produksi 4/4 (aktual, WA Fonnte terkirim): ongkir 1 toko `6.000`, 2 padukuhan `12.000`, 3 toko batal-2 → subtotal `5.000`, ongkir `6.000`, refund kumulatif `109.000`, order tetap hidup; pembatalan sesudah `picked_up_at` ditolak.
-- **Tindak lanjut**: [ISS-040](#iss-040-filter-periode-admin-hari-ini--minggu-ini-tidak-menyaring) masih terbuka.
+- **Tindak lanjut**: [ISS-040](#iss-040-batas-filter-periode-admin-bergantung-pada-zona-waktu-proses) sudah diselesaikan terpisah.
 
 ### [ISS-038] Pembatalan Sebagian per Toko + Refund Proporsional
 - **Status**: RESOLVED (2026-12-12, commit `262f9e3`)
