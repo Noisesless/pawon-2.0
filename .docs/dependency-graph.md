@@ -1,7 +1,7 @@
 # Graf Dependensi & Analisis Dampak
 
 **Pasar Warga Pondokrejo — Peta Ketergantungan Modul & Komponen**
-*Terakhir disinkronkan: 2026-12-15 (`src/lib/dbRetry.ts`, `PwaInstallToast.test.tsx`; 20 berkas / 96 unit test)*
+*Terakhir disinkronkan: 2026-12-16 (`chunkRecovery.ts`, `AppErrorFallback.tsx`, `CatalogSkeleton.tsx`, `InstallGuideDialog.test.tsx`; 21 berkas / 99 unit test)*
 
 ---
 
@@ -15,7 +15,7 @@
 | `src/db/index.ts` | Driver & Pool MySQL (`mysql2`) | Konfigurasi `DB_TIMEZONE='Z'`, `enableKeepAlive`, `idleTimeout: 30000`, `maxIdle: 4` untuk mencegah `ECONNRESET`. |
 | `src/db/queries.ts` | Read-path SQL (`getAppSettings`, katalog) | Konfigurasi aplikasi & etalase publik; pencarian `buildSearchLikePattern` (`%keyword%`) & `withDbRetry`. |
 | `src/lib/whatsapp.ts` | Notification Formatter & Fonnte Client | Format pesan WA multi-channel bebas emoji & alamat jemput penjual ke `https://api.fonnte.com/send`, plus `sendAdminLogNotification` (gate kuota log admin via `is_admin_wa_log_enabled`). (Dipindah dari `src/sanity/lib/whatsapp.ts` — Fase 4.) |
-| `src/context/CartContext.tsx` | Global State Management | State keranjang (`localStorage`), guard hidrasi, dan estimasi ongkir. |
+| `src/context/CartContext.tsx` | Global State Management | State keranjang (`localStorage`), sanitasi `sanitizeStoredCart` (tahan payload korup/era Sanity), & estimasi ongkir. |
 | ~~`src/sanity/lib/client.ts` & `live.ts`~~ | *(dihapus — Fase 4)* Sanity Client & No-Store Fetch | Tidak lagi dipakai; seluruh read/write via Drizzle. |
 | ~~`src/sanity/lib/queries.ts`~~ | *(dihapus — Fase 4)* GROQ Query Library | Digantikan `src/db/queries.ts` (Drizzle). |
 | ~~`src/sanity/lib/image.ts`~~ | *(dihapus — Fase 4)* Sanity Image Asset Builder | Aset kini self-host `public/uploads/` via helper path `/uploads`. |
@@ -52,10 +52,12 @@
 ## 3. Leaf & Verification Files
 
 - `src/app/uploads/[filename]/route.ts` (dynamic runtime media handler untuk `public/uploads/*`)
-- `src/components/InstallGuideDialog.tsx` (dialog permanen panduan instalasi PWA — iOS/Android/APK — dipanggil dari footer `layout.tsx`)
+- `src/components/InstallGuideDialog.tsx` (dialog permanen panduan instalasi PWA — footer desktop & kartu beranda mobile `hideWhenStandalone`)
 - `src/app/api/version/route.ts`, `src/app/api/debug-couriers/route.ts`
 - `src/app/manual/{admin,kurir,pembeli,penjual}/page.tsx`
 - `src/app/info/page.tsx` & `[slug]/page.tsx`
 - `src/lib/dbRetry.ts` (pure TS helper retry koneksi SQL transien `ECONNRESET`/`PROTOCOL_CONNECTION_LOST`)
-- `src/__tests__/*.test.ts`, `src/app/actions/order.test.ts`, `src/components/Cart/AddToCartButton.test.tsx`, `src/components/PwaInstallToast.test.tsx` (20 berkas unit / 96 test Vitest)
+- `src/lib/chunkRecovery.ts`, `src/components/AppErrorFallback.tsx`, `src/app/{error,global-error}.tsx` (pemulihan chunk skew pasca-deploy)
+- `src/components/CatalogSkeleton.tsx`, `src/app/{products,categories}/loading.tsx`, `src/app/mobile/{products,categories}/loading.tsx`
+- `src/__tests__/*.test.ts`, `src/app/actions/order.test.ts`, `src/components/Cart/AddToCartButton.test.tsx`, `src/components/PwaInstallToast.test.tsx`, `src/components/InstallGuideDialog.test.tsx` (21 berkas unit / 99 test Vitest)
 - `src/__tests__/*.e2e.ts` (2 berkas / 21 test, dijalankan terpisah via `npm run test:e2e`)

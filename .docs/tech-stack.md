@@ -1,7 +1,7 @@
 # Inventaris Tech Stack & Dependensi PAWON
 
 **Pasar Warga Pondokrejo — Package Inventory, Lockfile Integrity, & Runtime Baseline**
-*Terakhir disinkronkan: 2026-12-15 (Pool mysql2 keepalive/idleTimeout 30s, `dbRetry.ts`, & 96 unit test)*
+*Terakhir disinkronkan: 2026-12-16 (Chunk recovery, sanitasi cart, SW `pawon-v4`, & 99 unit test)*
 
 ---
 
@@ -39,8 +39,8 @@
 
 | Paket | Versi (`package.json`) | Fungsi Utama |
 |---|---|---|
-| `vitest` | `^4.1.6` | Test runner unit & contract test (`npx vitest run` — 20 berkas, 96 uji unit + `test:e2e` 2 berkas / 21 uji) |
-| `@testing-library/react` | `^16.3.2` | Uji komponen UI (`AddToCartButton.test.tsx`, `PwaInstallToast.test.tsx`) |
+| `vitest` | `^4.1.6` | Test runner unit & contract test (`npx vitest run` — 21 berkas, 99 uji unit + `test:e2e` 2 berkas / 21 uji) |
+| `@testing-library/react` | `^16.3.2` | Uji komponen UI (`AddToCartButton.test.tsx`, `PwaInstallToast.test.tsx`, `InstallGuideDialog.test.tsx`) |
 | `@testing-library/jest-dom` | `^6.9.1` | Assertion DOM untuk Vitest |
 | `@testing-library/user-event` | `^14.6.1` | Simulasi interaksi pengguna pada komponen React |
 | `@vitejs/plugin-react` | `^6.0.2` | Transform JSX/TSX pada Vitest |
@@ -61,5 +61,5 @@ Mengikuti prinsip *Inline-First*, logika domain inti dibangun tanpa library ekst
 - **Courier Round-Robin & Guard**: `src/lib/courierAssigner.ts` (`pickNextRoundRobinCourier` & `isCourierConfirmedForOrder`) + klaim atomik SQL `pickNextRoundRobinCourierSql` (CAS `last_assigned_at`).
 - **Courier Float & Settlement**: `src/lib/courierFinanceEngine.ts` (helper finance murni: pembukuan `16:00 WIB`, dana talangan) + `src/lib/courierSettlementSync.ts` (sinkronisasi SQL: rekap harian & blokir `48 jam`).
 - **Layer Data SQL & Keepalive**: `src/db/schema.ts` (17 tabel), `src/db/queries.ts` (read + `buildSearchLikePattern`), `src/db/orderRepository.ts` (write + CAS), `src/db/index.ts` (pool `mysql2` `idleTimeout: 30000`, `enableKeepAlive: true`, `DB_TIMEZONE='Z'`), & `src/lib/dbRetry.ts` (retry 1x error soket transien).
-- **Kategori, PWA & Ongkir/Jam Operasional**: `src/lib/categories.ts`, `src/lib/pwaInstall.ts` (`detectPwaInstallPlatform`, `shouldHidePwaToast`), `src/lib/shippingCalculator.ts`, `src/lib/operatingHours.ts`.
+- **Kategori, PWA & Pemulihan Pasca-Deploy**: `src/lib/categories.ts`, `src/lib/pwaInstall.ts` (`detectPwaInstallPlatform`, `shouldHidePwaToast`), `src/lib/chunkRecovery.ts` (`isChunkLoadError`, `tryAutoRecoverChunkError`), `src/lib/shippingCalculator.ts`, `src/lib/operatingHours.ts`.
 - **Order ETA & Dynamic Best Sellers**: `src/lib/orderEta.ts` (estimasi waktu siapkan/kirim WIB), `src/lib/bestSellers.ts` (ranking Paling Laris otomatis dari frekuensi order).

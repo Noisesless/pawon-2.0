@@ -1,7 +1,7 @@
 # Pelacak Isu & Catatan Teknis (Issues Tracker)
 
 **Pasar Warga Pondokrejo — Pelacakan Masalah, Bug, & Riwayat Penyelesaian**
-*Terakhir disinkronkan: 2026-12-15 (ISS-046 PWA toast iOS/Android & checkout; ISS-047 ECONNRESET pool, contains search & filter kategori)*
+*Terakhir disinkronkan: 2026-12-16 (ISS-048 blank putih pasca-deploy/PWA lama, `loading.tsx`/`error.tsx`, sanitasi cart, & guide PWA mobile)*
 
 ---
 
@@ -42,6 +42,13 @@
 ---
 
 ## RESOLVED ISSUES (Terbaru — FIFO Ringkas)
+
+### [ISS-048] Layar Blank Putih Kadang-Kadang Saat Load Produk & Hilangnya Panduan Install PWA di Mobile
+- **Status**: RESOLVED (2026-12-16 — verifikasi: `tsc` 0 error, 21 berkas / 99 unit test lulus, `next build` 31/31 route bersih)
+- **Komponen**: `src/lib/chunkRecovery.ts`, `src/components/AppErrorFallback.tsx`, `src/app/{error,global-error}.tsx`, `src/components/CatalogSkeleton.tsx`, `src/app/{products,categories}/loading.tsx`, `src/app/mobile/{products,categories}/loading.tsx`, `src/context/CartContext.tsx` (`sanitizeStoredCart`), `src/components/OutOfServiceBanner.tsx`, `src/components/InstallGuideDialog.tsx`, `src/app/mobile/page.tsx`, `public/sw.js` (`pawon-v4`), `src/components/InstallGuideDialog.test.tsx`, `src/__tests__/productionBugFixes.test.ts`
+- **Deskripsi**: Laporan klien tentang layar blank putih sesekali saat memuat `/products` bukan berasal dari *session login* (`pawon_*_session` tidak dibaca di etalase publik), melainkan kombinasi: (1) PWA/tab lama yang tersuspensi memegang referensi chunk JS / Server Action hash lama pasca-deploy sementara `src/app/` belum memiliki `error.tsx`/`global-error.tsx`, (2) tidak ada `loading.tsx` di `/products` & `/categories` sehingga saat jaringan seluler lambat layar tampil putih polos menunggu DB `force-dynamic`, (3) `CartProvider` belum memvalidasi payload `localStorage['pondokrejo-cart']` korup/legacy Sanity (`"null"` atau `image` objek) serta `OutOfServiceBanner` tanpa `.catch()`, dan (4) `hideFooter = isMobile` menyembunyikan `<InstallGuideDialog />` dari pengguna mobile.
+- **Solusi**: tambahkan `error.tsx` & `global-error.tsx` dengan deteksi chunk/action mismatch + 1x auto-reload aman ber-cooldown 15s (`chunkRecovery.ts`), skeleton `loading.tsx` untuk `/products` & `/categories` (desktop + mobile), `sanitizeStoredCart` + `.catch(() => {})` pada `OutOfServiceBanner`, bump Service Worker `pawon-v3` ➜ `pawon-v4`, dan tampilkan kartu `Cara Pasang Aplikasi PAWON` (`InstallGuideDialog variant="card" hideWhenStandalone`) di beranda `/mobile`.
+- **Verifikasi**: `tsc` 0 error, `21` file / `99` unit test Vitest lulus, dan `next build` (`31/31` route) bersih.
 
 ### [ISS-047] Anomali Produk/Kategori Hilang-Muncul Saat Memilih Kategori & Makanan
 - **Status**: RESOLVED (2026-12-15, commit `dafe09b` — terverifikasi live `https://pawon.pondokrejo.id`)

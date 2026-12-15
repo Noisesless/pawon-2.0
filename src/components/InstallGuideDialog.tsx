@@ -1,28 +1,65 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Smartphone, X } from 'lucide-react'
 
+interface InstallGuideDialogProps {
+  variant?: 'footer' | 'card'
+  hideWhenStandalone?: boolean
+}
+
 /**
- * Panduan pemasangan aplikasi, tersedia kapan saja dari footer.
+ * Panduan pemasangan aplikasi, tersedia dari footer desktop dan beranda mobile.
  *
  * Toast pemasangan bisa ditutup pengguna, sehingga perlu jalur tetap untuk
  * melihat langkah pemasangan. Di iOS satu-satunya cara adalah manual
  * (Bagikan → Tambah ke Layar Utama) karena Safari tidak punya API instal.
  */
-export default function InstallGuideDialog() {
+export default function InstallGuideDialog({
+  variant = 'footer',
+  hideWhenStandalone = false,
+}: InstallGuideDialogProps) {
   const [open, setOpen] = useState(false)
+  const [isStandalone, setIsStandalone] = useState(false)
+
+  useEffect(() => {
+    if (!hideWhenStandalone || typeof window === 'undefined') return
+    const standalone =
+      window.matchMedia?.('(display-mode: standalone)').matches ||
+      Boolean((window.navigator as { standalone?: boolean }).standalone)
+    if (standalone) setIsStandalone(true)
+  }, [hideWhenStandalone])
+
+  if (hideWhenStandalone && isStandalone) return null
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="flex items-center gap-2 text-sm font-bold text-slate-500 hover:text-red-600 transition-colors"
-      >
-        <Smartphone className="w-4 h-4 shrink-0" />
-        Cara Pasang Aplikasi
-      </button>
+      {variant === 'card' ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="w-full bg-slate-50 border border-slate-100 rounded-2xl p-4 flex items-center justify-center gap-3 active:scale-95 transition-all text-left"
+        >
+          <div className="w-10 h-10 bg-red-100 text-red-700 rounded-xl flex items-center justify-center shrink-0">
+            <Smartphone className="w-5 h-5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h4 className="font-black text-xs text-slate-900">Cara Pasang Aplikasi PAWON</h4>
+            <p className="text-[11px] font-medium text-slate-500">
+              Panduan iPhone, Android, &amp; unduh APK
+            </p>
+          </div>
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="flex items-center gap-2 text-sm font-bold text-slate-500 hover:text-red-600 transition-colors"
+        >
+          <Smartphone className="w-4 h-4 shrink-0" />
+          Cara Pasang Aplikasi
+        </button>
+      )}
 
       {open && (
         <div

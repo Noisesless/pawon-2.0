@@ -23,13 +23,15 @@ export default function OutOfServiceBanner() {
     let active = true
 
     const refreshStatus = () => {
-      getPublicPaymentSettings().then((res) => {
-        if (!active || !res.success || !res.data?.operatingStatus) return
-        setClosedInfo({
-          isOpen: res.data.operatingStatus.isOpen,
-          reason: res.data.operatingStatus.reason,
+      getPublicPaymentSettings()
+        .then((res) => {
+          if (!active || !res?.success || !res.data?.operatingStatus) return
+          setClosedInfo({
+            isOpen: res.data.operatingStatus.isOpen,
+            reason: res.data.operatingStatus.reason,
+          })
         })
-      })
+        .catch(() => {})
     }
 
     refreshStatus()

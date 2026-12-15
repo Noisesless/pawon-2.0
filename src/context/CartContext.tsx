@@ -30,6 +30,40 @@ interface CartContextType {
 
 const CartContext = createContext<CartContextType | undefined>(undefined)
 
+/**
+ * Membersihkan payload localStorage lama (mis. `"null"`, objek rusak, atau
+ * field `image` berbentuk objek Sanity legacy) agar tidak melempar TypeError.
+ */
+export function sanitizeStoredCart(raw: unknown): CartItem[] {
+  if (!Array.isArray(raw)) return []
+  const cleaned: CartItem[] = []
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue
+    const rec = entry as Record<string, unknown>
+    const id = typeof rec._id === 'string' ? rec._id.trim() : ''
+    const name = typeof rec.name === 'string' ? rec.name.trim() : ''
+    const price = Number(rec.price)
+    const quantity = Number(rec.quantity)
+    if (!id || !name || !Number.isFinite(price) || price < 0 || !Number.isFinite(quantity) || quantity <= 0) {
+      continue
+    }
+    const cleanNote =
+      typeof rec.note === 'string'
+        ? rec.note.replace(/[\r\n]+/g, ' ').slice(0, MAX_ITEM_NOTE_LENGTH)
+        : undefined
+    cleaned.push({
+      _id: id,
+      name,
+      price,
+      image: typeof rec.image === 'string' ? rec.image : '',
+      quantity: Math.floor(quantity),
+      vendorName: typeof rec.vendorName === 'string' && rec.vendorName.trim() ? rec.vendorName.trim() : 'UMKM Pondokrejo',
+      ...(cleanNote ? { note: cleanNote } : {}),
+    })
+  }
+  return cleaned
+}
+
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([])
   const [isInitialized, setIsInitialized] = useState(false)
@@ -42,10 +76,15 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       try {
         const saved = localStorage.getItem('pondokrejo-cart')
         if (saved) {
-          setItems(JSON.parse(saved))
+          setItems(sanitizeStoredCart(JSON.parse(saved)))
         }
       } catch (e) {
         console.error('Failed to parse cart', e)
+        try {
+          localStorage.removeItem('pondokrejo-cart')
+        } catch {
+          // Abaikan bila storage terkunci
+        }
       } finally {
         setIsInitialized(true)
       }

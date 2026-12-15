@@ -7,6 +7,7 @@ import ServiceCard from "@/components/ServiceCard";
 import ArticleCard from "@/components/ArticleCard";
 import SearchFilter from "@/components/SearchFilter";
 import PromoBanner from "@/components/PromoBanner";
+import InstallGuideDialog from "@/components/InstallGuideDialog";
 import { Product, Banner, Category, Service, Article } from "@/types";
 import { Suspense } from "react";
 import Link from "next/link";
@@ -321,6 +322,9 @@ export default async function MobileHome({ searchParams }: Props) {
                   <h4 className="font-black text-xs text-slate-700 mb-0.5">Daftar Kurir Baru</h4>
                   <p className="text-[10px] font-bold text-slate-400">Gabung Kurir</p>
                 </Link>
+              </div>
+              <div className="mt-3">
+                <InstallGuideDialog variant="card" hideWhenStandalone />
               </div>
             </section>
           </>

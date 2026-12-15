@@ -17,6 +17,8 @@ import { utcPeriodStart } from '@/lib/courierFinanceEngine'
 import { detectPwaInstallPlatform, shouldHidePwaToast } from '@/lib/pwaInstall'
 import { isTransientDbError, withDbRetry } from '@/lib/dbRetry'
 import { buildSearchLikePattern } from '@/db/queries'
+import { isChunkLoadError, tryAutoRecoverChunkError } from '@/lib/chunkRecovery'
+import { sanitizeStoredCart } from '@/context/CartContext'
 import {
   sendWhatsAppNotification,
   __resetWhatsAppStateForTesting,
@@ -503,5 +505,81 @@ describe('Production Bug-Fix Regression Helpers', () => {
     expect(buildSearchLikePattern('  tempura  ')).toBe('%tempura%')
     expect(buildSearchLikePattern('100%_diskon')).toBe('%100\\%\\_diskon%')
     expect(buildSearchLikePattern('   ')).toBeNull()
+  })
+
+  it('mendeteksi ChunkLoadError/Server Action skew dan melindungi keranjang dari payload localStorage lama', () => {
+    expect(isChunkLoadError({ name: 'ChunkLoadError', message: 'Loading chunk 123 failed' })).toBe(true)
+    expect(isChunkLoadError(new Error('Failed to find Server Action "abc"'))).toBe(true)
+    expect(isChunkLoadError(new Error('Network timeout'))).toBe(false)
+
+    const sessionMap = new Map<string, string>()
+    const prevWin = (globalThis as any).window
+    ;(globalThis as any).window = {
+      sessionStorage: {
+        getItem: (k: string) => sessionMap.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          sessionMap.set(k, v)
+        },
+      },
+    }
+    try {
+      let reloads = 0
+      const err = new Error('Loading chunk xyz failed')
+      expect(tryAutoRecoverChunkError(err, 100000, () => reloads++)).toBe(true)
+      expect(reloads).toBe(1)
+      // Masih dalam cooldown 15 detik: jangan loop reload
+      expect(tryAutoRecoverChunkError(err, 105000, () => reloads++)).toBe(false)
+      expect(reloads).toBe(1)
+      // Lewat cooldown 15 detik: boleh pulih ulang
+      expect(tryAutoRecoverChunkError(err, 120000, () => reloads++)).toBe(true)
+      expect(reloads).toBe(2)
+    } finally {
+      ;(globalThis as any).window = prevWin
+    }
+
+    expect(sanitizeStoredCart(null)).toEqual([])
+    expect(sanitizeStoredCart('corrupt')).toEqual([])
+    expect(
+      sanitizeStoredCart([
+        null,
+        { _id: '', name: 'Rusak', price: 1000, quantity: 1 },
+        { _id: '1', name: 'Nasi Goreng', price: 15000, quantity: 0 },
+        {
+          _id: '2',
+          name: 'Bakmi Godok',
+          price: 15000,
+          quantity: 2,
+          image: { _type: 'image', asset: { _ref: 'legacy-sanity' } },
+          vendorName: '',
+        },
+        {
+          _id: '3',
+          name: 'Teh Panas',
+          price: 4000,
+          quantity: 1,
+          image: '/uploads/teh.jpg',
+          vendorName: 'Warung Mbah',
+          note: 'gula\nsedikit',
+        },
+      ])
+    ).toEqual([
+      {
+        _id: '2',
+        name: 'Bakmi Godok',
+        price: 15000,
+        quantity: 2,
+        image: '',
+        vendorName: 'UMKM Pondokrejo',
+      },
+      {
+        _id: '3',
+        name: 'Teh Panas',
+        price: 4000,
+        quantity: 1,
+        image: '/uploads/teh.jpg',
+        vendorName: 'Warung Mbah',
+        note: 'gula sedikit',
+      },
+    ])
   })
 })

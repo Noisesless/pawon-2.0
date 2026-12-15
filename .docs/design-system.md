@@ -1,7 +1,7 @@
 # Sistem Desain Visual PAWON (Design System)
 
 **Pasar Warga Pondokrejo — Single Source of Truth Visual & Token Komponen**
-*Terakhir disinkronkan: 2026-12-15 (PWA toast tombol tutup X semua platform & route hide transaksi)*
+*Terakhir disinkronkan: 2026-12-16 (`InstallGuideDialog` kartu mobile, `CatalogSkeleton`, & `AppErrorFallback`)*
 
 ---
 
@@ -61,7 +61,8 @@ PAWON mengusung identitas visual **Merah PAWON (`#dc2626`)** dan **Navy Gelap (`
 ## 3. Component Registry & Viewport Standar
 
 - **`DynamicQrisCard` & `TrackQrisPaymentBox`**: Menampilkan kartu QRIS dinamis dengan countdown `expiresAt` persisten, tombol salin nominal, unduh PNG, dan tombol **Cek Status Pembayaran QRIS**.
-- **`PwaInstallToast`, `InstallGuideDialog` & `OutOfServiceBanner`**: Toast pemasangan aplikasi PWA (Android via prompt; iOS/iPadOS panduan manual langsung; tombol tutup **`X`** `>=36px` hadir di semua platform dengan dismiss 7 hari ke `localStorage`, disembunyikan otomatis via `shouldHidePwaToast` di `/cart`, `/checkout`, detail item, `/track`, `/order/*`, dan portal) + dialog permanen panduan instalasi di footer, dan banner/toast status tutup serentak PAWON pada etalase publik.
+- **`PwaInstallToast`, `InstallGuideDialog` & `OutOfServiceBanner`**: Toast pemasangan aplikasi PWA (Android via prompt; iOS/iPadOS panduan manual langsung; tombol tutup **`X`** `>=36px` hadir di semua platform dengan dismiss 7 hari ke `localStorage`, disembunyikan otomatis via `shouldHidePwaToast` di `/cart`, `/checkout`, detail item, `/track`, `/order/*`, dan portal) + dialog permanen panduan instalasi baik di footer desktop (`variant="footer"`) maupun di beranda mobile (`variant="card"` + `hideWhenStandalone`), serta banner/toast status tutup serentak PAWON.
+- **`CatalogSkeleton` & `AppErrorFallback`**: Skeleton pemuatan katalog produk/kategori (desktop & mobile) agar koneksi seluler lambat tidak tampil polos putih, serta tampilan pemulihan error & chunk-skew (`error.tsx` / `global-error.tsx`).
 - **`RatingBadge`, `OrderReviewForm`, `VendorReviewsSection`, & `OrderEtaBanner`**: Komponen bintang rating (`Star`), ulasan pembeli, dan info estimasi waktu penyiapan/pengiriman WIB berbasis token `var(--vibe-*)`.
 - **`ProductCard` (`TOKO TUTUP` Guard)**: Menampilkan bintang toko dan menonaktifkan tombol keranjang bila toko tutup diakses langsung.
 - **Android 3M (`360px` / `393px` / `412px`) & Laptop (`1366×768`)**:

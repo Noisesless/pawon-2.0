@@ -1,7 +1,7 @@
 # Spesifikasi API & Server Actions PAWON
 
 **Pasar Warga Pondokrejo — Integrasi Endpoint, Engine, & Logika Server**
-*Terakhir disinkronkan: 2026-12-15 (PWA close/route-hide, `dbRetry.ts`, & contains search)*
+*Terakhir disinkronkan: 2026-12-16 (`chunkRecovery.ts` & sanitasi keranjang `sanitizeStoredCart`)*
 
 Aplikasi PAWON mengombinasikan **REST Route Handlers** (diagnostik & cron worker), **Core Library Engines** (`src/lib/*`), dan **Next.js Server Actions** (`'use server'`).
 
@@ -39,6 +39,7 @@ Aplikasi PAWON mengombinasikan **REST Route Handlers** (diagnostik & cron worker
 | `src/lib/categories.ts` | `resolveCategoryTargetType`, `filterCategoriesForForm`, `getActiveStorefrontCategories`, `getActiveProductFilterCategories`, `getActiveServiceFilterCategories`, `getCategoryStorefrontHref` | Klasifikasi `targetType`, penyaringan kategori aktif etalase/filter, & pembentuk tautan aman kategori. |
 | `src/lib/pwaInstall.ts` | `detectPwaInstallPlatform`, `shouldHidePwaToast` | Deteksi platform instalasi PWA (iOS/iPadOS/WebView/Android/desktop) & pengecualian rute transaksi/detail/portal. |
 | `src/lib/dbRetry.ts` | `isTransientDbError`, `withDbRetry` | Deteksi error soket SQL transien (`ECONNRESET`, `PROTOCOL_CONNECTION_LOST`, dkk.) & retry 1x otomatis pada `src/db/queries.ts`. |
+| `src/lib/chunkRecovery.ts` | `isChunkLoadError`, `tryAutoRecoverChunkError` | Deteksi `ChunkLoadError` / mismatch Server Action pasca-deploy & trigger 1x reload aman dengan cooldown `sessionStorage` 15 detik. |
 
 ---
 
