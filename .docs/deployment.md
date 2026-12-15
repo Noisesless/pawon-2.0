@@ -1,7 +1,7 @@
 # Panduan & Strategi Deployment PAWON
 
 **Pasar Warga Pondokrejo — Target Server, Environment, Worker SOP & Prosedur Rollback**
-*Terakhir disinkronkan: 2026-12-12 (Port dev 3100)*
+*Terakhir disinkronkan: 2026-12-15 (UTC DB, keepalive/idleTimeout 30s pool mysql2)*
 
 ---
 
@@ -30,12 +30,12 @@
 
 **Zona waktu (wajib sama di dev & production)**
 
-Kolom `datetime` MariaDB tidak menyimpan zona, jadi nilai yang tertulis bergantung pada zona proses. VPS biasanya berjalan dalam UTC — tanpa pemakuan, satu Instant tercatat 7 jam lebih awal dibandingkan mesin dev.
+Kolom `datetime` MariaDB tidak menyimpan zona, jadi nilai di-unifikasi ke **UTC wall-clock** (`DB_TIMEZONE = 'Z'`, ISS-045):
 
-- `package.json` sudah memaku `TZ=Asia/Jakarta` pada skrip `dev`, `build`, dan `start`. Jangan hapus prefix ini.
-- `src/db/index.ts` memaku opsi mysql2 `timezone: '+07:00'`. Nilainya harus offset numerik — mysql2 menolak string zona seperti `Asia/Jakarta` dan mundur diam-diam ke UTC.
-- Semua penulisan waktu memakai `new Date()` dari Node (bukan SQL `NOW()`), sehingga tidak bergantung pada `time_zone` sesi DB.
-- Seluruh tampilan memakai `formatWibDateTime`/`formatWibDate` dari `src/lib/formatDisplay.ts`, yang memaku `Asia/Jakarta` lewat `Intl.DateTimeFormat`. Jangan pakai `toLocaleString('id-ID')` tanpa `timeZone` — hasilnya mengikuti zona browser.
+- `package.json` tetap memaku `TZ=Asia/Jakarta` pada skrip `dev`, `build`, dan `start`. Jangan hapus prefix ini.
+- `src/db/index.ts` memaku `DB_TIMEZONE = 'Z'` (UTC wall-clock agar sezona dengan mapper `datetime` Drizzle), disertai **`enableKeepAlive: true`**, **`keepAliveInitialDelay: 10000`**, **`maxIdle: 4`**, dan **`idleTimeout: 30000`** (di bawah `wait_timeout=60s` MariaDB produksi untuk mencegah `write ECONNRESET`).
+- Perbandingan SQL memakai `UTC_TIMESTAMP()` (bukan `NOW()` yang mengikuti zona sesi DB) dan filter periode admin dikonversi lewat `utcPeriodStart`.
+- Seluruh tampilan memakai `formatWibDateTime`/`formatWibDate` dari `src/lib/formatDisplay.ts` (`Asia/Jakarta` via `Intl.DateTimeFormat`). Jangan pakai `toLocaleString('id-ID')` tanpa `timeZone`.
 
 *Catatan: variabel Sanity (`NEXT_PUBLIC_SANITY_PROJECT_ID`, `NEXT_PUBLIC_SANITY_DATASET`, `SANITY_API_WRITE_TOKEN`) sudah **tidak dibutuhkan** — Sanity dicabut total di Fase 4. Hapus dari environment server pasca-cutover.*
 

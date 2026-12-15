@@ -1,7 +1,7 @@
 # Pelacak Isu & Catatan Teknis (Issues Tracker)
 
 **Pasar Warga Pondokrejo — Pelacakan Masalah, Bug, & Riwayat Penyelesaian**
-*Terakhir disinkronkan: 2026-12-14 (ISS-045 unifikasi zona waktu DB ke UTC; ISS-043 PWA iOS; ISS-044 GPS WA)*
+*Terakhir disinkronkan: 2026-12-15 (ISS-046 PWA toast iOS/Android & checkout; ISS-047 ECONNRESET pool, contains search & filter kategori)*
 
 ---
 
@@ -42,6 +42,20 @@
 ---
 
 ## RESOLVED ISSUES (Terbaru — FIFO Ringkas)
+
+### [ISS-047] Anomali Produk/Kategori Hilang-Muncul Saat Memilih Kategori & Makanan
+- **Status**: RESOLVED (2026-12-15, commit `dafe09b` — terverifikasi live `https://pawon.pondokrejo.id`)
+- **Komponen**: `src/db/index.ts`, `src/lib/dbRetry.ts` (baru), `src/db/queries.ts` (`buildSearchLikePattern`), `src/components/SearchFilter.tsx`, `src/app/{page,products,categories}.tsx`, `src/app/mobile/{page,products,categories}.tsx`, `src/__tests__/productionBugFixes.test.ts`
+- **Deskripsi**: Pengawasan produksi menemukan MariaDB VPS memiliki `wait_timeout=60s` sedangkan `mysql2` pool default memakai `idleTimeout=60000ms` tanpa `enableKeepAlive`, memicu puluhan ribu baris `Error: write ECONNRESET` pada query `categories`, `products`, `vendors`, dan `app_settings`. Selain itu, pencarian di `getProducts`/`getServices` memakai prefix-only `LIKE 'kata%'` (tidak cocok kata di tengah maupun nama produk berspasi depan di DB seperti `" Tempura ori ( 7 biji )"`), dan debounce `SearchFilter` berpotensi menimpa pergantian kategori bila navigasi terjadi berdekatan.
+- **Solusi**: set `enableKeepAlive: true`, `keepAliveInitialDelay: 10000`, `maxIdle: 4`, `idleTimeout: 30000` di `src/db/index.ts`; bungkus jalur baca utama dengan `withDbRetry` (retry 1x error soket transien); ubah `buildSearchLikePattern` ke contains `%keyword%` (trim + escape wildcard); pisahkan debounce `SearchFilter` agar hanya aktif dari input user dan batal saat URL berubah dari luar; serta tambahkan `export const dynamic = 'force-dynamic'` + `prefetch={false}` pada tautan kategori.
+- **Verifikasi**: unit test `isTransientDbError`, `withDbRetry`, `buildSearchLikePattern` lulus (`20` file / `96` tes), `tsc` & `next build` bersih, dan uji HTTP produksi `/products?q=ayam` (`11` produk) serta `/products?q=tempura` (`3` produk) sukses `HTTP 200`.
+
+### [ISS-046] Tombol Checkout/Keranjang iOS Terhalang Toast PWA & Tidak Ada Tombol Tutup (`X`)
+- **Status**: RESOLVED (2026-12-15, commit `dafe09b` — terverifikasi live `https://pawon.pondokrejo.id`)
+- **Komponen**: `src/lib/pwaInstall.ts` (`shouldHidePwaToast`), `src/components/PwaInstallToast.tsx`, `src/components/PwaInstallToast.test.tsx` (baru), `src/__tests__/productionBugFixes.test.ts`
+- **Deskripsi**: Di `/mobile/cart` (URL `/cart`), tombol CTA bawah *"Lanjut ke Pembayaran"* berada di area fixed bawah (`z-40`), sedangkan `PwaInstallToast` melayang di `z-[60]` dan `isHiddenRoute` sebelumnya hanya mengecualikan `/checkout`, `/admin`, `/order/`. Lebih parah, tombol tutup `X` sengaja disembunyikan pada iOS (`!isIosGuide`) serta penutupan di `localStorage` dilewati, membuat pengguna iOS tidak dapat mengetuk tombol menuju checkout.
+- **Solusi**: tambahkan `shouldHidePwaToast` agar toast tidak tampil di `/cart`, `/checkout`, `/product/*`, `/service/*`, `/inkubator/*`, `/order/*`, `/track`, dan portal (`/admin`, `/lapak`, `/kurir`, termasuk `/mobile/*`), tampilkan tombol tutup **`X`** (`min-w-[36px] min-h-[36px]`) untuk **semua platform** (iOS Safari, iOS in-app, Android, desktop) dengan simpan dismiss 7 hari ke `localStorage` (aman mode privat). Panduan instalasi permanen tetap tersedia di footer (`InstallGuideDialog.tsx`).
+- **Verifikasi**: 3 tes render UI di `PwaInstallToast.test.tsx` + tes `shouldHidePwaToast` lulus (`96/96`), live `/cart` & `/checkout` dengan UA iPhone Safari `HTTP 200`.
 
 ### [ISS-045] Zona Waktu DB Campur: `created_at` UTC vs `updated_at` WIB dalam Baris yang Sama
 - **Status**: RESOLVED (2026-12-14 — verifikasi: `tsc` 0 error, 91 tes lulus, build & gate PASS)

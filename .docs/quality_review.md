@@ -1,7 +1,7 @@
 # Tinjauan Kualitas Kode & Analisis Deprecation
 
 **Pasar Warga Pondokrejo — Evaluasi Arsitektur Next.js 16, Testing, & Sanity**
-*Terakhir disinkronkan: 2026-12-14 (91 unit + 21 E2E; ISS-045 unifikasi zona waktu DB ke UTC; ISS-043 PWA iOS; ISS-044 GPS WA)*
+*Terakhir disinkronkan: 2026-12-15 (96 unit + 21 E2E; ISS-046 PWA close/route-hide; ISS-047 ECONNRESET pool keepalive/retry, contains search & category dynamic nav)*
 
 ---
 
@@ -13,8 +13,8 @@
 | **Server-First Architecture** | Baik | Pemisahan tegas antara Server Components, Client Components, dan Server Actions (`src/app/actions/*`). |
 | **Admin & Vendor Zero-Draft** | Baik | CRUD Admin (`/admin`) dan hapus katalog Penjual (`/lapak`) menjaga integritas transaksi lewat `*NameSnapshot`. |
 | **Dynamic QRIS, Shipping & SOP** | Teruji | Logika TLV EMVCo (`qrisEngine.ts`), klasifikasi SLA & QRIS timeout (`orderSopEngine.ts`), serta `shippingCalculator.ts` dipisahkan sebagai pure functions. |
-| **Automated Testing (Vitest)** | Baik | **19 berkas unit** (**91 test case**) lulus 100% — `adminWaLog`, `bestSellers`, `cart`, `categories`, `courierFinance`, `courierReassignSweep`, `dusunNormalisasi`, `financeReport`, `formatDisplay`, `operatingAndShipping`, `orderEta`, `orderItemNote`, `orderSopEngine`, `partialCancel`, `productionBugFixes` (termasuk deteksi platform instal PWA), `qrisEngine`, `workflowSync`, `order.test`, `AddToCartButton.test`. Ditambah **2 berkas E2E live** (**21 test case**) yang menyentuh DB MariaDB & gateway WA nyata. |
-| **UI Anti-Slop & PWA iOS** | Bersih | Pemindaian `src/` mengonfirmasi `0` raw Unicode UI emoji; seluruh ikon memakai `lucide-react`; copy halaman utama/footer/inkubator bebas fluff AI-slop; PWA iOS kompatibel (`apple-mobile-web-app-capable`, `apple-touch-icon.png` 180×180, `manifest.json` id & purpose terpisah, `sw.js` `pawon-v3`, deteksi platform `src/lib/pwaInstall.ts` dengan panduan manual langsung + dialog permanen di footer). |
+| **Automated Testing (Vitest)** | Baik | **20 berkas unit** (**96 test case**) lulus 100% — `adminWaLog`, `bestSellers`, `cart`, `categories`, `courierFinance`, `courierReassignSweep`, `dusunNormalisasi`, `financeReport`, `formatDisplay`, `operatingAndShipping`, `orderEta`, `orderItemNote`, `orderSopEngine`, `partialCancel`, `productionBugFixes` (deteksi platform + `shouldHidePwaToast` + `withDbRetry` + `buildSearchLikePattern`), `qrisEngine`, `workflowSync`, `order.test`, `AddToCartButton.test`, `PwaInstallToast.test`. Ditambah **2 berkas E2E live** (**21 test case**) yang menyentuh DB MariaDB & gateway WA nyata. |
+| **UI Anti-Slop & PWA iOS** | Bersih | Pemindaian `src/` mengonfirmasi `0` raw Unicode UI emoji; seluruh ikon memakai `lucide-react`; copy halaman utama/footer/inkubator bebas fluff AI-slop; PWA iOS/Android kompatibel (`apple-mobile-web-app-capable`, `apple-touch-icon.png` 180×180, `manifest.json`, `sw.js` `pawon-v3`, `src/lib/pwaInstall.ts` dengan tombol tutup `X` di semua platform, pengecualian rute keranjang/checkout/detail/portal, dan dialog permanen di footer). |
 | **Next.js 16 Conventions** | Pantau | Peringatan deprecation non-blocking (`middleware.ts` ➜ `proxy.ts`, `@sanity/image-url` default export, `defineLive` log dev). |
 
 ---

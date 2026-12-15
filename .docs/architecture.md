@@ -1,7 +1,7 @@
 # Arsitektur Sistem PAWON
 
 **Pasar Warga Pondokrejo — Platform Marketplace & Layanan Kalurahan**
-*Terakhir disinkronkan: 2026-12-14 (Dynamic runtime uploads route, PWA iOS, & rebranding Merah/Navy)*
+*Terakhir disinkronkan: 2026-12-15 (Fix PWA iOS/Android close + route hide, pool MySQL keepalive/retry, contains search & `force-dynamic`)*
 
 Dokumen ini mendokumentasikan arsitektur teknis aplikasi **PAWON**, mencakup aliran data makro, alur pembayaran Dynamic QRIS EMVCo beserta timeout otomatis, automasi SOP pesanan (`instrumentation.ts` & cron), strategi multi-device (Desktop vs Mobile `/mobile/*` + PWA), integrasi WhatsApp Fonnte, serta sesi autentikasi 14 hari.
 
@@ -80,7 +80,7 @@ graph TD
      - **Pemisahan modul bundle**: `sopClassifier.ts` & `courierFinanceEngine.ts` murni (tanpa DB) agar aman diimpor Client Component; `orderSopEngine.ts` & `courierSettlementSync.ts` ber-DB (mysql2 tidak boleh masuk bundle klien).
      - Worker nonaktif otomatis di mode pengembangan (`NODE_ENV !== 'production'`).
 3. **Database (MariaDB/MySQL + Drizzle — Fase 0–4)**:
-   - Sumber kebenaran order, keuangan kurir, kurir, katalog publik, dan pengaturan aplikasi: `src/db/schema.ts` (17 tabel), `src/db/queries.ts` (read path), `src/db/orderRepository.ts` (write path & kas). Data awal dari snapshot `published.ndjson` (`scripts/import-published.mjs`); gambar self-host di `public/uploads/`.
+   - Sumber kebenaran order, keuangan kurir, kurir, katalog publik, dan pengaturan aplikasi: `src/db/schema.ts` (17 tabel), `src/db/index.ts` (pool `mysql2` dengan `enableKeepAlive: true`, `keepAliveInitialDelay: 10000`, `maxIdle: 4`, dan `idleTimeout: 30000` di bawah `wait_timeout=60s` MariaDB), `src/lib/dbRetry.ts` (`withDbRetry` 1x retry error soket transien), `src/db/queries.ts` (read path + `buildSearchLikePattern` contains `%keyword%`), `src/db/orderRepository.ts` (write path & kas). Data awal dari snapshot `published.ndjson` (`scripts/import-published.mjs`); gambar self-host di `public/uploads/`.
    - Penghapusan paksa dengan `*NameSnapshot` dijaga lewat snapshot nama di baris order SQL (mengantisipasi mutasi katalog yang masih berjalan).
    - **Konvensi zona waktu DB (ISS-045)**: seluruh kolom `datetime` menyimpan **dinding jam UTC** — mapper `datetime` drizzle-orm selalu mengonversi `Date` → `toISOString()`, dan koneksi mysql2 disetel `DB_TIMEZONE='Z'` agar parameter raw SQL (`${new Date()}`) sezona. Perbandingan SQL memakai `UTC_TIMESTAMP()` (bukan `NOW()` yang mengikuti zona server), dan batas filter periode (`utcPeriodStart`) dikonversi −7 jam dari dinding WIB. Konversi ke WIB hanya di lapisan tampilan (`formatWibDateTime`).
 4. **Sesi Portal 14 Hari, Gateway WhatsApp, & Perlindungan Operasional**:
@@ -95,5 +95,5 @@ graph TD
 ## 2. Strategi Hybrid Mobile & PWA
 
 - **Middleware Rewrite (`src/middleware.ts`)**: Mendeteksi `user-agent` mobile dan melakukan *invisible rewrite* ke `/mobile/*` tanpa mengubah URL di address bar.
-- **PWA (`public/manifest.json`, `public/sw.js`, `PwaInstallToast.tsx`, `InstallGuideDialog.tsx`)**: Service worker native network-first, ikon Android `192x192` & `512x512`. Deteksi platform terpusat `src/lib/pwaInstall.ts`: Android/Chromium memakai `beforeinstallprompt`; iOS/iPadOS (termasuk `MacIntel`+touch untuk iPadOS modern dan WebView in-app) menampilkan panduan manual langsung tanpa timer/supresi, plus tautan permanen **Cara Pasang Aplikasi** di footer.
+- **PWA (`public/manifest.json`, `public/sw.js`, `PwaInstallToast.tsx`, `InstallGuideDialog.tsx`)**: Service worker native network-first, ikon Android `192x192` & `512x512`. Deteksi platform & rute terpusat di `src/lib/pwaInstall.ts` (`detectPwaInstallPlatform`, `shouldHidePwaToast`): Android/Chromium memakai `beforeinstallprompt`; iOS/iPadOS (termasuk `MacIntel`+touch untuk iPadOS modern dan WebView in-app) menampilkan panduan manual langsung; **semua platform** dilengkapi tombol tutup **`X`** (`min-w-[36px] min-h-[36px]`) dengan simpan dismiss 7 hari ke `localStorage`, toast disembunyikan pada `/cart`, `/checkout`, detail item (`/product/*`, `/service/*`, `/inkubator/*`), `/order/*`, `/track`, dan portal (`/admin`, `/lapak`, `/kurir`), serta tautan permanen **Cara Pasang Aplikasi** tetap tersedia di footer.
 - **Bottom Navigation Bar**: 5 tab mobile (*Beranda*, *Produk*, *Jasa*, *Toko*, *Keranjang*), otomatis disembunyikan pada halaman detail/aksi/checkout (`cleanPath`) agar tidak menutupi tombol aksi bawah.

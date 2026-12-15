@@ -1,7 +1,7 @@
 # Skema Database: MySQL/Drizzle (SSOT) & Dokumen Sanity (Legacy)
 
 **Pasar Warga Pondokrejo — Desain Skema Relasional & Dokumen**
-*Terakhir disinkronkan: 2026-12-12 (Pembatalan sebagian per toko + refund kumulatif)*
+*Terakhir disinkronkan: 2026-12-15 (Pool keepalive/idleTimeout 30s + retry transien `withDbRetry`)*
 
 Mulai Fase 0 (ADR-008), **MariaDB/MySQL + Drizzle ORM** adalah sumber kebenaran untuk order, keuangan, kurir, katalog publik, dan pengaturan aplikasi. Skema didefinisikan di `src/db/schema.ts` (17 tabel), inisialisasi via `db/init.sql`, dan data awal dari snapshot `published.ndjson` (`scripts/import-published.mjs`). **Sanity.io telah dicabut sepenuhnya di Fase 4** — seluruh read/write aplikasi berjalan via Drizzle; dokumen Sanity legacy hanya menjadi arsip snapshot `published.ndjson`.
 
@@ -33,6 +33,7 @@ Mulai Fase 0 (ADR-008), **MariaDB/MySQL + Drizzle ORM** adalah sumber kebenaran 
 - Pengganti CAS `_rev` Sanity: guard `WHERE status = <expected>` (`patchOrder`) dan klaim atomik CAS (`claimCourierTimeoutSkip` pada `courier_offered_at`, `cancelPendingQrisOrder`, `pickNextRoundRobinCourierSql` pada `last_assigned_at`).
 - Kolom `decimal` dipetakan sebagai string; affected rows dibaca dari `result.affectedRows`.
 - Semua mutasi multi-write dibungkus transaksi SQL (ACID).
+- **Konvensi Pool & Ketahanan Koneksi (`src/db/index.ts`, `src/lib/dbRetry.ts`)**: `DB_TIMEZONE='Z'` (UTC wall-clock), `enableKeepAlive: true`, `keepAliveInitialDelay: 10000`, `maxIdle: 4`, `idleTimeout: 30000` (di bawah `wait_timeout=60s` MariaDB), dan jalur baca `src/db/queries.ts` dibungkus `withDbRetry` (1x retry untuk error soket transien `ECONNRESET` dkk.).
 
 ### Pembatalan Sebagian per Toko (`cancelVendorItemsTx`)
 

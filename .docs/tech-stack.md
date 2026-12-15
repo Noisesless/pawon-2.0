@@ -1,7 +1,7 @@
 # Inventaris Tech Stack & Dependensi PAWON
 
 **Pasar Warga Pondokrejo — Package Inventory, Lockfile Integrity, & Runtime Baseline**
-*Terakhir disinkronkan: 2026-12-12 (Fase 4 selesai — Sanity dicabut total)*
+*Terakhir disinkronkan: 2026-12-15 (Pool mysql2 keepalive/idleTimeout 30s, `dbRetry.ts`, & 96 unit test)*
 
 ---
 
@@ -15,7 +15,7 @@
 | **CMS Legacy** | *(dihapus — Fase 4)* | `sanity`, `next-sanity`, `@sanity/icons`, `@sanity/vision`, `styled-components` dicabut; seluruh read/write via Drizzle (ADR-008) |
 | **Styling Engine** | `tailwindcss@^4`, `@tailwindcss/postcss@^4` | Design tokens `:root --vibe-*` & `--bp-android-*` di `src/app/globals.css` |
 | **Bahasa Pemrograman** | `typescript@^5` (`npx tsc --noEmit` wajib 0 error) | Kontrak entitas di `src/types/index.ts` |
-| **Lockfile SHA-256** | `package-lock.json` | `FA17438B3B3E7EF9209F71F44EAA8A9E53F295AD66FF2F2C8F325FEDF616646C` |
+| **Lockfile SHA-256** | `package-lock.json` | `52E7474E573450DD9982CCE6D55199D90928DF1A192120457173DA69EC594CAA` |
 
 ---
 
@@ -39,8 +39,8 @@
 
 | Paket | Versi (`package.json`) | Fungsi Utama |
 |---|---|---|
-| `vitest` | `^4.1.6` | Test runner unit & contract test (`npx vitest run` — 17 berkas, 63 uji) |
-| `@testing-library/react` | `^16.3.2` | Uji komponen UI (`AddToCartButton.test.tsx`) |
+| `vitest` | `^4.1.6` | Test runner unit & contract test (`npx vitest run` — 20 berkas, 96 uji unit + `test:e2e` 2 berkas / 21 uji) |
+| `@testing-library/react` | `^16.3.2` | Uji komponen UI (`AddToCartButton.test.tsx`, `PwaInstallToast.test.tsx`) |
 | `@testing-library/jest-dom` | `^6.9.1` | Assertion DOM untuk Vitest |
 | `@testing-library/user-event` | `^14.6.1` | Simulasi interaksi pengguna pada komponen React |
 | `@vitejs/plugin-react` | `^6.0.2` | Transform JSX/TSX pada Vitest |
@@ -60,6 +60,6 @@ Mengikuti prinsip *Inline-First*, logika domain inti dibangun tanpa library ekst
 - **Storefront Display Formatter & Phone Normalizer**: `src/lib/formatDisplay.ts` (kapitalisasi Title Case, format alamat desa/RT-RW, pembersih emoji mentah, parser bullet checklist, & normalisasi WA client-safe `628...`).
 - **Courier Round-Robin & Guard**: `src/lib/courierAssigner.ts` (`pickNextRoundRobinCourier` & `isCourierConfirmedForOrder`) + klaim atomik SQL `pickNextRoundRobinCourierSql` (CAS `last_assigned_at`).
 - **Courier Float & Settlement**: `src/lib/courierFinanceEngine.ts` (helper finance murni: pembukuan `16:00 WIB`, dana talangan) + `src/lib/courierSettlementSync.ts` (sinkronisasi SQL: rekap harian & blokir `48 jam`).
-- **Layer Data SQL**: `src/db/schema.ts` (17 tabel), `src/db/queries.ts` (read), `src/db/orderRepository.ts` (write + CAS), `src/db/index.ts` (pool mysql2).
-- **Distance Shipping & Operating Hours**: `src/lib/shippingCalculator.ts`, `src/lib/operatingHours.ts`.
+- **Layer Data SQL & Keepalive**: `src/db/schema.ts` (17 tabel), `src/db/queries.ts` (read + `buildSearchLikePattern`), `src/db/orderRepository.ts` (write + CAS), `src/db/index.ts` (pool `mysql2` `idleTimeout: 30000`, `enableKeepAlive: true`, `DB_TIMEZONE='Z'`), & `src/lib/dbRetry.ts` (retry 1x error soket transien).
+- **Kategori, PWA & Ongkir/Jam Operasional**: `src/lib/categories.ts`, `src/lib/pwaInstall.ts` (`detectPwaInstallPlatform`, `shouldHidePwaToast`), `src/lib/shippingCalculator.ts`, `src/lib/operatingHours.ts`.
 - **Order ETA & Dynamic Best Sellers**: `src/lib/orderEta.ts` (estimasi waktu siapkan/kirim WIB), `src/lib/bestSellers.ts` (ranking Paling Laris otomatis dari frekuensi order).
