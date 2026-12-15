@@ -27,6 +27,11 @@ function createPool() {
   const base = {
     waitForConnections: true,
     connectionLimit: 10,
+    maxIdle: 4,
+    // MariaDB VPS memakai wait_timeout=60s; lepas koneksi idle di 30s sebelum diputus server
+    idleTimeout: 30000,
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 10000,
     charset: 'utf8mb4',
     timezone: DB_TIMEZONE,
   }
@@ -42,6 +47,8 @@ function createPool() {
     database: process.env.DB_NAME || 'pawon',
   })
 }
+
+export { isTransientDbError, withDbRetry } from '@/lib/dbRetry'
 
 export const db = drizzle(createPool(), { schema, mode: 'default' })
 

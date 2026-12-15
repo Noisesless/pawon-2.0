@@ -4,6 +4,8 @@ import ProductCard from "@/components/ProductCard";
 import { Product, Category } from "@/types";
 import Link from "next/link";
 
+export const dynamic = "force-dynamic";
+
 interface Props {
   searchParams: Promise<{ 
     q?: string;
@@ -48,6 +50,7 @@ export default async function ProductsPage({ searchParams }: Props) {
                 <div className="flex flex-col gap-2">
                   <Link 
                     href="/products"
+                    prefetch={false}
                     className={`px-4 py-2.5 rounded-xl font-bold transition-all ${!category ? 'bg-red-600 text-white shadow-lg shadow-red-600/20' : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-100'}`}
                   >
                     Semua Produk
@@ -55,6 +58,7 @@ export default async function ProductsPage({ searchParams }: Props) {
                   {productCategories.map((cat) => (
                     <Link
                       key={cat._id}
+                      prefetch={false}
                       href={`/products?${new URLSearchParams({ 
                         ...(search && { q: search }),
                         category: cat.slug,

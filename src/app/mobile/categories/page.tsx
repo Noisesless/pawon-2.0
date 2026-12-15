@@ -6,6 +6,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 
+export const dynamic = "force-dynamic";
+
 export default async function MobileCategoriesPage() {
   const categories = (await getCategories()) as Category[];
   const activeCategories = getActiveStorefrontCategories(categories || []);
@@ -24,6 +26,7 @@ export default async function MobileCategoriesPage() {
         {displayCategories.map((category) => (
           <Link 
             key={category._id}
+            prefetch={false}
             href={getCategoryStorefrontHref(category, true)}
             className="group relative block h-48 rounded-[2.5rem] overflow-hidden shadow-xl active:scale-[0.98] transition-all"
           >

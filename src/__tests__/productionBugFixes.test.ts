@@ -14,7 +14,9 @@ import {
 import { pickNextRoundRobinCourierSql } from '@/db/orderRepository'
 import { sanitizeSlug, normalizeSlugSegments } from '@/lib/slug'
 import { utcPeriodStart } from '@/lib/courierFinanceEngine'
-import { detectPwaInstallPlatform } from '@/lib/pwaInstall'
+import { detectPwaInstallPlatform, shouldHidePwaToast } from '@/lib/pwaInstall'
+import { isTransientDbError, withDbRetry } from '@/lib/dbRetry'
+import { buildSearchLikePattern } from '@/db/queries'
 import {
   sendWhatsAppNotification,
   __resetWhatsAppStateForTesting,
@@ -463,5 +465,43 @@ describe('Production Bug-Fix Regression Helpers', () => {
         'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15',
     })
     expect(desktopSafari.mode).toBe('manual-fallback')
+  })
+
+  it('menyembunyikan PWA toast pada rute transaksi/detail agar tidak menutupi tombol checkout & keranjang', () => {
+    expect(shouldHidePwaToast('/cart')).toBe(true)
+    expect(shouldHidePwaToast('/mobile/cart')).toBe(true)
+    expect(shouldHidePwaToast('/checkout')).toBe(true)
+    expect(shouldHidePwaToast('/mobile/checkout')).toBe(true)
+    expect(shouldHidePwaToast('/product/nasi-goreng')).toBe(true)
+    expect(shouldHidePwaToast('/mobile/product/nasi-goreng')).toBe(true)
+    expect(shouldHidePwaToast('/service/servis-ac')).toBe(true)
+    expect(shouldHidePwaToast('/admin')).toBe(true)
+    expect(shouldHidePwaToast('/lapak')).toBe(true)
+    expect(shouldHidePwaToast('/kurir')).toBe(true)
+
+    expect(shouldHidePwaToast('/')).toBe(false)
+    expect(shouldHidePwaToast('/products')).toBe(false)
+    expect(shouldHidePwaToast('/categories')).toBe(false)
+    expect(shouldHidePwaToast('/mobile/products')).toBe(false)
+  })
+
+  it('retry 1x pada transient ECONNRESET dan mencocokkan pencarian contains dengan escape aman', async () => {
+    const wrappedReset = { message: 'Failed query', cause: { code: 'ECONNRESET' } }
+    expect(isTransientDbError(wrappedReset)).toBe(true)
+    expect(isTransientDbError({ code: 'ER_NO_SUCH_TABLE' })).toBe(false)
+
+    let calls = 0
+    const res = await withDbRetry(async () => {
+      calls++
+      if (calls === 1) throw wrappedReset
+      return 'ok'
+    })
+    expect(res).toBe('ok')
+    expect(calls).toBe(2)
+
+    expect(buildSearchLikePattern('ayam')).toBe('%ayam%')
+    expect(buildSearchLikePattern('  tempura  ')).toBe('%tempura%')
+    expect(buildSearchLikePattern('100%_diskon')).toBe('%100\\%\\_diskon%')
+    expect(buildSearchLikePattern('   ')).toBeNull()
   })
 })

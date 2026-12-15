@@ -55,3 +55,31 @@ export function detectPwaInstallPlatform(inputs: {
     isIosInApp: false,
   }
 }
+
+const PWA_TOAST_HIDDEN_PREFIXES = [
+  '/admin',
+  '/lapak',
+  '/kurir',
+  '/cart',
+  '/checkout',
+  '/track',
+  '/order/',
+  '/product/',
+  '/service/',
+  '/inkubator/',
+  '/register-vendor',
+  '/register-courier',
+]
+
+/**
+ * Menyembunyikan toast ajakan instal PWA pada rute transaksi, detail item
+ * (yang memiliki CTA bawah fixed), dan portal operasional agar tidak pernah
+ * menutupi tombol Checkout, Tambah ke Keranjang, atau form input.
+ */
+export function shouldHidePwaToast(pathname?: string | null): boolean {
+  if (!pathname) return false
+  const clean = pathname.replace(/^\/mobile(?=\/|$)/, '') || '/'
+  return PWA_TOAST_HIDDEN_PREFIXES.some(
+    (prefix) => clean === prefix || clean.startsWith(prefix)
+  )
+}

@@ -17,6 +17,8 @@ interface Props {
   searchParams: Promise<{ q?: string }>;
 }
 
+export const dynamic = "force-dynamic";
+
 export default async function MobileHome({ searchParams }: Props) {
   const { q: search } = await searchParams;
 
@@ -145,6 +147,7 @@ export default async function MobileHome({ searchParams }: Props) {
                   {displayCategories.map((category) => (
                     <Link 
                       key={category._id}
+                      prefetch={false}
                       href={getCategoryStorefrontHref(category, true)}
                       className="min-w-[140px] w-[140px] group relative h-48 rounded-[2rem] overflow-hidden shadow-lg snap-start active:scale-95 transition-all"
                     >

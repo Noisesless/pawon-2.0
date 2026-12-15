@@ -7,6 +7,8 @@ import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { Suspense } from "react";
 
+export const dynamic = "force-dynamic";
+
 interface Props {
   searchParams: Promise<{ 
     q?: string;
@@ -48,6 +50,7 @@ export default async function MobileProductsPage({ searchParams }: Props) {
         <div className="flex gap-2 overflow-x-auto no-scrollbar pb-4">
           <Link 
             href="/products"
+            prefetch={false}
             className={`px-4 py-2 rounded-full text-xs font-black whitespace-nowrap transition-all ${!category ? 'bg-red-600 text-white shadow-lg shadow-red-600/20' : 'bg-slate-100 text-slate-500'}`}
           >
             Semua
@@ -55,7 +58,11 @@ export default async function MobileProductsPage({ searchParams }: Props) {
           {productCategories.map((cat) => (
             <Link
               key={cat._id}
-              href={`/products?category=${cat.slug}${search ? `&q=${search}` : ''}`}
+              prefetch={false}
+              href={`/products?${new URLSearchParams({
+                category: cat.slug,
+                ...(search && { q: search }),
+              }).toString()}`}
               className={`px-4 py-2 rounded-full text-xs font-black whitespace-nowrap transition-all ${category === cat.slug ? 'bg-red-600 text-white shadow-lg shadow-red-600/20' : 'bg-slate-100 text-slate-500'}`}
             >
               {cat.name}

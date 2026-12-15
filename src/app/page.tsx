@@ -13,6 +13,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { BadgeCheck, ArrowRight, Rocket, LayoutGrid, Tag, Flame, Wrench, ShieldCheck, Newspaper } from "lucide-react";
 
+export const dynamic = "force-dynamic";
+
 interface Props {
   searchParams: Promise<{ q?: string }>;
 }
@@ -96,6 +98,7 @@ export default async function Home({ searchParams }: Props) {
             {featuredCategories.map((category) => (
               <Link 
                 key={category._id}
+                prefetch={false}
                 href={getCategoryStorefrontHref(category)}
                 className="group relative h-64 rounded-[2.5rem] overflow-hidden shadow-lg shadow-slate-100 transition-all duration-500 hover:scale-[1.03]"
               >

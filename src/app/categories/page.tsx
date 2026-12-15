@@ -5,6 +5,8 @@ import { urlFor } from "@/lib/img";
 import Image from "next/image";
 import Link from "next/link";
 
+export const dynamic = "force-dynamic";
+
 export default async function CategoriesPage() {
   const categories = (await getCategories()) as Category[];
   const activeCategories = getActiveStorefrontCategories(categories || []);
@@ -25,6 +27,7 @@ export default async function CategoriesPage() {
         {displayCategories.map((category) => (
           <Link 
             key={category._id}
+            prefetch={false}
             href={getCategoryStorefrontHref(category)}
             className="group relative h-80 rounded-[3rem] overflow-hidden shadow-2xl shadow-slate-200 hover:scale-[1.02] transition-all duration-500"
           >

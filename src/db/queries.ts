@@ -5,6 +5,7 @@
  */
 import { eq, desc, asc, and, inArray, sql } from 'drizzle-orm'
 import { db } from '@/db'
+import { withDbRetry } from '@/lib/dbRetry'
 import {
   products,
   vendors,
@@ -132,207 +133,234 @@ export interface ProductQueryOptions {
   maxPrice?: number | null
 }
 
+export function buildSearchLikePattern(search?: string | null): string | null {
+  const trimmed = String(search || '').trim()
+  if (!trimmed) return null
+  const escaped = trimmed.replace(/[\\%_]/g, '\\$&')
+  return `%${escaped}%`
+}
+
 export async function getProducts(opts: ProductQueryOptions = {}): Promise<Product[]> {
-  const conditions = [eq(vendors.isOpen, true)]
-  if (opts.search) conditions.push(sql`products.name LIKE ${opts.search + '%'}`)
-  if (opts.category) {
-    conditions.push(
-      sql`EXISTS (SELECT 1 FROM product_categories pc JOIN categories c ON c.id = pc.category_id WHERE pc.product_id = products.id AND c.slug = ${opts.category})`
-    )
-  }
-  if (opts.minPrice != null) conditions.push(sql`products.price >= ${opts.minPrice}`)
-  if (opts.maxPrice != null) conditions.push(sql`products.price <= ${opts.maxPrice}`)
+  return withDbRetry(async () => {
+    const conditions = [eq(vendors.isOpen, true)]
+    const likePattern = buildSearchLikePattern(opts.search)
+    if (likePattern) conditions.push(sql`products.name LIKE ${likePattern}`)
+    if (opts.category) {
+      conditions.push(
+        sql`EXISTS (SELECT 1 FROM product_categories pc JOIN categories c ON c.id = pc.category_id WHERE pc.product_id = products.id AND c.slug = ${opts.category})`
+      )
+    }
+    if (opts.minPrice != null) conditions.push(sql`products.price >= ${opts.minPrice}`)
+    if (opts.maxPrice != null) conditions.push(sql`products.price <= ${opts.maxPrice}`)
 
-  const rows = await db
-    .select({ p: products, v: vendors })
-    .from(products)
-    .innerJoin(vendors, eq(products.vendorId, vendors.id))
-    .where(and(...conditions))
-    .orderBy(desc(products.createdAt))
+    const rows = await db
+      .select({ p: products, v: vendors })
+      .from(products)
+      .innerJoin(vendors, eq(products.vendorId, vendors.id))
+      .where(and(...conditions))
+      .orderBy(desc(products.createdAt))
 
-  const catMap = await getCategoriesForProductIds(rows.map((r) => r.p.id))
-  return rows.map((r) => ({
-    _id: String(r.p.id),
-    name: r.p.name,
-    slug: r.p.slug,
-    price: n(r.p.price) ?? 0,
-    stock: r.p.stock,
-    image: r.p.image ?? '',
-    description: r.p.description ?? undefined,
-    isBestSeller: b(r.p.isBestSeller),
-    isPromo: b(r.p.isPromo),
-    promoDiscount: n(r.p.promoDiscount) ?? undefined,
-    vendor: mapVendorRow(r.v),
-    categories: catMap.get(r.p.id) || [],
-  }))
+    const catMap = await getCategoriesForProductIds(rows.map((r) => r.p.id))
+    return rows.map((r) => ({
+      _id: String(r.p.id),
+      name: r.p.name,
+      slug: r.p.slug,
+      price: n(r.p.price) ?? 0,
+      stock: r.p.stock,
+      image: r.p.image ?? '',
+      description: r.p.description ?? undefined,
+      isBestSeller: b(r.p.isBestSeller),
+      isPromo: b(r.p.isPromo),
+      promoDiscount: n(r.p.promoDiscount) ?? undefined,
+      vendor: mapVendorRow(r.v),
+      categories: catMap.get(r.p.id) || [],
+    }))
+  })
 }
 
 export async function getBestSellers(limit = 8): Promise<Product[]> {
-  const rows = await db
-    .select({ p: products, v: vendors })
-    .from(products)
-    .innerJoin(vendors, eq(products.vendorId, vendors.id))
-    .where(and(eq(vendors.isOpen, true), eq(products.isBestSeller, true)))
-    .orderBy(desc(products.createdAt))
-    .limit(limit)
-  const catMap = await getCategoriesForProductIds(rows.map((r) => r.p.id))
-  return rows.map((r) => ({
-    _id: String(r.p.id),
-    name: r.p.name,
-    slug: r.p.slug,
-    price: n(r.p.price) ?? 0,
-    stock: r.p.stock,
-    image: r.p.image ?? '',
-    isBestSeller: b(r.p.isBestSeller),
-    isPromo: b(r.p.isPromo),
-    promoDiscount: n(r.p.promoDiscount) ?? undefined,
-    vendor: mapVendorRow(r.v),
-    categories: catMap.get(r.p.id) || [],
-  }))
+  return withDbRetry(async () => {
+    const rows = await db
+      .select({ p: products, v: vendors })
+      .from(products)
+      .innerJoin(vendors, eq(products.vendorId, vendors.id))
+      .where(and(eq(vendors.isOpen, true), eq(products.isBestSeller, true)))
+      .orderBy(desc(products.createdAt))
+      .limit(limit)
+    const catMap = await getCategoriesForProductIds(rows.map((r) => r.p.id))
+    return rows.map((r) => ({
+      _id: String(r.p.id),
+      name: r.p.name,
+      slug: r.p.slug,
+      price: n(r.p.price) ?? 0,
+      stock: r.p.stock,
+      image: r.p.image ?? '',
+      isBestSeller: b(r.p.isBestSeller),
+      isPromo: b(r.p.isPromo),
+      promoDiscount: n(r.p.promoDiscount) ?? undefined,
+      vendor: mapVendorRow(r.v),
+      categories: catMap.get(r.p.id) || [],
+    }))
+  })
 }
 
 export async function getPromoProducts(limit = 8): Promise<Product[]> {
-  const rows = await db
-    .select({ p: products, v: vendors })
-    .from(products)
-    .innerJoin(vendors, eq(products.vendorId, vendors.id))
-    .where(and(eq(vendors.isOpen, true), eq(products.isPromo, true)))
-    .orderBy(desc(products.createdAt))
-    .limit(limit)
-  const catMap = await getCategoriesForProductIds(rows.map((r) => r.p.id))
-  return rows.map((r) => ({
-    _id: String(r.p.id),
-    name: r.p.name,
-    slug: r.p.slug,
-    price: n(r.p.price) ?? 0,
-    stock: r.p.stock,
-    image: r.p.image ?? '',
-    isBestSeller: b(r.p.isBestSeller),
-    isPromo: b(r.p.isPromo),
-    promoDiscount: n(r.p.promoDiscount) ?? undefined,
-    vendor: mapVendorRow(r.v),
-    categories: catMap.get(r.p.id) || [],
-  }))
+  return withDbRetry(async () => {
+    const rows = await db
+      .select({ p: products, v: vendors })
+      .from(products)
+      .innerJoin(vendors, eq(products.vendorId, vendors.id))
+      .where(and(eq(vendors.isOpen, true), eq(products.isPromo, true)))
+      .orderBy(desc(products.createdAt))
+      .limit(limit)
+    const catMap = await getCategoriesForProductIds(rows.map((r) => r.p.id))
+    return rows.map((r) => ({
+      _id: String(r.p.id),
+      name: r.p.name,
+      slug: r.p.slug,
+      price: n(r.p.price) ?? 0,
+      stock: r.p.stock,
+      image: r.p.image ?? '',
+      isBestSeller: b(r.p.isBestSeller),
+      isPromo: b(r.p.isPromo),
+      promoDiscount: n(r.p.promoDiscount) ?? undefined,
+      vendor: mapVendorRow(r.v),
+      categories: catMap.get(r.p.id) || [],
+    }))
+  })
 }
 
 export async function getProductBySlug(slug: string): Promise<Product | null> {
-  const row = await db
-    .select({ p: products, v: vendors })
-    .from(products)
-    .innerJoin(vendors, eq(products.vendorId, vendors.id))
-    .where(eq(products.slug, slug))
-    .limit(1)
-  if (!row.length) return null
-  const catMap = await getCategoriesForProductIds([row[0].p.id])
-  const r = row[0]
-  return {
-    _id: String(r.p.id),
-    name: r.p.name,
-    slug: r.p.slug,
-    price: n(r.p.price) ?? 0,
-    stock: r.p.stock,
-    image: r.p.image ?? '',
-    description: r.p.description ?? undefined,
-    isBestSeller: b(r.p.isBestSeller),
-    isPromo: b(r.p.isPromo),
-    promoDiscount: n(r.p.promoDiscount) ?? undefined,
-    vendor: mapVendorRow(r.v, { phone: r.v.phone, address: r.v.address ?? undefined }),
-    categories: catMap.get(r.p.id) || [],
-  }
+  return withDbRetry(async () => {
+    const row = await db
+      .select({ p: products, v: vendors })
+      .from(products)
+      .innerJoin(vendors, eq(products.vendorId, vendors.id))
+      .where(eq(products.slug, slug))
+      .limit(1)
+    if (!row.length) return null
+    const catMap = await getCategoriesForProductIds([row[0].p.id])
+    const r = row[0]
+    return {
+      _id: String(r.p.id),
+      name: r.p.name,
+      slug: r.p.slug,
+      price: n(r.p.price) ?? 0,
+      stock: r.p.stock,
+      image: r.p.image ?? '',
+      description: r.p.description ?? undefined,
+      isBestSeller: b(r.p.isBestSeller),
+      isPromo: b(r.p.isPromo),
+      promoDiscount: n(r.p.promoDiscount) ?? undefined,
+      vendor: mapVendorRow(r.v, { phone: r.v.phone, address: r.v.address ?? undefined }),
+      categories: catMap.get(r.p.id) || [],
+    }
+  })
 }
 
 export async function getProductsByVendor(vendorSlug: string): Promise<Product[]> {
-  const rows = await db
-    .select({ p: products, v: vendors })
-    .from(products)
-    .innerJoin(vendors, eq(products.vendorId, vendors.id))
-    .where(and(eq(vendors.slug, vendorSlug), eq(vendors.isOpen, true)))
-    .orderBy(desc(products.createdAt))
-  const catMap = await getCategoriesForProductIds(rows.map((r) => r.p.id))
-  return rows.map((r) => ({
-    _id: String(r.p.id),
-    name: r.p.name,
-    slug: r.p.slug,
-    price: n(r.p.price) ?? 0,
-    stock: r.p.stock,
-    image: r.p.image ?? '',
-    isBestSeller: b(r.p.isBestSeller),
-    isPromo: b(r.p.isPromo),
-    promoDiscount: n(r.p.promoDiscount) ?? undefined,
-    vendor: mapVendorRow(r.v),
-    categories: catMap.get(r.p.id) || [],
-  }))
+  return withDbRetry(async () => {
+    const rows = await db
+      .select({ p: products, v: vendors })
+      .from(products)
+      .innerJoin(vendors, eq(products.vendorId, vendors.id))
+      .where(and(eq(vendors.slug, vendorSlug), eq(vendors.isOpen, true)))
+      .orderBy(desc(products.createdAt))
+    const catMap = await getCategoriesForProductIds(rows.map((r) => r.p.id))
+    return rows.map((r) => ({
+      _id: String(r.p.id),
+      name: r.p.name,
+      slug: r.p.slug,
+      price: n(r.p.price) ?? 0,
+      stock: r.p.stock,
+      image: r.p.image ?? '',
+      isBestSeller: b(r.p.isBestSeller),
+      isPromo: b(r.p.isPromo),
+      promoDiscount: n(r.p.promoDiscount) ?? undefined,
+      vendor: mapVendorRow(r.v),
+      categories: catMap.get(r.p.id) || [],
+    }))
+  })
 }
 
 // ---------------------------------------------------------------------------
 // Vendors
 // ---------------------------------------------------------------------------
 export async function getVendors(): Promise<Vendor[]> {
-  const rows = await db
-    .select()
-    .from(vendors)
-    .where(and(eq(vendors.isVerified, true), eq(vendors.isOpen, true)))
-    .orderBy(asc(vendors.name))
-  return rows.map((v) => mapVendorRow(v))
+  return withDbRetry(async () => {
+    const rows = await db
+      .select()
+      .from(vendors)
+      .where(and(eq(vendors.isVerified, true), eq(vendors.isOpen, true)))
+      .orderBy(asc(vendors.name))
+    return rows.map((v) => mapVendorRow(v))
+  })
 }
 
 export async function getVendorBySlug(slug: string): Promise<Vendor | null> {
-  const rows = await db.select().from(vendors).where(eq(vendors.slug, slug)).limit(1)
-  if (!rows.length) return null
-  const v = rows[0]
-  return {
-    ...mapVendorRow(v),
-    phone: v.phone,
-    pin: v.pin ?? undefined,
-  }
+  return withDbRetry(async () => {
+    const rows = await db.select().from(vendors).where(eq(vendors.slug, slug)).limit(1)
+    if (!rows.length) return null
+    const v = rows[0]
+    return {
+      ...mapVendorRow(v),
+      phone: v.phone,
+      pin: v.pin ?? undefined,
+    }
+  })
 }
 
 // ---------------------------------------------------------------------------
 // Categories
 // ---------------------------------------------------------------------------
 export async function getCategories(): Promise<Category[]> {
-  const rows = await db
-    .select({
-      id: categories.id,
-      name: categories.name,
-      slug: categories.slug,
-      targetType: categories.targetType,
-      image: categories.image,
-      productCount: sql<number>`(SELECT COUNT(*) FROM product_categories pc JOIN products p ON p.id = pc.product_id JOIN vendors v ON v.id = p.vendor_id WHERE pc.category_id = categories.id AND v.is_open = 1)`,
-      serviceCount: sql<number>`(SELECT COUNT(*) FROM service_categories sc JOIN services s ON s.id = sc.service_id JOIN vendors v ON v.id = s.vendor_id WHERE sc.category_id = categories.id AND v.is_open = 1)`,
-    })
-    .from(categories)
-    .orderBy(asc(categories.name))
-  return rows.map((r) => mapCategoryRow({ ...r, productCount: Number(r.productCount), serviceCount: Number(r.serviceCount) }))
+  return withDbRetry(async () => {
+    const rows = await db
+      .select({
+        id: categories.id,
+        name: categories.name,
+        slug: categories.slug,
+        targetType: categories.targetType,
+        image: categories.image,
+        productCount: sql<number>`(SELECT COUNT(*) FROM product_categories pc JOIN products p ON p.id = pc.product_id JOIN vendors v ON v.id = p.vendor_id WHERE pc.category_id = categories.id AND v.is_open = 1)`,
+        serviceCount: sql<number>`(SELECT COUNT(*) FROM service_categories sc JOIN services s ON s.id = sc.service_id JOIN vendors v ON v.id = s.vendor_id WHERE sc.category_id = categories.id AND v.is_open = 1)`,
+      })
+      .from(categories)
+      .orderBy(asc(categories.name))
+    return rows.map((r) => mapCategoryRow({ ...r, productCount: Number(r.productCount), serviceCount: Number(r.serviceCount) }))
+  })
 }
 
 // ---------------------------------------------------------------------------
 // Services
 // ---------------------------------------------------------------------------
 export async function getServices(opts: { search?: string | null } = {}): Promise<Service[]> {
-  const conditions = [eq(vendors.isOpen, true)]
-  if (opts.search) conditions.push(sql`services.name LIKE ${opts.search + '%'}`)
-  const rows = await db
-    .select({ s: services, v: vendors })
-    .from(services)
-    .innerJoin(vendors, eq(services.vendorId, vendors.id))
-    .where(and(...conditions))
-    .orderBy(desc(services.createdAt))
-  const catMap = await getCategoriesForServiceIds(rows.map((r) => r.s.id))
-  return rows.map((r) => ({
-    _id: String(r.s.id),
-    name: r.s.name,
-    slug: r.s.slug,
-    price: n(r.s.price) ?? 0,
-    priceType: r.s.priceType as Service['priceType'],
-    image: r.s.image ?? '',
-    description: r.s.description ?? undefined,
-    isBestSeller: b(r.s.isBestSeller),
-    isPromo: b(r.s.isPromo),
-    promoDiscount: n(r.s.promoDiscount) ?? undefined,
-    vendor: mapVendorRow(r.v),
-    categories: catMap.get(r.s.id) || [],
-  }))
+  return withDbRetry(async () => {
+    const conditions = [eq(vendors.isOpen, true)]
+    const likePattern = buildSearchLikePattern(opts.search)
+    if (likePattern) conditions.push(sql`services.name LIKE ${likePattern}`)
+    const rows = await db
+      .select({ s: services, v: vendors })
+      .from(services)
+      .innerJoin(vendors, eq(services.vendorId, vendors.id))
+      .where(and(...conditions))
+      .orderBy(desc(services.createdAt))
+    const catMap = await getCategoriesForServiceIds(rows.map((r) => r.s.id))
+    return rows.map((r) => ({
+      _id: String(r.s.id),
+      name: r.s.name,
+      slug: r.s.slug,
+      price: n(r.s.price) ?? 0,
+      priceType: r.s.priceType as Service['priceType'],
+      image: r.s.image ?? '',
+      description: r.s.description ?? undefined,
+      isBestSeller: b(r.s.isBestSeller),
+      isPromo: b(r.s.isPromo),
+      promoDiscount: n(r.s.promoDiscount) ?? undefined,
+      vendor: mapVendorRow(r.v),
+      categories: catMap.get(r.s.id) || [],
+    }))
+  })
 }
 
 export async function getServiceBySlug(slug: string): Promise<Service | null> {
@@ -389,18 +417,20 @@ export async function getServicesByVendor(vendorSlug: string): Promise<Service[]
 // Banners
 // ---------------------------------------------------------------------------
 export async function getBanners(): Promise<Banner[]> {
-  const rows = await db
-    .select()
-    .from(banners)
-    .where(eq(banners.isActive, true))
-    .orderBy(desc(banners.createdAt))
-  return rows.map((r) => ({
-    _id: String(r.id),
-    title: r.title,
-    imageDesktop: r.imageDesktop ?? '',
-    imageMobile: r.imageMobile ?? '',
-    link: r.link ?? undefined,
-  }))
+  return withDbRetry(async () => {
+    const rows = await db
+      .select()
+      .from(banners)
+      .where(eq(banners.isActive, true))
+      .orderBy(desc(banners.createdAt))
+    return rows.map((r) => ({
+      _id: String(r.id),
+      title: r.title,
+      imageDesktop: r.imageDesktop ?? '',
+      imageMobile: r.imageMobile ?? '',
+      link: r.link ?? undefined,
+    }))
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -521,7 +551,7 @@ export interface AppSettingsData {
 }
 
 export async function getAppSettings(): Promise<AppSettingsData> {
-  const rows = await db.select().from(appSettings).limit(1)
+  const rows = await withDbRetry(() => db.select().from(appSettings).limit(1))
   const s = rows[0]
   if (!s) {
     throw new Error('app_settings kosong — jalankan scripts/import-published.mjs')
@@ -680,22 +710,24 @@ export interface OrderFrequencyRow {
 }
 
 export async function getOrderProductFrequency(): Promise<OrderFrequencyRow[]> {
-  const rows = await db
-    .select({
-      orderId: orders.id,
-      quantity: orderItems.quantity,
-      productId: orderItems.productId,
-    })
-    .from(orderItems)
-    .innerJoin(orders, eq(orderItems.orderId, orders.id))
-    .where(sql`orders.status != 'cancelled' AND orders.order_category != 'service'`)
-  const byOrder = new Map<number, NonNullable<OrderFrequencyRow['items']>>()
-  for (const r of rows) {
-    const list = byOrder.get(r.orderId) || []
-    list.push({ quantity: r.quantity, productId: r.productId != null ? String(r.productId) : null })
-    byOrder.set(r.orderId, list)
-  }
-  return Array.from(byOrder.values()).map((items) => ({ items }))
+  return withDbRetry(async () => {
+    const rows = await db
+      .select({
+        orderId: orders.id,
+        quantity: orderItems.quantity,
+        productId: orderItems.productId,
+      })
+      .from(orderItems)
+      .innerJoin(orders, eq(orderItems.orderId, orders.id))
+      .where(sql`orders.status != 'cancelled' AND orders.order_category != 'service'`)
+    const byOrder = new Map<number, NonNullable<OrderFrequencyRow['items']>>()
+    for (const r of rows) {
+      const list = byOrder.get(r.orderId) || []
+      list.push({ quantity: r.quantity, productId: r.productId != null ? String(r.productId) : null })
+      byOrder.set(r.orderId, list)
+    }
+    return Array.from(byOrder.values()).map((items) => ({ items }))
+  })
 }
 
 // ---------------------------------------------------------------------------
