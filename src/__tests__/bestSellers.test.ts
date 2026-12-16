@@ -7,13 +7,14 @@ const makeProd = (
   name: string,
   isOpen = true,
   isBestSeller = false,
-  catSlug?: string
+  catSlug?: string,
+  stock = 10
 ): Product => ({
   _id: id,
   name,
   slug: id,
   price: 20000,
-  stock: 10,
+  stock,
   image: {} as any,
   isBestSeller,
   categories: catSlug ? [{ _id: catSlug, name: catSlug, slug: catSlug }] : [],
@@ -55,13 +56,29 @@ describe('computeRelatedBestSellers', () => {
       makeProd('p2', 'Pentol Kuah', true, true, 'kuliner'),
       makeProd('p3', 'Batik Tutup', false, true, 'kuliner'),
       makeProd('p4', 'Kopi Bubuk', true, true, 'minuman'),
+      makeProd('p5', 'Stok Kosong', true, true, 'kuliner', 0),
     ]
     const orders = [
       { items: [{ productId: 'p4', quantity: 10 }] },
+      { items: [{ productId: 'p5', quantity: 20 }] },
       { items: [{ productId: 'p1', quantity: 3 }] },
     ]
 
     const result = computeRelatedBestSellers(current, products, orders, 4)
     expect(result.map((p) => p._id)).toEqual(['p1', 'p2', 'p4'])
+  })
+
+  it('excludes zero-stock products from dynamic best sellers', () => {
+    const products = [
+      makeProd('p1', 'Stok Habis', true, true, 'kuliner', 0),
+      makeProd('p2', 'Ready', true, false, 'kuliner', 5),
+    ]
+    const orders = [
+      { items: [{ productId: 'p1', quantity: 99 }] },
+      { items: [{ productId: 'p2', quantity: 1 }] },
+    ]
+
+    const result = computeDynamicBestSellers(products, orders, 8)
+    expect(result.map((p) => p._id)).toEqual(['p2'])
   })
 })

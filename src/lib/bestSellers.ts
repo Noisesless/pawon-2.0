@@ -34,7 +34,7 @@ export function computeDynamicBestSellers(
   }
 
   const ordered = (openProducts || [])
-    .filter((p) => p?.vendor?.isOpen !== false)
+    .filter((p) => p?.vendor?.isOpen !== false && (p.stock ?? 0) > 0)
     .map((p) => {
       const cleanId = String(p._id).replace(/^drafts\./, '')
       const st = stats.get(cleanId)
@@ -59,6 +59,7 @@ export function computeDynamicBestSellers(
   const fallbackBest = (openProducts || []).filter(
     (p) =>
       p?.vendor?.isOpen !== false &&
+      (p.stock ?? 0) > 0 &&
       p.isBestSeller === true &&
       !pickedIds.has(String(p._id).replace(/^drafts\./, ''))
   )
@@ -89,7 +90,8 @@ export function computeRelatedBestSellers(
     (p) =>
       p &&
       String(p._id).replace(/^drafts\./, '') !== currentId &&
-      p.vendor?.isOpen !== false
+      p.vendor?.isOpen !== false &&
+      (p.stock ?? 0) > 0
   )
 
   const ranked = computeDynamicBestSellers(candidates, orders, candidates.length)

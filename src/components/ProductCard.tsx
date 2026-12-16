@@ -19,11 +19,13 @@ export default function ProductCard({ product, forceBestSellerBadge = false }: P
   const { addItem } = useCart()
   const [added, setAdded] = useState(false)
   const isShopClosed = product.vendor?.isOpen === false
+  const isOutOfStock = (product.stock ?? 0) <= 0
+  const isUnavailable = isShopClosed || isOutOfStock
 
   const handleAdd = (e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
-    if (isShopClosed) return
+    if (isUnavailable) return
     addItem(product)
     setAdded(true)
     setTimeout(() => setAdded(false), 2000)
@@ -60,10 +62,16 @@ export default function ProductCard({ product, forceBestSellerBadge = false }: P
         </div>
       )}
 
-      <Link href={`/product/${product.slug}`} className="block relative aspect-[4/5] overflow-hidden">
+      {!isShopClosed && isOutOfStock && (
+        <div className="absolute bottom-3 left-3 z-20 bg-slate-800 text-white text-[10px] font-black px-2.5 py-1 rounded-full shadow-md">
+          STOK HABIS
+        </div>
+      )}
+
+      <Link href={`/product/${product.slug}`} className="block relative aspect-square overflow-hidden">
         {product.image && (
           <Image
-            src={urlFor(product.image).width(600).height(750).url()}
+            src={urlFor(product.image).width(600).height(600).url()}
             alt={product.name}
             fill
             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
@@ -109,10 +117,10 @@ export default function ProductCard({ product, forceBestSellerBadge = false }: P
           </div>
           <button 
             onClick={handleAdd}
-            disabled={isShopClosed}
-            title={isShopClosed ? 'Toko sedang tutup' : 'Tambah ke Keranjang'}
+            disabled={isUnavailable}
+            title={isShopClosed ? 'Toko sedang tutup' : isOutOfStock ? 'Stok produk habis' : 'Tambah ke Keranjang'}
             className={`p-2 sm:p-4 rounded-lg sm:rounded-2xl transition-all active:scale-90 shadow-lg group/btn ${
-              isShopClosed
+              isUnavailable
                 ? 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
                 : added 
                   ? 'bg-amber-500 text-white shadow-amber-500/30' 

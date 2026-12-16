@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { evaluateProductOrderTransition } from '@/lib/orderStatus'
+import {
+  evaluateProductOrderTransition,
+  canBuyerCompleteOrder,
+} from '@/lib/orderStatus'
+import { computeSquareCropGeometry } from '@/components/ImageCropModal'
 import {
   resolveLocationPoint,
   computeVendorOriginPoint,
@@ -581,5 +585,40 @@ describe('Production Bug-Fix Regression Helpers', () => {
         note: 'gula sedikit',
       },
     ])
+  })
+
+  it('blocks premature buyer completion before courier delivery and computes square 1:1 crop cleanly', () => {
+    expect(canBuyerCompleteOrder({ status: 'processing', orderCategory: 'product' })).toBe(false)
+    expect(canBuyerCompleteOrder({ status: 'accepted', orderCategory: 'product' })).toBe(false)
+    expect(canBuyerCompleteOrder({ status: 'shipped', orderCategory: 'product' })).toBe(false)
+    expect(canBuyerCompleteOrder({ status: 'delivering', orderCategory: 'product' })).toBe(true)
+    expect(canBuyerCompleteOrder({ status: 'delivered', orderCategory: 'product' })).toBe(true)
+    expect(canBuyerCompleteOrder({ status: 'processing', orderCategory: 'service' })).toBe(true)
+
+    const blockedBuyer = evaluateProductOrderTransition({
+      currentStatus: 'processing',
+      nextStatus: 'completed',
+      role: 'buyer',
+      orderCategory: 'product',
+    })
+    expect(blockedBuyer.allowed).toBe(false)
+
+    const allowedBuyer = evaluateProductOrderTransition({
+      currentStatus: 'delivering',
+      nextStatus: 'completed',
+      role: 'buyer',
+      orderCategory: 'product',
+    })
+    expect(allowedBuyer.allowed).toBe(true)
+
+    const landscape = computeSquareCropGeometry(
+      { naturalWidth: 1600, naturalHeight: 900 },
+      1,
+      { x: 500, y: 500 },
+      260
+    )
+    expect(Math.round(landscape.srcSize)).toBe(900)
+    expect(landscape.clampedY).toBe(0)
+    expect(landscape.srcX + landscape.srcSize).toBeLessThanOrEqual(1600)
   })
 })

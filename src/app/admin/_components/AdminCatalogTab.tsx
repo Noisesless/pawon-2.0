@@ -23,6 +23,7 @@ import {
 } from '@/app/actions/admin'
 import { filterCategoriesForForm, resolveCategoryTargetType } from '@/lib/categories'
 import { matchQuery } from '@/lib/listFilter'
+import ImageCropModal from '@/components/ImageCropModal'
 
 interface AdminCatalogTabProps {
   products: any[]
@@ -47,6 +48,7 @@ export default function AdminCatalogTab({
   const [productModal, setProductModal] = useState<any | null>(null)
   const [serviceModal, setServiceModal] = useState<any | null>(null)
   const [categoryModal, setCategoryModal] = useState<any | null>(null)
+  const [cropProductFile, setCropProductFile] = useState<File | null>(null)
 
   // Pencarian bersifat lokal: daftar produk/jasa/kategori sudah dimuat utuh,
   // jadi filter di browser menghindari round-trip server tiap ketikan.
@@ -63,12 +65,10 @@ export default function AdminCatalogTab({
     [categories, searchQuery]
   )
 
-  const handleUpload = async (
-    e: React.ChangeEvent<HTMLInputElement>,
+  const uploadCroppedFile = async (
+    file: File,
     cb: (assetId: string, url: string) => void
   ) => {
-    const file = e.target.files?.[0]
-    if (!file) return
     setUploading(true)
     const fd = new FormData()
     fd.append('file', file)
@@ -79,6 +79,16 @@ export default function AdminCatalogTab({
     } else {
       alert(res.error || 'Gagal mengunggah gambar.')
     }
+  }
+
+  const handleUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    cb: (assetId: string, url: string) => void
+  ) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    await uploadCroppedFile(file, cb)
   }
 
   const handleDelete = async (id: string, kind: string, title: string) => {
@@ -624,15 +634,11 @@ export default function AdminCatalogTab({
                     type="file"
                     accept="image/*"
                     className="hidden"
-                    onChange={(e) =>
-                      handleUpload(e, (assetId, url) =>
-                        setProductModal({
-                          ...productModal,
-                          imageAssetId: assetId,
-                          imageUrl: url,
-                        })
-                      )
-                    }
+                    onChange={(e) => {
+                      const file = e.target.files?.[0]
+                      e.target.value = ''
+                      if (file) setCropProductFile(file)
+                    }}
                   />
                 </label>
               </div>
@@ -1048,6 +1054,25 @@ export default function AdminCatalogTab({
           </form>
         </div>
       )}
+
+      <ImageCropModal
+        file={cropProductFile}
+        onCancel={() => setCropProductFile(null)}
+        onConfirm={async (croppedFile) => {
+          setCropProductFile(null)
+          await uploadCroppedFile(croppedFile, (assetId, url) =>
+            setProductModal((prev: any) =>
+              prev
+                ? {
+                    ...prev,
+                    imageAssetId: assetId,
+                    imageUrl: url,
+                  }
+                : prev
+            )
+          )
+        }}
+      />
     </div>
   )
 }

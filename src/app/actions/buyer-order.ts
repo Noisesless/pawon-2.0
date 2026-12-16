@@ -3,6 +3,7 @@
 import { fetchOrderOwnerById } from '@/db/orderRepository'
 import { updateOrderStatus } from './order'
 import { getPhoneLookupVariants, verifyPortalSessionToken } from '@/lib/actionToken'
+import { evaluateProductOrderTransition } from '@/lib/orderStatus'
 
 export async function completeOrder(orderId: string, sessionToken?: string) {
   try {
@@ -23,6 +24,23 @@ export async function completeOrder(orderId: string, sessionToken?: string) {
     )
     if (!authorized) {
       return { success: false, error: 'Sesi pembeli tidak valid. Silakan login ulang.' }
+    }
+
+    if (owner.status) {
+      const transition = evaluateProductOrderTransition({
+        currentStatus: owner.status,
+        nextStatus: 'completed',
+        role: 'buyer',
+        orderCategory: owner.orderCategory,
+      })
+      if (!transition.allowed) {
+        return {
+          success: false,
+          error:
+            transition.reason ||
+            'Pesanan belum dapat dikonfirmasi selesai pada tahap saat ini.',
+        }
+      }
     }
 
     return await updateOrderStatus(

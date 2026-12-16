@@ -7,6 +7,7 @@ import { Package, Plus, Trash2, Edit, Image as ImageIcon, Loader2, X, CheckCircl
 import Image from 'next/image'
 import { urlFor } from '@/lib/img'
 import { filterCategoriesForForm } from '@/lib/categories'
+import ImageCropModal from '@/components/ImageCropModal'
 
 export default function VendorProductManager({ vendorId }: { vendorId: string }) {
   const [products, setProducts] = useState<any[]>([])
@@ -24,6 +25,7 @@ export default function VendorProductManager({ vendorId }: { vendorId: string })
   const [newCategoryId, setNewCategoryId] = useState('')
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+  const [cropTargetFile, setCropTargetFile] = useState<File | null>(null)
 
   useEffect(() => {
     fetchProducts()
@@ -48,10 +50,16 @@ export default function VendorProductManager({ vendorId }: { vendorId: string })
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
+    e.target.value = ''
     if (file) {
-      setSelectedFile(file)
-      setPreviewUrl(URL.createObjectURL(file))
+      setCropTargetFile(file)
     }
+  }
+
+  const handleCropConfirmed = (croppedFile: File) => {
+    setSelectedFile(croppedFile)
+    setPreviewUrl(URL.createObjectURL(croppedFile))
+    setCropTargetFile(null)
   }
 
   const openAddForm = () => {
@@ -357,6 +365,12 @@ export default function VendorProductManager({ vendorId }: { vendorId: string })
           </div>
         </div>
       )}
+
+      <ImageCropModal
+        file={cropTargetFile}
+        onCancel={() => setCropTargetFile(null)}
+        onConfirm={handleCropConfirmed}
+      />
     </div>
   )
 }

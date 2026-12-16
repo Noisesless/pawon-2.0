@@ -58,12 +58,12 @@ export default function RelatedProductsMarquee({
                 href={`/product/${item.slug}`}
                 aria-hidden={shouldLoop && idx >= products.length ? true : undefined}
                 tabIndex={shouldLoop && idx >= products.length ? -1 : undefined}
-                className="w-[144px] sm:w-[172px] shrink-0 bg-white rounded-2xl border border-slate-100 overflow-hidden hover:border-red-200 transition-colors flex flex-col group"
+                className="w-[132px] sm:w-[156px] shrink-0 bg-white rounded-2xl border border-slate-100 overflow-hidden hover:border-red-200 transition-colors flex flex-col group"
               >
-                <div className="relative h-28 sm:h-32 w-full bg-slate-100 overflow-hidden">
+                <div className="relative aspect-square w-full bg-slate-100 overflow-hidden">
                   {item.image && (
                     <Image
-                      src={urlFor(item.image).width(360).height(280).url()}
+                      src={urlFor(item.image).width(320).height(320).url()}
                       alt={name}
                       fill
                       sizes="180px"

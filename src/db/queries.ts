@@ -3,7 +3,7 @@
  * Semua fungsi mengembalikan bentuk data yang sama dengan hasil GROQ lama
  * agar komponen & halaman tidak perlu diubah secara besar-besaran.
  */
-import { eq, desc, asc, and, inArray, sql } from 'drizzle-orm'
+import { eq, desc, asc, and, gt, inArray, sql } from 'drizzle-orm'
 import { db } from '@/db'
 import { withDbRetry } from '@/lib/dbRetry'
 import {
@@ -142,7 +142,7 @@ export function buildSearchLikePattern(search?: string | null): string | null {
 
 export async function getProducts(opts: ProductQueryOptions = {}): Promise<Product[]> {
   return withDbRetry(async () => {
-    const conditions = [eq(vendors.isOpen, true)]
+    const conditions = [eq(vendors.isOpen, true), gt(products.stock, 0)]
     const likePattern = buildSearchLikePattern(opts.search)
     if (likePattern) conditions.push(sql`products.name LIKE ${likePattern}`)
     if (opts.category) {
@@ -184,7 +184,7 @@ export async function getBestSellers(limit = 8): Promise<Product[]> {
       .select({ p: products, v: vendors })
       .from(products)
       .innerJoin(vendors, eq(products.vendorId, vendors.id))
-      .where(and(eq(vendors.isOpen, true), eq(products.isBestSeller, true)))
+      .where(and(eq(vendors.isOpen, true), eq(products.isBestSeller, true), gt(products.stock, 0)))
       .orderBy(desc(products.createdAt))
       .limit(limit)
     const catMap = await getCategoriesForProductIds(rows.map((r) => r.p.id))
@@ -210,7 +210,7 @@ export async function getPromoProducts(limit = 8): Promise<Product[]> {
       .select({ p: products, v: vendors })
       .from(products)
       .innerJoin(vendors, eq(products.vendorId, vendors.id))
-      .where(and(eq(vendors.isOpen, true), eq(products.isPromo, true)))
+      .where(and(eq(vendors.isOpen, true), eq(products.isPromo, true), gt(products.stock, 0)))
       .orderBy(desc(products.createdAt))
       .limit(limit)
     const catMap = await getCategoriesForProductIds(rows.map((r) => r.p.id))
@@ -264,7 +264,7 @@ export async function getProductsByVendor(vendorSlug: string): Promise<Product[]
       .select({ p: products, v: vendors })
       .from(products)
       .innerJoin(vendors, eq(products.vendorId, vendors.id))
-      .where(and(eq(vendors.slug, vendorSlug), eq(vendors.isOpen, true)))
+      .where(and(eq(vendors.slug, vendorSlug), eq(vendors.isOpen, true), gt(products.stock, 0)))
       .orderBy(desc(products.createdAt))
     const catMap = await getCategoriesForProductIds(rows.map((r) => r.p.id))
     return rows.map((r) => ({
@@ -322,7 +322,7 @@ export async function getCategories(): Promise<Category[]> {
         slug: categories.slug,
         targetType: categories.targetType,
         image: categories.image,
-        productCount: sql<number>`(SELECT COUNT(*) FROM product_categories pc JOIN products p ON p.id = pc.product_id JOIN vendors v ON v.id = p.vendor_id WHERE pc.category_id = categories.id AND v.is_open = 1)`,
+        productCount: sql<number>`(SELECT COUNT(*) FROM product_categories pc JOIN products p ON p.id = pc.product_id JOIN vendors v ON v.id = p.vendor_id WHERE pc.category_id = categories.id AND v.is_open = 1 AND p.stock > 0)`,
         serviceCount: sql<number>`(SELECT COUNT(*) FROM service_categories sc JOIN services s ON s.id = sc.service_id JOIN vendors v ON v.id = s.vendor_id WHERE sc.category_id = categories.id AND v.is_open = 1)`,
       })
       .from(categories)

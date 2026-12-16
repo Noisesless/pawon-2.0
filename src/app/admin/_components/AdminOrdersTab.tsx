@@ -534,7 +534,11 @@ export default function AdminOrdersTab({
   }
 
   const handleQuickComplete = async (order: any) => {
-    if (!confirm(`Tandai pesanan ${order.orderNumber} sebagai SELESAI?`)) return
+    const missingCourier = order.orderCategory !== 'service' && !order.courier?._id
+    const confirmText = missingCourier
+      ? `Perhatian: Pesanan ${order.orderNumber} belum memiliki kurir.\n\nTetap selesaikan pesanan ini tanpa kurir?`
+      : `Tandai pesanan ${order.orderNumber} sebagai SELESAI?`
+    if (!confirm(confirmText)) return
     setBusyOrderId(order._id)
     const res = await adminQuickOrderTransition(
       order.orderNumber,

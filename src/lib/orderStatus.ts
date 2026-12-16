@@ -15,6 +15,17 @@ export function getProductOrderRank(status?: string | null): number {
   )
 }
 
+export function canBuyerCompleteOrder(params: {
+  status?: string | null
+  orderCategory?: string | null
+}): boolean {
+  const status = String(params.status || '')
+  if (params.orderCategory === 'service') {
+    return ['accepted', 'processing', 'shipped', 'delivering', 'delivered'].includes(status)
+  }
+  return ['delivering', 'delivered'].includes(status)
+}
+
 /**
  * Validates forward transitions for product orders so stale WA action links
  * (e.g., seller clicking ready after courier is already delivering) cannot regress status.
@@ -24,8 +35,9 @@ export function evaluateProductOrderTransition(params: {
   nextStatus: string
   role?: 'admin' | 'seller' | 'courier' | 'buyer'
   courierOfferedAt?: string | null
+  orderCategory?: string | null
 }): { allowed: boolean; effectiveStatus: string; reason?: string } {
-  const { currentStatus, nextStatus, role, courierOfferedAt } = params
+  const { currentStatus, nextStatus, role, courierOfferedAt, orderCategory } = params
 
   if (!currentStatus) {
     return { allowed: true, effectiveStatus: nextStatus }
@@ -70,6 +82,20 @@ export function evaluateProductOrderTransition(params: {
       }
     }
     return { allowed: true, effectiveStatus: nextStatus }
+  }
+
+  if (
+    role === 'buyer' &&
+    nextStatus === 'completed' &&
+    orderCategory !== 'service' &&
+    !['delivering', 'delivered'].includes(currentStatus)
+  ) {
+    return {
+      allowed: false,
+      effectiveStatus: currentStatus,
+      reason:
+        'Pesanan belum dalam pengantaran kurir, sehingga belum dapat dikonfirmasi selesai.',
+    }
   }
 
   const currentRank = getProductOrderRank(currentStatus)

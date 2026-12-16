@@ -1,6 +1,7 @@
 import { getOrderForTrack } from '@/db/queries'
 import { hasAssignedCourier, isCourierConfirmedForOrder } from '@/lib/courierAssigner'
 import { resolveRefundDue } from '@/lib/partialCancel'
+import { canBuyerCompleteOrder } from '@/lib/orderStatus'
 import { notFound } from 'next/navigation'
 import {
   MapPin,
@@ -537,9 +538,21 @@ export default async function OrderResultPage({ params }: Props) {
                 </p>
               )}
 
-              {['accepted', 'processing', 'shipped', 'delivering', 'delivered'].includes(
-                order.status
-              ) && <CompleteOrderButton orderId={order._id} isService={isService} />}
+              {canBuyerCompleteOrder({
+                status: order.status,
+                orderCategory: order.orderCategory,
+              }) ? (
+                <CompleteOrderButton orderId={order._id} isService={isService} />
+              ) : (
+                !isService &&
+                ['processing', 'accepted', 'shipped'].includes(order.status) && (
+                  <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs font-bold text-slate-600 leading-relaxed">
+                    {hasAssignedCourier(order)
+                      ? 'Pesanan sedang diproses. Tombol konfirmasi selesai akan aktif saat kurir mulai mengantar ke alamat Anda.'
+                      : 'Pesanan sedang disiapkan penjual dan menunggu penugasan kurir. Tombol konfirmasi selesai akan aktif saat pesanan diantar.'}
+                  </div>
+                )
+              )}
 
               {order.status === 'completed' && (
                 <OrderReviewForm

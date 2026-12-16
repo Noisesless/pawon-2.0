@@ -45,4 +45,17 @@ describe('AddToCartButton Component', () => {
     
     expect(mockAddItem).toHaveBeenCalledWith(mockProduct)
   })
+
+  it('disables button and shows Stok Habis when stock is 0', () => {
+    const mockAddItem = vi.fn()
+    ;(useCart as any).mockReturnValue({ addItem: mockAddItem })
+
+    render(<AddToCartButton product={{ ...mockProduct, stock: 0 }} />)
+
+    const button = screen.getByRole('button')
+    expect(button).toBeDisabled()
+    expect(button).toHaveTextContent(/Stok Habis/i)
+    fireEvent.click(button)
+    expect(mockAddItem).not.toHaveBeenCalled()
+  })
 })

@@ -829,11 +829,21 @@ export async function fetchLifecycleOrder(
 
 export async function fetchOrderOwnerById(
   orderId: string | number
-): Promise<{ orderNumber: string; customerPhone: string } | null> {
+): Promise<{
+  orderNumber: string
+  customerPhone: string
+  status?: string
+  orderCategory?: string
+} | null> {
   const id = Number(cleanId(String(orderId)))
   if (!Number.isFinite(id)) return null
   const [row] = await db
-    .select({ orderNumber: orders.orderNumber, customerPhone: orders.customerPhone })
+    .select({
+      orderNumber: orders.orderNumber,
+      customerPhone: orders.customerPhone,
+      status: orders.status,
+      orderCategory: orders.orderCategory,
+    })
     .from(orders)
     .where(eq(orders.id, id))
     .limit(1)

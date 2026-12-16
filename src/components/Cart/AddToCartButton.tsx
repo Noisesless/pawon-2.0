@@ -9,8 +9,10 @@ export default function AddToCartButton({ product }: { product: Product }) {
   const { addItem } = useCart()
   const [added, setAdded] = useState(false)
   const isVendorClosed = product.vendor?.isOpen === false
+  const isOutOfStock = (product.stock ?? 0) <= 0
 
   const handleAdd = () => {
+    if (isVendorClosed || isOutOfStock) return
     addItem(product)
     setAdded(true)
     setTimeout(() => setAdded(false), 2000)
@@ -33,6 +35,18 @@ export default function AddToCartButton({ product }: { product: Product }) {
           <span>Toko Sedang Tutup</span>
         </button>
       </div>
+    )
+  }
+
+  if (isOutOfStock) {
+    return (
+      <button
+        disabled
+        className="flex items-center justify-center gap-3 bg-slate-200 text-slate-400 font-black py-4 px-8 rounded-3xl w-full cursor-not-allowed"
+      >
+        <ShoppingCart className="w-6 h-6" />
+        <span>Stok Habis</span>
+      </button>
     )
   }
 

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { createOrder } from './order'
 import { DEFAULT_PAWON_STATIC_QRIS } from '@/lib/qrisEngine'
+import { fetchProductOrderMeta } from '@/db/orderRepository'
 
 // Mock layer settings: createOrder membaca app_settings via getAppSettings (Drizzle)
 vi.mock('@/db/queries', () => ({
@@ -69,5 +70,43 @@ describe('Order Server Action', () => {
     expect(result.success).toBe(true)
     expect(result.orderNumber).toMatch(/^ORD-/)
     expect(result.orderId).toBe('mock-order-id')
+  })
+
+  it('rejects checkout when product stock is 0 or insufficient', async () => {
+    vi.mocked(fetchProductOrderMeta).mockResolvedValueOnce([
+      {
+        id: 101,
+        name: 'Pepes Nila',
+        stock: 0,
+        vendor: { id: 1, name: 'Ratu Pepes', isOpen: true } as any,
+      },
+    ])
+
+    const resZero = await createOrder(
+      { name: 'Budi', phone: '08123', address: 'Pondokrejo' },
+      [{ _id: '101', name: 'Pepes Nila', price: 15000, quantity: 1, image: '' as any, vendorName: 'Ratu Pepes' }],
+      21000,
+      6000
+    )
+    expect(resZero.success).toBe(false)
+    expect(resZero.error).toMatch(/habis/i)
+
+    vi.mocked(fetchProductOrderMeta).mockResolvedValueOnce([
+      {
+        id: 102,
+        name: 'Snack Box',
+        stock: 3,
+        vendor: { id: 2, name: 'TT Snack', isOpen: true } as any,
+      },
+    ])
+
+    const resShort = await createOrder(
+      { name: 'Budi', phone: '08123', address: 'Pondokrejo' },
+      [{ _id: '102', name: 'Snack Box', price: 10000, quantity: 5, image: '' as any, vendorName: 'TT Snack' }],
+      56000,
+      6000
+    )
+    expect(resShort.success).toBe(false)
+    expect(resShort.error).toMatch(/tersisa 3/i)
   })
 })

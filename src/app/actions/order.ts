@@ -212,11 +212,34 @@ export async function createOrder(
     const productIds = items.map((i) => i._id)
     const productsWithVendorStatus = await fetchProductOrderMeta(productIds)
 
+    const requestedQtyByProductId = new Map<string, number>()
+    for (const it of items) {
+      const pidKey = String(it._id).replace(/^drafts\./, '')
+      requestedQtyByProductId.set(
+        pidKey,
+        (requestedQtyByProductId.get(pidKey) || 0) + Math.max(1, Number(it.quantity) || 1)
+      )
+    }
+
     for (const p of productsWithVendorStatus) {
       if (p.vendor.isOpen === false) {
         return {
           success: false,
           error: `Gagal membuat pesanan. Toko "${p.vendor.name}" (${p.name}) sedang tutup: ${p.vendor.closingMessage || 'Maaf, kami sedang tidak menerima pesanan.'}`,
+        }
+      }
+      const availableStock = Number(p.stock ?? 0)
+      const requestedQty = requestedQtyByProductId.get(String(p.id)) || 0
+      if (availableStock <= 0) {
+        return {
+          success: false,
+          error: `Maaf, stok "${p.name}" saat ini habis. Silakan hapus dari keranjang Anda.`,
+        }
+      }
+      if (requestedQty > availableStock) {
+        return {
+          success: false,
+          error: `Maaf, stok "${p.name}" tersisa ${availableStock}. Silakan sesuaikan jumlah di keranjang Anda.`,
         }
       }
     }
@@ -576,6 +599,7 @@ export async function updateOrderStatus(
             nextStatus: newStatus,
             role: actionRole,
             courierOfferedAt: order.courierOfferedAt,
+            orderCategory: order.orderCategory,
           })
 
     if (!transition.allowed && newStatus !== 'admin_override') {
