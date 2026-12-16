@@ -262,7 +262,9 @@ CREATE TABLE IF NOT EXISTS courier_settlements (
   notes VARCHAR(255),
   created_at DATETIME,
   KEY settlements_period_idx (period_key),
-  KEY settlements_courier_idx (courier_id)
+  KEY settlements_courier_idx (courier_id),
+  UNIQUE KEY uq_settlements_legacy_id (legacy_id),
+  UNIQUE KEY uq_settlements_courier_period (courier_id, period_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS banners (
@@ -335,7 +337,7 @@ CREATE TABLE IF NOT EXISTS app_settings (
   is_admin_wa_log_enabled TINYINT(1) NOT NULL DEFAULT 0,
   sop_pending_cancel_hours INT DEFAULT 24,
   sop_stuck_warning_hours INT DEFAULT 4,
-  sop_delivered_complete_hours INT DEFAULT 24,
+  sop_delivered_complete_hours INT DEFAULT 2,
   sop_processing_cancel_hours INT DEFAULT 48,
   sop_courier_timeout_minutes INT DEFAULT 5,
   sop_qris_timeout_minutes INT DEFAULT 20,

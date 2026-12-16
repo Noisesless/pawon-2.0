@@ -29,7 +29,8 @@ export async function GET(
     return NextResponse.json({ error: 'Unsupported file type' }, { status: 400 })
   }
 
-  const filePath = path.join(process.cwd(), 'public', 'uploads', safeName)
+  const uploadsDir = path.join(process.cwd(), 'public', 'uploads')
+  const filePath = path.join(uploadsDir, safeName)
   try {
     const buf = await fs.readFile(filePath)
     return new NextResponse(buf, {
@@ -41,6 +42,22 @@ export async function GET(
       },
     })
   } catch {
+    if (ext !== 'webp') {
+      const webpName = `${safeName.replace(/\.[^.]+$/, '')}.webp`
+      try {
+        const webpBuf = await fs.readFile(path.join(uploadsDir, webpName))
+        return new NextResponse(webpBuf, {
+          status: 200,
+          headers: {
+            'Content-Type': 'image/webp',
+            'Cache-Control': 'public, max-age=31536000, immutable',
+            'X-Content-Type-Options': 'nosniff',
+          },
+        })
+      } catch {
+        // lanjut 404
+      }
+    }
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
   }
 }

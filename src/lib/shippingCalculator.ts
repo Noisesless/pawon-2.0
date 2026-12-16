@@ -12,7 +12,7 @@ export interface DusunOption extends GeoPoint {
  * Koordinat adalah titik pusat dusun (sumber: public/geo/pondokrejo-toponimi.geojson).
  */
 export const PONDOKREJO_DUSUNS: DusunOption[] = [
-  { name: 'Banjararjo', lat: -7.66388, lng: 110.30827 },
+  { name: 'Banjarharjo', lat: -7.66388, lng: 110.30827 },
   { name: 'Dukuh', lat: -7.66588, lng: 110.31646 },
   { name: 'Glagahombo', lat: -7.66948, lng: 110.30856 },
   { name: 'Jlapan', lat: -7.66201, lng: 110.30262 },
@@ -239,8 +239,8 @@ export function calculateDusunShipping(
 }
 
 const DUSUN_ALIASES: Array<[RegExp, string]> = [
-  [/banjar\s*harjo/g, 'banjararjo'],
-  [/banjar\s*arjo/g, 'banjararjo'],
+  [/banjar\s*arjo/g, 'banjarharjo'],
+  [/banjar\s*harjo/g, 'banjarharjo'],
   [/glagah\s*ombo/g, 'glagahombo'],
   [/glagah\s*hombo/g, 'glagahombo'],
 ]

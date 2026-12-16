@@ -344,7 +344,12 @@ export const courierSettlements = mysqlTable(
     notes: varchar('notes', { length: 255 }),
     createdAt: datetime('created_at'),
   },
-  (t) => [index('settlements_period_idx').on(t.periodKey), index('settlements_courier_idx').on(t.courierId)]
+  (t) => [
+    index('settlements_period_idx').on(t.periodKey),
+    index('settlements_courier_idx').on(t.courierId),
+    uniqueIndex('uq_settlements_legacy_id').on(t.legacyId),
+    uniqueIndex('uq_settlements_courier_period').on(t.courierId, t.periodKey),
+  ]
 )
 
 // ---------------------------------------------------------------------------
@@ -437,7 +442,7 @@ export const appSettings = mysqlTable('app_settings', {
   isAdminWaLogEnabled: boolean('is_admin_wa_log_enabled').notNull().default(false),
   sopPendingCancelHours: int('sop_pending_cancel_hours').default(24),
   sopStuckWarningHours: int('sop_stuck_warning_hours').default(4),
-  sopDeliveredCompleteHours: int('sop_delivered_complete_hours').default(24),
+  sopDeliveredCompleteHours: int('sop_delivered_complete_hours').default(2),
   sopProcessingCancelHours: int('sop_processing_cancel_hours').default(48),
   sopCourierTimeoutMinutes: int('sop_courier_timeout_minutes').default(5),
   sopQrisTimeoutMinutes: int('sop_qris_timeout_minutes').default(20),

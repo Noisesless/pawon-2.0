@@ -10,7 +10,7 @@ import {
  * 9 padukuhan resmi Pondokrejo yang dipakai perhitungan ongkir.
  */
 const OFFICIAL_DUSUNS = [
-  'Banjararjo',
+  'Banjarharjo',
   'Dukuh',
   'Glagahombo',
   'Jlapan',
@@ -37,10 +37,10 @@ describe('resolveDusunName', () => {
     }
   })
 
-  it('menormalkan ejaan alias (Banjarharjo, Glagah Ombo)', () => {
-    expect(resolveDusunName({ address: 'Banjarharjo RT 003/015' })).toBe('Banjararjo')
+  it('menormalkan ejaan alias (Banjararjo, Glagah Ombo)', () => {
+    expect(resolveDusunName({ address: 'Banjararjo RT 003/015' })).toBe('Banjarharjo')
     expect(resolveDusunName({ address: 'Glagah Ombo Rt 05' })).toBe('Glagahombo')
-    expect(resolveDusunName({ address: 'Jl. Banjarharjo no.1' })).toBe('Banjararjo')
+    expect(resolveDusunName({ address: 'Jl. Banjararjo no.1' })).toBe('Banjarharjo')
   })
 
   it('mengembalikan null bila bukan dusun resmi', () => {

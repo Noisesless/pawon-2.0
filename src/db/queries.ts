@@ -580,7 +580,7 @@ export async function getAppSettings(): Promise<AppSettingsData> {
     isAdminWaLogEnabled: b(s.isAdminWaLogEnabled),
     sopPendingCancelHours: Number(s.sopPendingCancelHours ?? 24),
     sopStuckWarningHours: Number(s.sopStuckWarningHours ?? 4),
-    sopDeliveredCompleteHours: Number(s.sopDeliveredCompleteHours ?? 24),
+    sopDeliveredCompleteHours: Number(s.sopDeliveredCompleteHours ?? 2),
     sopProcessingCancelHours: Number(s.sopProcessingCancelHours ?? 48),
     sopCourierTimeoutMinutes: Number(s.sopCourierTimeoutMinutes ?? 5),
     sopQrisTimeoutMinutes: Number(s.sopQrisTimeoutMinutes ?? 20),

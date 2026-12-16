@@ -2,42 +2,24 @@
 
 import type { PortalCatalogItem } from '@/db/portalRepository'
 import { sanitizeSlug } from '@/lib/slug'
-
-const ALLOWED_UPLOAD_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif'])
-const ALLOWED_UPLOAD_MIME = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
-const MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+import { optimizeUploadedImage } from '@/lib/imageOptimizer'
 
 /**
- * Unggah gambar ke public/uploads (self-host) — path dikembalikan sebagai assetId.
+ * Unggah gambar ke public/uploads (dikonversi otomatis ke WebP terkompres).
  */
 export async function uploadVendorImage(formData: FormData) {
   try {
     const file = formData.get('file') as File
-    if (!file) return { success: false, error: 'File tidak ditemukan.' }
-    if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) {
-      return { success: false, error: 'Ukuran gambar maksimal 5 MB.' }
-    }
-    if (file.type && !ALLOWED_UPLOAD_MIME.has(file.type.toLowerCase())) {
-      return { success: false, error: 'Tipe MIME gambar tidak diizinkan.' }
-    }
-
-    const rawExt = (file.name.split('.').pop() || '').toLowerCase()
-    const ext = rawExt.replace(/[^a-z0-9]/g, '')
-    if (!ALLOWED_UPLOAD_EXT.has(ext)) {
-      return { success: false, error: 'Format gambar tidak didukung (jpg/png/webp/gif).' }
-    }
-
-    const baseName =
-      file.name.replace(/\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'gambar'
-    const fileName = `${baseName}-${Date.now()}.${ext}`
+    const optimized = await optimizeUploadedImage(file, 'gambar', 1200)
+    if (!optimized.ok) return { success: false, error: optimized.error }
 
     const fs = await import('node:fs')
     const path = await import('node:path')
     const uploadDir = path.join(process.cwd(), 'public', 'uploads')
     fs.mkdirSync(uploadDir, { recursive: true })
-    fs.writeFileSync(path.join(uploadDir, fileName), Buffer.from(await file.arrayBuffer()))
+    fs.writeFileSync(path.join(uploadDir, optimized.fileName), optimized.buffer)
 
-    const url = `/uploads/${fileName}`
+    const url = `/uploads/${optimized.fileName}`
     return { success: true, assetId: url, url }
   } catch (error) {
     console.error('Image upload failed:', error)

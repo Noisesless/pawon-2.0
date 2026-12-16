@@ -848,7 +848,7 @@ export default function AdminSettingsQrisTab({
                   <input
                     type="number"
                     min={1}
-                    value={form.sopDeliveredCompleteHours ?? 24}
+                    value={form.sopDeliveredCompleteHours ?? 2}
                     onChange={(e) =>
                       updateForm((prev) => ({
                         ...prev,

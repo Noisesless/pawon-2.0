@@ -51,7 +51,7 @@ export const DEFAULT_SOP: SopConfig = {
   isSopAutoEnabled: true,
   sopPendingCancelHours: 24,
   sopStuckWarningHours: 4,
-  sopDeliveredCompleteHours: 24,
+  sopDeliveredCompleteHours: 2,
   sopProcessingCancelHours: 48,
   sopCourierTimeoutMinutes: 5,
   sopQrisTimeoutMinutes: 20,

@@ -168,7 +168,7 @@ export default function AdminOrdersTab({
     isSopAutoEnabled: sopConfig?.isSopAutoEnabled !== false,
     sopPendingCancelHours: Number(sopConfig?.sopPendingCancelHours) || 24,
     sopStuckWarningHours: Number(sopConfig?.sopStuckWarningHours) || 4,
-    sopDeliveredCompleteHours: Number(sopConfig?.sopDeliveredCompleteHours) || 24,
+    sopDeliveredCompleteHours: Number(sopConfig?.sopDeliveredCompleteHours) || 2,
     sopProcessingCancelHours: Number(sopConfig?.sopProcessingCancelHours) || 48,
     sopCourierTimeoutMinutes: Number(sopConfig?.sopCourierTimeoutMinutes) || 5,
     sopQrisTimeoutMinutes: Number(sopConfig?.sopQrisTimeoutMinutes) || 20,

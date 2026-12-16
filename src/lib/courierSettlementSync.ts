@@ -41,8 +41,15 @@ export async function syncDailyCourierSettlements(options?: {
   nowMs?: number
   dryRun?: boolean
 }): Promise<SettlementSyncResult> {
-  const nowMs = options?.nowMs ?? Date.now()
   const dryRun = options?.dryRun ?? false
+  const g = globalThis as typeof globalThis & {
+    __pawonSettlementSyncPromise?: Promise<SettlementSyncResult>
+  }
+  if (!dryRun && g.__pawonSettlementSyncPromise) {
+    return g.__pawonSettlementSyncPromise
+  }
+  const run = async (): Promise<SettlementSyncResult> => {
+    const nowMs = options?.nowMs ?? Date.now()
 
   const [rawSettings, couriers, unsettledCompletedOrders, existingSettlements] =
     await Promise.all([
@@ -91,7 +98,11 @@ export async function syncDailyCourierSettlements(options?: {
     const courier = courierMap.get(bucket.courierId)
     if (!courier) continue
     const legacyId = `settlement-${bucket.courierId}-${bucket.periodKey}`
-    const existing = activeSettlements.find((s) => s.legacyId === legacyId)
+    const existing = activeSettlements.find(
+      (s) =>
+        s.legacyId === legacyId ||
+        (String(s.courierId) === String(bucket.courierId) && s.periodKey === bucket.periodKey)
+    )
     if (existing) {
       // Hanya kaitkan order bila buku sudah terbentuk sebelumnya
       if (!dryRun) {
@@ -312,4 +323,11 @@ export async function syncDailyCourierSettlements(options?: {
   }
 
   return { createdCount, warnedCount, blockedCount, unblockedCount }
+  }
+
+  if (dryRun) return run()
+  g.__pawonSettlementSyncPromise = run().finally(() => {
+    g.__pawonSettlementSyncPromise = undefined
+  })
+  return g.__pawonSettlementSyncPromise
 }

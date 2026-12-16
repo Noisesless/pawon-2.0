@@ -2234,34 +2234,57 @@ export interface InsertSettlementInput {
 export async function insertCourierSettlement(
   input: InsertSettlementInput
 ): Promise<string> {
-  const insRes: any = await db.insert(courierSettlements).values({
-    legacyId: input.legacyId,
-    periodKey: input.periodKey,
-    courierId: input.courierId,
-    courierName: input.courierName,
-    courierPhone: input.courierPhone,
-    cutoffAt: input.cutoffAt,
-    dueAt: input.dueAt,
-    openingFloatCash: String(input.openingFloatCash),
-    orderCount: input.orderCount,
-    orderNumbers: JSON.stringify(input.orderNumbers),
-    codOrderTotal: String(input.codOrderTotal),
-    qrisOrderTotal: String(input.qrisOrderTotal),
-    sellerCashPaid: String(input.sellerCashPaid),
-    courierCommissionTotal: String(input.courierCommissionTotal),
-    kalurahanFeeTotal: String(input.kalurahanFeeTotal),
-    endingCashInHand: String(input.endingCashInHand),
-    kurirOutOfPocket: String(input.kurirOutOfPocket),
-    netContinueNextDay: String(input.netContinueNextDay),
-    netFullClose: String(input.netFullClose),
-    status: input.status,
-    createdAt: new Date(),
-  })
-  const id = Number(insRes?.insertId ?? insRes?.[0]?.insertId)
-  if (!Number.isFinite(id)) {
-    throw new Error('Gagal membuat settlement: insertId tidak valid')
+  const findExistingId = async (): Promise<string | null> => {
+    const existing = await db
+      .select({ id: courierSettlements.id })
+      .from(courierSettlements)
+      .where(
+        sql`${courierSettlements.legacyId} = ${input.legacyId} OR (${courierSettlements.courierId} = ${input.courierId} AND ${courierSettlements.periodKey} = ${input.periodKey})`
+      )
+      .limit(1)
+    return existing[0] ? String(existing[0].id) : null
   }
-  return String(id)
+
+  const alreadyId = await findExistingId()
+  if (alreadyId) return alreadyId
+
+  try {
+    const insRes: any = await db.insert(courierSettlements).values({
+      legacyId: input.legacyId,
+      periodKey: input.periodKey,
+      courierId: input.courierId,
+      courierName: input.courierName,
+      courierPhone: input.courierPhone,
+      cutoffAt: input.cutoffAt,
+      dueAt: input.dueAt,
+      openingFloatCash: String(input.openingFloatCash),
+      orderCount: input.orderCount,
+      orderNumbers: JSON.stringify(input.orderNumbers),
+      codOrderTotal: String(input.codOrderTotal),
+      qrisOrderTotal: String(input.qrisOrderTotal),
+      sellerCashPaid: String(input.sellerCashPaid),
+      courierCommissionTotal: String(input.courierCommissionTotal),
+      kalurahanFeeTotal: String(input.kalurahanFeeTotal),
+      endingCashInHand: String(input.endingCashInHand),
+      kurirOutOfPocket: String(input.kurirOutOfPocket),
+      netContinueNextDay: String(input.netContinueNextDay),
+      netFullClose: String(input.netFullClose),
+      status: input.status,
+      createdAt: new Date(),
+    })
+    const id = Number(insRes?.insertId ?? insRes?.[0]?.insertId)
+    if (!Number.isFinite(id)) {
+      throw new Error('Gagal membuat settlement: insertId tidak valid')
+    }
+    return String(id)
+  } catch (err: any) {
+    const code = err?.code || err?.cause?.code
+    if (code === 'ER_DUP_ENTRY') {
+      const existingId = await findExistingId()
+      if (existingId) return existingId
+    }
+    throw err
+  }
 }
 
 /** Tandai order yang sudah masuk buku settlement tertentu. */

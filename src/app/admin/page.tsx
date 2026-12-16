@@ -137,7 +137,7 @@ export default function AdminDashboardPage() {
       isSopAutoEnabled: true,
       sopPendingCancelHours: 24,
       sopStuckWarningHours: 4,
-      sopDeliveredCompleteHours: 24,
+      sopDeliveredCompleteHours: 2,
       sopProcessingCancelHours: 48,
       sopLastRunAt: null,
     },
