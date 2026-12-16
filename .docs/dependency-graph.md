@@ -1,7 +1,7 @@
 # Graf Dependensi & Analisis Dampak
 
 **Pasar Warga Pondokrejo — Peta Ketergantungan Modul & Komponen**
-*Terakhir disinkronkan: 2026-12-16 (`chunkRecovery.ts`, `AppErrorFallback.tsx`, `CatalogSkeleton.tsx`, `InstallGuideDialog.test.tsx`; 21 berkas / 99 unit test)*
+*Terakhir disinkronkan: 2026-12-16 (`imageOptimizer.ts`, `activityLogger.ts`, `RelatedProductsMarquee.tsx`, `hero.webp`; 22 berkas / 101 unit test)*
 
 ---
 
@@ -10,7 +10,7 @@
 | File Path | Tipe Modul | Dampak Jika Berubah |
 |---|---|---|
 | `src/types/index.ts` | TypeScript Core Contracts | Mengubah `Product`, `Vendor`, `Service`, atau `Order` memengaruhi halaman, admin tabs, dan server actions. |
-| `src/db/schema.ts` | Drizzle Schema (17 tabel) | Perubahan kolom memengaruhi seluruh query Drizzle, `db/init.sql`, dan seeder. |
+| `src/db/schema.ts` | Drizzle Schema (18 tabel) | Perubahan kolom memengaruhi seluruh query Drizzle, `db/init.sql`, dan seeder (termasuk `activity_logs` & `courier_settlements.legacy_id` UNIQUE). |
 | `src/db/orderRepository.ts` | Write-path SQL + CAS | Semua mutasi order, kurir, settlement, dan worker bergantung pada guard status/claim atomik di sini. |
 | `src/db/index.ts` | Driver & Pool MySQL (`mysql2`) | Konfigurasi `DB_TIMEZONE='Z'`, `enableKeepAlive`, `idleTimeout: 30000`, `maxIdle: 4` untuk mencegah `ECONNRESET`. |
 | `src/db/queries.ts` | Read-path SQL (`getAppSettings`, katalog) | Konfigurasi aplikasi & etalase publik; pencarian `buildSearchLikePattern` (`%keyword%`) & `withDbRetry`. |
@@ -45,7 +45,10 @@
 | `src/lib/partialCancel.ts` | `shippingCalculator.ts` (pure TS, tanpa DB) | `orderRepository.ts`, `admin.ts`, `vendor-portal.ts`, `AdminOrdersTab.tsx`, test | **Tinggi** | `computePartialCancel` (inti pembatalan sebagian) & `resolveRefundDue` (satu-satunya sumber nominal refund). Client-safe — tidak menarik mysql2. |
 | `src/lib/orderEta.ts` & `OrderEtaBanner.tsx` | Pure TS (`Asia/Jakarta`) | `order.ts`, `/track/[orderNumber]`, `/mobile/track/[orderNumber]` | **Rendah** | Hitung & tampilkan estimasi waktu selesai penyiapan/pengiriman (WIB). |
 | `src/lib/financeReport.ts` & `AdminFinancePrintReport.tsx` | `courierFinanceEngine.ts`, `formatDisplay.ts` | `AdminFinanceTab.tsx`, `admin/page.tsx` | **Sedang** | Pratinjau & cetak laporan kas formal ukuran kertas A4/F4 (Harian, Bulanan, Tahunan). |
-| `src/lib/bestSellers.ts` & `formatDisplay.ts` | Pure TS (`types`) | `page.tsx`, `mobile/page.tsx`, `vendors/*`, `vendor/*`, `product/*`, `service/*`, `track/*`, `CourierDashboard.tsx` | **Sedang** | Ranking Paling Laris dinamis & normalisasi Title Case, alamat RT/RW, bebas emoji UI, dan `wa.me` `628...`. |
+| `src/lib/bestSellers.ts` & `formatDisplay.ts` | Pure TS (`types`) | `page.tsx`, `mobile/page.tsx`, `product/[...slug]`, `mobile/product/[...slug]`, `RelatedProductsMarquee.tsx`, `vendors/*`, `vendor/*`, `service/*`, `track/*`, `CourierDashboard.tsx` | **Sedang** | Ranking Paling Laris (`computeDynamicBestSellers`), produk sejenis berjalan (`computeRelatedBestSellers`), & normalisasi Title Case, alamat RT/RW, bebas emoji UI, dan `wa.me` `628...`. |
+| `src/lib/imageOptimizer.ts` | `sharp` | `actions/admin.ts`, `actions/vendor.ts`, `actions/vendor-products.ts` | **Sedang** | Validasi & konversi otomatis seluruh gambar unggahan ke `.webp` (maks `1200px`, q82; GIF animasi dipertahankan). |
+| `src/lib/activityLogger.ts` | `db/schema.ts`, `next/headers` | `actions/admin.ts`, `actions/order.ts`, `actions/vendor-portal.ts`, `actions/courier-portal.ts`, `orderSopEngine.ts`, `AdminSettingsQrisTab.tsx` | **Sedang** | Pencatatan audit trail IP, User-Agent, & metadata tersanitasi ke `activity_logs` (retensi 90 hari). |
+| `src/components/RelatedProductsMarquee.tsx` | `lucide-react`, `img.ts`, `formatDisplay.ts`, `globals.css` | `/product/[...slug]`, `/mobile/product/[...slug]` | **Rendah** | Marquee horizontal produk sejenis & terlaris (jeda hover/sentuh, kompak untuk desktop & mobile). |
 
 ---
 
@@ -59,5 +62,5 @@
 - `src/lib/dbRetry.ts` (pure TS helper retry koneksi SQL transien `ECONNRESET`/`PROTOCOL_CONNECTION_LOST`)
 - `src/lib/chunkRecovery.ts`, `src/components/AppErrorFallback.tsx`, `src/app/{error,global-error}.tsx` (pemulihan chunk skew pasca-deploy)
 - `src/components/CatalogSkeleton.tsx`, `src/app/{products,categories}/loading.tsx`, `src/app/mobile/{products,categories}/loading.tsx`
-- `src/__tests__/*.test.ts`, `src/app/actions/order.test.ts`, `src/components/Cart/AddToCartButton.test.tsx`, `src/components/PwaInstallToast.test.tsx`, `src/components/InstallGuideDialog.test.tsx` (21 berkas unit / 99 test Vitest)
+- `src/__tests__/*.test.ts`, `src/app/actions/order.test.ts`, `src/components/Cart/AddToCartButton.test.tsx`, `src/components/PwaInstallToast.test.tsx`, `src/components/InstallGuideDialog.test.tsx` (22 berkas unit / 101 test Vitest)
 - `src/__tests__/*.e2e.ts` (2 berkas / 21 test, dijalankan terpisah via `npm run test:e2e`)

@@ -27,7 +27,7 @@ Mulai Fase 0 (ADR-008), **MariaDB/MySQL + Drizzle ORM** adalah sumber kebenaran 
 | `articles` | `articles` | Kabar kalurahan |
 | `incubator_services` | `incubatorServices` | Layanan inkubator UMKM |
 | `incubator_settings` | `incubatorSettings` | Singleton pengaturan inkubator |
-| `app_settings` | `appSettings` | Singleton: tarif, keuangan kurir, QRIS, SOP (`sop_*`), jam operasional, `admin_pin`, `is_maintenance`, `is_admin_wa_log_enabled` (default `0` = hemat kuota WA admin) |
+| `app_settings` | `appSettings` | Singleton: tarif, keuangan kurir, QRIS, SOP (`sop_*`, termasuk `sop_delivered_complete_hours` default `2` jam & `sop_courier_timeout_minutes` default `5` menit), jam operasional, `admin_pin`, `is_maintenance`, `is_admin_wa_log_enabled` (default `0` = hemat kuota WA admin) |
 | `activity_logs` | `activityLogs` | Audit trail aktivitas & keamanan (aktor, `action`, `entity_type/id`, `ip_address`, `user_agent`, `metadata` tersanitasi tanpa rahasia, retensi 90 hari) |
 
 **Konvensi write-path (`src/db/orderRepository.ts`)**:

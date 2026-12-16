@@ -1,7 +1,7 @@
 # Arsitektur Sistem PAWON
 
 **Pasar Warga Pondokrejo — Platform Marketplace & Layanan Kalurahan**
-*Terakhir disinkronkan: 2026-12-16 (Error/loading boundary, chunk recovery, sanitasi cart, SW `pawon-v4`, & panduan PWA mobile)*
+*Terakhir disinkronkan: 2026-12-16 (Auto-WebP `sharp`, `activity_logs` audit trail, `2 jam` SLA `delivered`, `hero.webp` Lighthouse, & `RelatedProductsMarquee`)*
 
 Dokumen ini mendokumentasikan arsitektur teknis aplikasi **PAWON**, mencakup aliran data makro, alur pembayaran Dynamic QRIS EMVCo beserta timeout otomatis, automasi SOP pesanan (`instrumentation.ts` & cron), strategi multi-device (Desktop vs Mobile `/mobile/*` + PWA), integrasi WhatsApp Fonnte, serta sesi autentikasi 14 hari.
 
@@ -57,8 +57,9 @@ graph TD
 
 ### Penjelasan Lapisan:
 1. **Presentation Layer (Next.js 16)**:
-   - **Server-First Components** untuk beranda, katalog, kabar kalurahan, dan detail pesanan (`/track/[orderNumber]`, `/mobile/track/[orderNumber]`) membaca lewat helper Drizzle (`src/db/queries.ts`) sejak Fase 1; sejak Fase 4 seluruh jalur (termasuk admin/portal) membaca via Drizzle — `sanityFetch()` sudah dihapus.
-   - **Client Components** terisolasi untuk keranjang (`CartContext`), banner/toast tutup (`OutOfServiceBanner`), kartu QRIS dinamis (`DynamicQrisCard`, `TrackQrisPaymentBox`), bintang/ulasan (`OrderReviewForm`, `RatingBadge`), notifikasi instalasi (`PwaInstallToast`), 8 tab `/admin`, `/lapak`, dan `/kurir`.
+    - **Server-First Components** untuk beranda, katalog, detail produk (termasuk `RelatedProductsMarquee` di `/product/[...slug]` dan `/mobile/product/[...slug]`), kabar kalurahan, dan detail pesanan (`/track/[orderNumber]`, `/mobile/track/[orderNumber]`) membaca lewat helper Drizzle (`src/db/queries.ts`) dan optimasi hero lokal `/hero.webp`.
+    - **Client Components** terisolasi untuk keranjang (`CartContext`), banner/toast tutup (`OutOfServiceBanner`), kartu QRIS dinamis (`DynamicQrisCard`, `TrackQrisPaymentBox`), bintang/ulasan (`OrderReviewForm`, `RatingBadge`), marquee produk sejenis (`RelatedProductsMarquee`), notifikasi instalasi (`PwaInstallToast`), 8 tab `/admin` (termasuk sub-panel Log Aktivitas), `/lapak`, dan `/kurir`.
+    - **Optimasi Upload Gambar (`src/lib/imageOptimizer.ts`)**: Seluruh unggahan gambar dari `/admin` maupun portal penjual divalidasi (`<= 5 MB`, whitelist MIME) lalu otomatis dikompres ke `.webp` kualitas `82` (maks dimensi `1200px`) via `sharp` (GIF animasi dipertahankan) dan disajikan langsung melalui `/uploads/[filename]` (`Cache-Control: immutable`).
 2. **Business Logic, Payment & Automation Layer**:
    - **Server Actions (`src/app/actions/*`)**: Mutasi transaksional (checkout, status order, registrasi, buyer login, worker) berjalan di **MariaDB/MySQL via Drizzle** (`src/db/orderRepository.ts`). Sejak Fase 4, seluruh mutasi Admin Center & Portal Penjual/Kurir juga via Drizzle — tidak ada lagi write-path Sanity.
    - **Alur Hybrid COD vs Dynamic QRIS (`order.ts`, `checkout`, `track`)**:
@@ -74,13 +75,14 @@ graph TD
     - **Hemat kuota WA**: hanya pembeli + kurir yang ditugasi yang menerima pesan kritis; log ke admin lewat gate `is_admin_wa_log_enabled` (default OFF).
    - **Order SOP & Timeout Worker (`src/lib/orderSopEngine.ts`, `src/instrumentation.ts`)**:
      - **Interval 1 menit (`production`)**: `runCourierTimeoutCheck()` (alihkan tawaran kurir tidak merespons melewati `sopCourierTimeoutMinutes`, klaim atomik CAS `courier_offered_at` via `claimCourierTimeoutSkip`) + `runQrisTimeoutCheck()` (batalkan otomatis pesanan QRIS belum dibayar melewati `sopQrisTimeoutMinutes`, default **20 menit**, dapat diubah via `/admin`, dengan guard CAS `cancelPendingQrisOrder` & WA pemberitahuan ke pembeli).
-     - **Interval 5 menit**: `syncDailyCourierSettlements()` (`src/lib/courierSettlementSync.ts` — rekap `16:00 WIB` & blokir `48 jam` lewat SQL).
-     - **Interval 10 menit**: `runOrderSopEvaluation()` (tutup pesanan kedaluwarsa `pending` 24 jam / `delivered` 24 jam / macet 48 jam; `patchOrder` dengan guard status sebagai pengganti CAS `_rev`).
+     - **Interval 5 menit**: `syncDailyCourierSettlements()` (`src/lib/courierSettlementSync.ts` — rekap `16:00 WIB` ber-index unik `legacy_id`, blokir antrean `<= 48 jam` & pencabutan blokir otomatis).
+     - **Interval 10 menit**: `runOrderSopEvaluation()` (tutup pesanan kedaluwarsa `pending` 24 jam / `delivered` **2 jam** setelah diterima pembeli / macet 48 jam; `patchOrder` dengan guard status sebagai pengganti CAS `_rev`).
+     - **Audit Trail Aktivitas (`src/lib/activityLogger.ts`)**: Mencatat aksi admin, penjual, kurir, pembeli, dan sistem worker (beserta IP, User-Agent, dan metadata tersanitasi tanpa PIN/token) ke tabel `activity_logs` dengan retensi 90 hari dan pemantauan di `/admin`.
      - **Sweep kurir**: `runCourierReassignSweep()` menugaskan ulang order `processing` yang `courierId = null` (kasus seluruh kurir tidak aktif / round-robin habis) begitu ada kurir tersedia, plus alert kritis `PERLU TUGAS KURIR MANUAL` saat checkout tanpa kurir.
      - **Pemisahan modul bundle**: `sopClassifier.ts` & `courierFinanceEngine.ts` murni (tanpa DB) agar aman diimpor Client Component; `orderSopEngine.ts` & `courierSettlementSync.ts` ber-DB (mysql2 tidak boleh masuk bundle klien).
      - Worker nonaktif otomatis di mode pengembangan (`NODE_ENV !== 'production'`).
 3. **Database (MariaDB/MySQL + Drizzle — Fase 0–4)**:
-   - Sumber kebenaran order, keuangan kurir, kurir, katalog publik, dan pengaturan aplikasi: `src/db/schema.ts` (17 tabel), `src/db/index.ts` (pool `mysql2` dengan `enableKeepAlive: true`, `keepAliveInitialDelay: 10000`, `maxIdle: 4`, dan `idleTimeout: 30000` di bawah `wait_timeout=60s` MariaDB), `src/lib/dbRetry.ts` (`withDbRetry` 1x retry error soket transien), `src/db/queries.ts` (read path + `buildSearchLikePattern` contains `%keyword%`), `src/db/orderRepository.ts` (write path & kas). Data awal dari snapshot `published.ndjson` (`scripts/import-published.mjs`); gambar self-host di `public/uploads/`.
+   - Sumber kebenaran order, keuangan kurir, kurir, katalog publik, audit trail, dan pengaturan aplikasi: `src/db/schema.ts` (**18 tabel** termasuk `activity_logs`), `src/db/index.ts` (pool `mysql2` dengan `enableKeepAlive: true`, `keepAliveInitialDelay: 10000`, `maxIdle: 4`, dan `idleTimeout: 30000` di bawah `wait_timeout=60s` MariaDB), `src/lib/dbRetry.ts` (`withDbRetry` 1x retry error soket transien), `src/db/queries.ts` (read path + `buildSearchLikePattern` contains `%keyword%`), `src/db/orderRepository.ts` (write path, kas dengan index unik `courier_settlements.legacy_id`). Data awal dari snapshot `published.ndjson` (`scripts/import-published.mjs`); gambar self-host di `public/uploads/`.
    - Penghapusan paksa dengan `*NameSnapshot` dijaga lewat snapshot nama di baris order SQL (mengantisipasi mutasi katalog yang masih berjalan).
    - **Konvensi zona waktu DB (ISS-045)**: seluruh kolom `datetime` menyimpan **dinding jam UTC** — mapper `datetime` drizzle-orm selalu mengonversi `Date` → `toISOString()`, dan koneksi mysql2 disetel `DB_TIMEZONE='Z'` agar parameter raw SQL (`${new Date()}`) sezona. Perbandingan SQL memakai `UTC_TIMESTAMP()` (bukan `NOW()` yang mengikuti zona server), dan batas filter periode (`utcPeriodStart`) dikonversi −7 jam dari dinding WIB. Konversi ke WIB hanya di lapisan tampilan (`formatWibDateTime`).
 4. **Sesi Portal 14 Hari, Gateway WhatsApp, & Perlindungan Operasional**:

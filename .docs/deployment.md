@@ -1,7 +1,7 @@
 # Panduan & Strategi Deployment PAWON
 
 **Pasar Warga Pondokrejo — Target Server, Environment, Worker SOP & Prosedur Rollback**
-*Terakhir disinkronkan: 2026-12-15 (UTC DB, keepalive/idleTimeout 30s pool mysql2)*
+*Terakhir disinkronkan: 2026-12-16 (Tabel `activity_logs`, auto-WebP `imageOptimizer`, `hero.webp`, & verifikasi go-live selesai)*
 
 ---
 
@@ -58,7 +58,7 @@ Token dibaca dari DB lebih dulu, lalu jatuh ke `FONNTE_TOKEN` env ([`resolveFonn
 2. **Di Production (`NODE_ENV=production`)**: `src/instrumentation.ts` menyala otomatis dengan 3 interval utama:
    - **Tiap 1 menit**: `runCourierTimeoutCheck()` (alihkan tawaran kurir tidak merespons) dan `runQrisTimeoutCheck()` (batalkan otomatis pesanan QRIS belum bayar melewati `sopQrisTimeoutMinutes`, default `20` menit).
    - **Tiap 5 menit**: `syncDailyCourierSettlements()` (tutup buku kas harian `16:00 WIB` & blokir tunggakan `> 48 jam`).
-   - **Tiap 10 menit**: `runOrderSopEvaluation()` (tutup order `pending` 24 jam, `delivered` 24 jam, dan macet 48 jam).
+   - **Tiap 10 menit**: `runOrderSopEvaluation()` (tutup order `pending` 24 jam, `delivered` **2 jam**, dan macet 48 jam).
 3. **External Crontab Backup (Opsional)**:
    ```cron
    */15 * * * * curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://pawon.pondokrejo.id/api/cron/order-sop > /dev/null
@@ -69,7 +69,7 @@ Token dibaca dari DB lebih dulu, lalu jatuh ke `FONNTE_TOKEN` env ([`resolveFonn
 ## 4. Checklist Pra-Deployment
 
 - [ ] Seluruh env rahasia (`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `FONNTE_TOKEN`, `CRON_SECRET`) terpasang aman di server dan `.env*` tidak ter-track Git. Variabel Sanity sudah tidak diperlukan (Fase 4).
-- [ ] Database MySQL/MariaDB tersedia dan skema ter-apply (`db/init.sql`); data awal dari snapshot `published.ndjson` (re-export + re-import terbaru sebelum cutover). Kolom `app_settings.is_admin_wa_log_enabled` (default `0`) wajib ada untuk pengetatan kuota WA admin.
+- [x] Database MySQL/MariaDB tersedia dan skema **18 tabel** ter-apply (`db/init.sql`, termasuk `activity_logs` & `UNIQUE` `courier_settlements.legacy_id`). Kolom `app_settings.is_admin_wa_log_enabled` (default `0`) terpasang untuk pengetatan kuota WA admin.
 - [ ] Instalasi di atas basis lama wajib menjalankan migrasi kolom baru sebelum `npm run build`:
   ```sql
   ALTER TABLE order_items
@@ -79,9 +79,9 @@ Token dibaca dari DB lebih dulu, lalu jatuh ke `FONNTE_TOKEN` env ([`resolveFonn
   Kolom `picked_up_at` dipakai sebagai batas tutup pembatalan penjual; order yang sudah `delivering`/`delivered`/`completed` sebaiknya di-backfill agar pembatalan lama tetap tertutup.
 - [ ] Hanya 1 instance PM2 (`pawon-app`) aktif agar worker tidak mengirim WA ganda.
 - [ ] `TZ=Asia/Jakarta` terpasang di environment server (PM2 `ecosystem.config.js` / env CloudPanel) agar jam produksi sama dengan jam dev.
-- [ ] `npx tsc --noEmit`, `npx vitest run` (17 files / 63 tests), dan `npm run build` lulus 100%.
-- [ ] Jangan pernah menimpa atau menjalankan skrip reset data pada dataset Sanity `production` yang sedang berjalan.
-- [ ] Di `/admin` tab **Pengaturan & QRIS**, pastikan **Timeout QRIS (Menit)** (`20`), **Respons Kurir (Menit)**, **Estimasi Penyiapan/Pengiriman (Menit)** (`15`/`20`), tarif ongkir, dan **QRIS Statis resmi** sudah sesuai kebutuhan operasional. Biarkan **Log WhatsApp ke Admin** dalam posisi **Nonaktif** (hemat kuota); aktifkan sementara hanya saat butuh audit penuh. Gunakan tombol header **Tutup Serentak PAWON** bila ingin menghentikan sementara order baru.
+- [x] `npx tsc --noEmit`, `npx vitest run` (**22 berkas / 101 uji unit**), dan `npm run build` lulus 100%.
+- [x] Pengujian go-live selesai (skenario QRIS dinamis, COD >Rp100.000 / dana talangan, reset buku kas, & pemulihan `sopCourierTimeoutMinutes`). Jangan pernah menimpa, me-reset, atau menghapus tabel database MariaDB produksi yang sedang berjalan.
+- [x] Di `/admin` tab **Pengaturan & QRIS**, **Timeout QRIS (Menit)** (`20`), **Respons Kurir (Menit)** (dikembalikan untuk go-live), **Selesai Otomatis `delivered` (Jam)** (`2`), **Estimasi Penyiapan/Pengiriman (Menit)** (`15`/`20`), tarif ongkir, dan **QRIS Statis resmi** sudah sesuai kebutuhan operasional. Biarkan **Log WhatsApp ke Admin** dalam posisi **Nonaktif** (hemat kuota); aktifkan sementara hanya saat butuh audit penuh. Gunakan tombol header **Tutup Serentak PAWON** bila ingin menghentikan sementara order baru.
 
 ---
 
@@ -101,8 +101,8 @@ pm2 list
 ## 6. Verifikasi Pasca-Deployment (Smoke Test)
 
 1. Cek status HTTP `200` pada `/`, `/checkout`, `/track`, `/lapak`, `/kurir`, `/admin`, `/manual/pembeli`, `/manual/penjual`, `/manual/kurir`, dan `/api/version`.
-2. Cek aset PWA & Peta: `/manifest.json`, `/sw.js`, `/pwa-toast.png`, `/logo-pawon.webp`, `/apple-touch-icon.png`, `/favicon.png`, `/icon-192.png`, `/icon-512.png`, `/geo/pondokrejo-boundary.geojson`.
-3. Cek `pm2 logs pawon-app --lines 50` untuk memastikan worker startup berjalan tanpa error Sanity.
+2. Cek aset PWA, Hero & Peta: `/manifest.json`, `/sw.js`, `/pwa-toast.png`, `/hero.webp`, `/logo-pawon.webp`, `/apple-touch-icon.png`, `/favicon.png`, `/icon-192.png`, `/icon-512.png`, `/geo/pondokrejo-boundary.geojson`.
+3. Cek `pm2 logs pawon-app --lines 50` untuk memastikan worker startup dan query Drizzle berjalan tanpa error.
 
 ---
 

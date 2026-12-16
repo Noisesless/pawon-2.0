@@ -1,7 +1,7 @@
 # Spesifikasi API & Server Actions PAWON
 
 **Pasar Warga Pondokrejo — Integrasi Endpoint, Engine, & Logika Server**
-*Terakhir disinkronkan: 2026-12-16 (`chunkRecovery.ts` & sanitasi keranjang `sanitizeStoredCart`)*
+*Terakhir disinkronkan: 2026-12-16 (`imageOptimizer.ts`, `activityLogger.ts`, `computeRelatedBestSellers`, & `2 jam` SLA `delivered`)*
 
 Aplikasi PAWON mengombinasikan **REST Route Handlers** (diagnostik & cron worker), **Core Library Engines** (`src/lib/*`), dan **Next.js Server Actions** (`'use server'`).
 
@@ -33,7 +33,9 @@ Aplikasi PAWON mengombinasikan **REST Route Handlers** (diagnostik & cron worker
 | `src/lib/partialCancel.ts` | `computePartialCancel`, `resolveRefundDue` | **Murni (tanpa DB)** — inti pembatalan sebagian: tandai item satu vendor, hitung ulang ongkir multi-padukuhan, tentukan refund proporsional. `resolveRefundDue(order)` = satu-satunya sumber nominal refund (`refund_amount` bila ada pembatalan, kalau tidak `total_amount`). |
 | `src/lib/operatingHours.ts` | `getStoreOperatingStatus` | Validasi jam operasional PAWON (mode pemeliharaan & jam buka-tutup WIB). |
 | `src/lib/orderEta.ts` | `computeOrderEtaInfo`, `formatWibTime` | Menghitung estimasi waktu selesai penyiapan & pengiriman dalam zona waktu WIB (`Asia/Jakarta`). |
-| `src/lib/bestSellers.ts` | `computeDynamicBestSellers` | Mengurutkan produk toko buka berdasarkan frekuensi & kuantitas pesanan non-batal terbanyak. |
+| `src/lib/bestSellers.ts` | `computeDynamicBestSellers`, `computeRelatedBestSellers` | Mengurutkan produk toko buka berdasarkan frekuensi & kuantitas order non-batal serta memilih hingga 8 produk sejenis & terlaris untuk marquee halaman detail produk. |
+| `src/lib/imageOptimizer.ts` | `optimizeUploadedImage`, `ALLOWED_UPLOAD_EXT`, `ALLOWED_UPLOAD_MIME`, `MAX_UPLOAD_BYTES` | Validasi MIME/ukuran (`<= 5 MB`) dan konversi otomatis unggahan gambar ke WebP kualitas `82` (maks `1200px`) via `sharp` (GIF animasi tetap). |
+| `src/lib/activityLogger.ts` | `logActivity`, `fetchRecentActivityLogs`, `purgeOldActivityLogs`, `sanitizeActivityMetadata` | Audit trail non-blocking ke `activity_logs` (aktor, aksi, IP, User-Agent, redaksi field rahasia PIN/token, retensi 90 hari). |
 | `src/lib/formatDisplay.ts` | `formatDisplayTitle`, `formatDisplayAddress`, `stripRawEmojis`, `parseStructuredDescription`, `formatDescriptionText`, `formatWhatsAppNumber` | Normalisasi Title Case, alamat RT/RW, pembersihan emoji mentah view-layer, & normalisasi link WA `628...`. |
 | `src/lib/financeReport.ts` | `buildFinanceCashReport`, `getDefaultReportSelectors` | Menyusun laporan rekapitulasi kas formal Harian, Bulanan, & Tahunan untuk cetak kertas A4/F4. |
 | `src/lib/categories.ts` | `resolveCategoryTargetType`, `filterCategoriesForForm`, `getActiveStorefrontCategories`, `getActiveProductFilterCategories`, `getActiveServiceFilterCategories`, `getCategoryStorefrontHref` | Klasifikasi `targetType`, penyaringan kategori aktif etalase/filter, & pembentuk tautan aman kategori. |
@@ -68,7 +70,8 @@ Mutasi transaksional (checkout, status order, registrasi, buyer login, worker) m
 - `previewOrderSopAction`, `executeOrderSopAction`: Pratinjau (dry-run) dan eksekusi SOP pembatalan/penyelesaian.
 - `adminRecoverCancelledQrisOrder(orderId, orderNumber, mode, ...)` & `adminMarkOrderRefunded(orderId, orderNumber, refundNote?)`: Pemulihan order QRIS yang dibatalkan setelah dana masuk (`mode: 'proceed' | 'refund'`) dan penandaan refund selesai. Keduanya memakai `resolveRefundDue()` untuk nominal — **bukan** `total_amount`, yang setelah pembatalan sebagian berisi sisa tagihan.
 - `syncCourierSettlementsAction`, `confirmCourierSettlementAction`, `resetCourierFinanceLedgerAction`: Rekonsiliasi kas harian, pencabutan blokir kurir, dan reset periode buku kas.
-- `uploadAdminImage`: Unggah gambar ke `public/uploads/` (self-host sejak Fase 4; tidak lagi ke CDN Sanity).
+- `uploadAdminImage`: Unggah gambar ke `public/uploads/` dengan konversi otomatis ke WebP (`optimizeUploadedImage`).
+- `fetchActivityLogsAction(params)` & `purgeActivityLogsAction(retentionDays)`: Membaca dan membersihkan histori audit trail `activity_logs` (default retensi 90 hari) dari tab Pengaturan `/admin`.
 - `adminDeleteDocument(docId, { force? })`: Zero-draft delete dengan deteksi referrer Sanity (`requiresForce: true`, `refCount`) dan mode `force: true` (melepas referensi order/settlement sambil menyisipkan `*NameSnapshot`).
 - `adminToggleOutOfService(isClosed, reason?)`: Saklar 1-klik **Tutup Serentak PAWON** pada header Admin.
 - `adminDeleteReview(reviewId)`: Menghapus ulasan publik dan menghitung ulang rata-rata rating toko/kurir.

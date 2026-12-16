@@ -1,7 +1,7 @@
 # Tinjauan Kualitas Kode & Analisis Deprecation
 
 **Pasar Warga Pondokrejo — Evaluasi Arsitektur Next.js 16, Testing, & Sanity**
-*Terakhir disinkronkan: 2026-12-16 (99 unit + 21 E2E; ISS-048 chunk recovery, loading skeleton, sanitasi cart, SW `pawon-v4`, & panduan PWA mobile)*
+*Terakhir disinkronkan: 2026-12-16 (22 berkas / 101 unit + 21 E2E; auto-WebP `imageOptimizer`, `activity_logs`, `hero.webp`, & `RelatedProductsMarquee`)*
 
 ---
 
@@ -13,8 +13,8 @@
 | **Server-First Architecture** | Baik | Pemisahan tegas antara Server Components, Client Components, dan Server Actions (`src/app/actions/*`). |
 | **Admin & Vendor Zero-Draft** | Baik | CRUD Admin (`/admin`) dan hapus katalog Penjual (`/lapak`) menjaga integritas transaksi lewat `*NameSnapshot`. |
 | **Dynamic QRIS, Shipping & SOP** | Teruji | Logika TLV EMVCo (`qrisEngine.ts`), klasifikasi SLA & QRIS timeout (`orderSopEngine.ts`), serta `shippingCalculator.ts` dipisahkan sebagai pure functions. |
-| **Automated Testing (Vitest)** | Baik | **21 berkas unit** (**99 test case**) lulus 100% — termasuk `PwaInstallToast.test`, `InstallGuideDialog.test`, dan `productionBugFixes` (platform/route PWA, `withDbRetry`, `buildSearchLikePattern`, `tryAutoRecoverChunkError`, `sanitizeStoredCart`). Ditambah **2 berkas E2E live** (**21 test case**) yang menyentuh DB MariaDB & gateway WA nyata. |
-| **UI Anti-Slop & PWA iOS** | Bersih | Pemindaian `src/` mengonfirmasi `0` raw Unicode UI emoji; seluruh ikon memakai `lucide-react`; copy halaman utama/footer/inkubator bebas fluff AI-slop; PWA iOS/Android kompatibel (`apple-mobile-web-app-capable`, `apple-touch-icon.png` 180×180, `manifest.json`, `sw.js` `pawon-v4`, tombol tutup `X` di semua platform, pengecualian rute keranjang/checkout/detail/portal, kartu **Cara Pasang Aplikasi** di `/mobile` & footer desktop, serta `error.tsx`/`loading.tsx` anti blank putih). |
+| **Automated Testing (Vitest)** | Baik | **22 berkas unit** (**101 test case**) lulus 100% — termasuk `activityLogger.test.ts`, `bestSellers.test.ts` (`computeRelatedBestSellers`), `PwaInstallToast.test`, `InstallGuideDialog.test`, dan `productionBugFixes` (`withDbRetry`, `buildSearchLikePattern`, `tryAutoRecoverChunkError`, `sanitizeStoredCart`). Ditambah **2 berkas E2E live** (**21 test case**) yang menyentuh DB MariaDB & gateway WA nyata. |
+| **UI Anti-Slop, Lighthouse & PWA iOS** | Bersih | Pemindaian `src/` mengonfirmasi `0` raw Unicode UI emoji; seluruh ikon memakai `lucide-react`; hero beranda dioptimasi ke `/hero.webp` & kartu produk memakai atribut `sizes` responsif; marquee produk sejenis (`RelatedProductsMarquee`) kompak & patuh `prefers-reduced-motion`; serta PWA iOS/Android kompatibel penuh (`pawon-v4`, panduan mobile, `error.tsx`/`loading.tsx`). |
 | **Next.js 16 Conventions** | Pantau | Peringatan deprecation non-blocking (`middleware.ts` ➜ `proxy.ts`, `@sanity/image-url` default export, `defineLive` log dev). |
 
 ---
@@ -37,6 +37,6 @@
 - **Kunci Atomik Worker (CAS SQL)**: `runCourierTimeoutCheck()` memakai `claimCourierTimeoutSkip` (CAS `courier_offered_at`) dan `runQrisTimeoutCheck()` memakai `cancelPendingQrisOrder` (guard `status='pending'` + belum dibayar) untuk mencegah eksekusi ganda / dobel notifikasi WA — pengganti `_rev` Sanity (Fase 3).
 - **Guard Bundle Turbopack**: driver `mysql2` (modul `fs`/`net`) hanya boleh tertarik dari sisi server. Helper murni dipisah ke `sopClassifier.ts` & `courierFinanceEngine.ts` agar Client Component (`AdminOrdersTab`, `AdminFinanceTab`) tidak menarik layer DB ke bundle klien (`verify-gate` memverifikasi build). Prinsip sama berlaku untuk `partialCancel.ts` — murni tanpa DB, aman diimpor Client Component (`AdminOrdersTab` memakai `resolveRefundDue`).
 - **Pembatalan sebagian sebagai invarian keuangan**: `refund_amount` kumulatif = `total_amount` awal − `total_amount` akhir. Invarian ini dijaga tes E2E live, bukan hanya asumsi. Nominal refund tidak boleh dibaca dari `total_amount` setelah pembatalan.
-- **Verifikasi produksi 2026-12-14** (VPS `pawon.pondokrejo.id`, DB & gateway WA nyata): skenario 1 toko, 2 padukuhan, dan 3 toko dengan 2 pembatalan semuanya lulus — ongkir `Rp6.000`/`Rp12.000`, refund kumulatif `Rp109.000`, order tetap hidup, dan pembatalan sesudah `picked_up_at` ditolak. Order uji sudah dibersihkan dari DB produksi.
+- **Verifikasi produksi & kesiapan go-live (2026-12-14 s/d 2026-12-16)**: Skenario 1 toko, 2 padukuhan, 3 toko batal sebagian, skenario QRIS dinamis, transaksi COD >Rp100.000 (dana talangan), reset buku kas kurir, pemulihan `sopCourierTimeoutMinutes`, serta cek live URL desktop/mobile setelah deploy commit `a0fa725` semuanya lulus `HTTP 200` (`next build` 31/31 route bersih). Order uji sudah dibersihkan dari DB produksi.
 - **Temuan yang harus diwaspadai saat menambah penanda status**: `orders.status` bersifat **global** untuk satu nomor order. Kesiapan per toko wajib disimpan per item (`order_items.vendor_ready_at`), bukan menaikkan `orders.status`, karena satu toko yang menyatakan siap akan mengunci hak batal toko lain (lihat [ISS-039](issues.md)).
 - **Harness E2E yang tidak pernah jalan adalah bug senyap**: include default Vitest (`**/*.{test,spec}.*`) tidak cocok dengan `*.e2e.ts`, sehingga suite live selama ini tidak bisa dijalankan lewat perintah terdokumentasi. Diperbaiki dengan `vitest.e2e.config.ts` + script `npm run test:e2e`. Port juga tidak lagi di-hardcode — default port aman `3100`, bisa dioverride `E2E_BASE_URL`.

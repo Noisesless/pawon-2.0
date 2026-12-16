@@ -1,7 +1,7 @@
 # Pelacak Isu & Catatan Teknis (Issues Tracker)
 
 **Pasar Warga Pondokrejo — Pelacakan Masalah, Bug, & Riwayat Penyelesaian**
-*Terakhir disinkronkan: 2026-12-16 (ISS-048 blank putih pasca-deploy/PWA lama, `loading.tsx`/`error.tsx`, sanitasi cart, & guide PWA mobile)*
+*Terakhir disinkronkan: 2026-12-16 (`ISS-050` optimasi hero/WebP + `activity_logs` + marquee produk sejenis, `ISS-049` dedupe kas kurir + `Banjarharjo` + `2 jam` SLA, & verifikasi go-live)*
 
 ---
 
@@ -42,6 +42,20 @@
 ---
 
 ## RESOLVED ISSUES (Terbaru — FIFO Ringkas)
+
+### [ISS-050] Optimasi Lighthouse, Audit Trail (`activity_logs`), & Marquee Produk Sejenis
+- **Status**: RESOLVED (2026-12-16, commit `9136b58` & `a0fa725` — terverifikasi live `https://pawon.pondokrejo.id`)
+- **Komponen**: `public/hero.webp`, `src/app/{page,mobile/page}.tsx`, `src/components/{ProductCard,ServiceCard,ArticleCard,PromoBanner,RelatedProductsMarquee}.tsx`, `src/lib/{activityLogger,bestSellers}.ts`, `src/db/schema.ts`, `db/init.sql`, `src/app/admin/_components/AdminSettingsQrisTab.tsx`, `src/app/product/[...slug]/page.tsx`, `src/app/mobile/product/[...slug]/page.tsx`
+- **Deskripsi**: (1) Audit Lighthouse menyoroti penghematan ukuran gambar hero (`Improve image delivery`) & `sizes` kartu katalog, (2) kebutuhan tabel jejak aktivitas/keamanan lengkap (`IP`, `User-Agent`, metadata tersanitasi tanpa PIN/token, retensi 90 hari) beserta panel audit di `/admin`, serta (3) tampilan strip **Produk Sejenis & Terlaris** berjalan (*marquee*) di halaman detail produk desktop & mobile dengan ukuran ringkas.
+- **Solusi**: konversi latar hero menjadi `public/hero.webp` + `sizes` responsif di komponen kartu; tambah tabel ke-18 `activity_logs` + `logActivity` non-blocking di action admin/order/portal/worker + viewer di tab Pengaturan `/admin`; tambah `computeRelatedBestSellers` + komponen `RelatedProductsMarquee` (`animate-pawon-marquee` pause on hover/touch & `prefers-reduced-motion`).
+- **Verifikasi**: `tsc` 0 error, `22` berkas / `101` unit test lolos, `next build` bersih, serta cek live `https://pawon.pondokrejo.id/product/siomay-o42i3` (desktop & mobile) `HTTP 200`.
+
+### [ISS-049] Baris Ganda Keuangan Kurir, Gambar Upload Non-WebP Lambat, Ejaan `Banjarharjo`, & SLA `2 Jam` Delivered
+- **Status**: RESOLVED (2026-12-16, commit `224fa10`)
+- **Komponen**: `src/db/{schema,orderRepository}.ts`, `src/lib/{courierSettlementSync,imageOptimizer,shippingCalculator,sopClassifier}.ts`, `src/app/actions/{admin,vendor,vendor-products}.ts`, `src/app/uploads/[filename]/route.ts`, `src/app/admin/_components/{AdminOrdersTab,AdminSettingsQrisTab}.tsx`
+- **Deskripsi**: Laporan harian kurir menampilkan baris duplikat untuk tanggal yang sama (`courier_settlements`), unggahan foto besar mentah tidak terkonversi ke WebP sehingga lambat dimuat, dropdown padukuhan di admin tertulis `Banjarajo` alih-alih `Banjarharjo`, serta badge ungu menunggu pembeli pada status `delivered` terlalu lama sebelum selesai otomatis (`24 jam`).
+- **Solusi**: tambah index unik `courier_settlements.legacy_id` (`settlement-<courierId>-<date>`) + mutex in-flight & query dedupe di `syncDailyCourierSettlements`; buat `optimizeUploadedImage` (`sharp` WebP q82 maks `1200px`); perbaiki normalisasi ejaan `Banjarharjo` di `shippingCalculator.ts`; dan ubah default `sopDeliveredCompleteHours` menjadi `2` jam.
+- **Verifikasi**: `dusunNormalisasi.test.ts`, `courierFinance.test.ts`, `orderSopEngine.test.ts` lulus; konversi WebP teruji pada handler upload admin & penjual.
 
 ### [ISS-048] Layar Blank Putih Kadang-Kadang Saat Load Produk & Hilangnya Panduan Install PWA di Mobile
 - **Status**: RESOLVED (2026-12-16 — verifikasi: `tsc` 0 error, 21 berkas / 99 unit test lulus, `next build` 31/31 route bersih)
