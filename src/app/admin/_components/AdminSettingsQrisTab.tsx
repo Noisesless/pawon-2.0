@@ -12,8 +12,14 @@ import {
   RotateCcw,
   Clock,
   MessageCircle,
+  Shield,
 } from 'lucide-react'
-import { saveAppSettings, fetchFonnteSettingsAction, saveFonnteSettingsAction } from '@/app/actions/admin'
+import {
+  saveAppSettings,
+  fetchFonnteSettingsAction,
+  saveFonnteSettingsAction,
+  fetchActivityLogsAction,
+} from '@/app/actions/admin'
 import {
   parseQRIS,
   DEFAULT_PAWON_STATIC_QRIS,
@@ -993,6 +999,7 @@ export default function AdminSettingsQrisTab({
 
       {/* Gateway WhatsApp (Fonnte) — form terpisah agar tidak nesting */}
       <FonnteGatewayCard />
+      <ActivityLogsCard />
     </div>
   )
 }
@@ -1110,5 +1117,111 @@ function FonnteGatewayCard() {
         </button>
       </div>
     </form>
+  )
+}
+
+function ActivityLogsCard() {
+  const [open, setOpen] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [search, setSearch] = useState('')
+  const [logs, setLogs] = useState<any[]>([])
+
+  const load = async (q = search) => {
+    setLoading(true)
+    const res = await fetchActivityLogsAction({ page: 1, pageSize: 20, search: q })
+    if (res.success && Array.isArray(res.data)) setLogs(res.data)
+    setLoading(false)
+  }
+
+  return (
+    <div className="bg-[var(--vibe-surface)] rounded-2xl border border-[var(--vibe-border)] p-4 sm:p-5 space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+            <Shield className="w-4 h-4" />
+          </div>
+          <div>
+            <h3 className="text-sm font-black text-[var(--vibe-text-main)]">
+              Log Aktivitas &amp; IP
+            </h3>
+            <p className="text-[11px] font-medium text-[var(--vibe-text-sub)]">
+              Riwayat akses login, ubah pengaturan, &amp; transaksi (retensi 90 hari).
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            const next = !open
+            setOpen(next)
+            if (next && logs.length === 0) void load('')
+          }}
+          className="px-3 py-1.5 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-xs font-bold shrink-0"
+        >
+          {open ? 'Tutup' : 'Lihat Log'}
+        </button>
+      </div>
+
+      {open && (
+        <div className="space-y-2.5 pt-2 border-t border-[var(--vibe-border)]">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              void load(search)
+            }}
+            className="flex gap-2"
+          >
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari IP, aksi, atau ID..."
+              className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-xs font-semibold"
+            />
+            <button
+              type="submit"
+              disabled={loading}
+              className="px-3 py-2 rounded-xl bg-[var(--vibe-text-main)] text-white text-xs font-bold shrink-0"
+            >
+              {loading ? '...' : 'Muat'}
+            </button>
+          </form>
+
+          <div className="space-y-2 max-h-80 overflow-y-auto">
+            {logs.map((row) => (
+              <div
+                key={row.id}
+                className="p-2.5 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-xs space-y-1"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-[var(--vibe-text-main)] truncate">
+                    {row.summary || row.action}
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-black shrink-0 ${
+                      row.status === 'failed'
+                        ? 'bg-red-100 text-red-700'
+                        : 'bg-emerald-100 text-emerald-700'
+                    }`}
+                  >
+                    {row.status}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[var(--vibe-text-sub)]">
+                  <span>{row.actorName || row.actorRole}</span>
+                  <span>IP: {row.ipAddress || '-'}</span>
+                  <span>{formatWibDateTime(row.createdAt)}</span>
+                </div>
+              </div>
+            ))}
+            {!loading && logs.length === 0 && (
+              <p className="text-center text-xs text-[var(--vibe-text-sub)] py-4">
+                Belum ada log aktivitas.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
   )
 }

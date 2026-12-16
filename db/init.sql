@@ -350,3 +350,23 @@ CREATE TABLE IF NOT EXISTS app_settings (
   qris_static_payload TEXT,
   fonnte_token TEXT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS activity_logs (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  actor_role VARCHAR(24) NOT NULL,
+  actor_id VARCHAR(64),
+  actor_name VARCHAR(191),
+  action VARCHAR(64) NOT NULL,
+  entity_type VARCHAR(32),
+  entity_id VARCHAR(64),
+  summary VARCHAR(255),
+  metadata JSON,
+  ip_address VARCHAR(64),
+  user_agent VARCHAR(255),
+  status VARCHAR(16) NOT NULL DEFAULT 'success',
+  created_at DATETIME NOT NULL,
+  KEY activity_created_idx (created_at),
+  KEY activity_role_created_idx (actor_role, created_at),
+  KEY activity_action_created_idx (action, created_at),
+  KEY activity_entity_idx (entity_type, entity_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -562,6 +562,11 @@ export async function runOrderSopEvaluation(options: {
     (c) => c.action === 'auto_cancel_stuck'
   ).length
 
+  if (!dryRun) {
+    const { pruneOldActivityLogs } = await import('@/lib/activityLogger')
+    await pruneOldActivityLogs(90).catch(() => 0)
+  }
+
   return {
     dryRun,
     evaluatedAt,

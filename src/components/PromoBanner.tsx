@@ -44,8 +44,8 @@ export default function PromoBanner({ banners }: { banners: Banner[] }) {
                 src={urlFor(banner.imageDesktop).width(1920).height(820).url()}
                 alt={cleanBannerTitle}
                 fill
+                sizes="(max-width: 640px) 100vw, (max-width: 1280px) 92vw, 1200px"
                 className="object-cover"
-                priority
               />
             </div>
             {/* Mobile Image */}
@@ -54,8 +54,8 @@ export default function PromoBanner({ banners }: { banners: Banner[] }) {
                 src={urlFor(banner.imageMobile).width(800).height(1000).url()}
                 alt={cleanBannerTitle}
                 fill
+                sizes="100vw"
                 className="object-cover"
-                priority
               />
             </div>
             {/* Overlay Gradient */}

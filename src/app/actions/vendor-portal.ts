@@ -33,8 +33,31 @@ export async function getVendorByPhone(phone: string, pin: string) {
     }
 
     if (vendor.pin !== pin.trim()) {
+      const { logActivity } = await import('@/lib/activityLogger')
+      await logActivity({
+        actorRole: 'vendor',
+        actorId: vendor._id,
+        actorName: vendor.name,
+        action: 'vendor.login_failed',
+        entityType: 'vendor',
+        entityId: vendor._id,
+        summary: `Login penjual gagal (PIN salah): ${vendor.name}`,
+        status: 'failed',
+      })
       return { success: false, error: 'PIN yang Anda masukkan salah.' }
     }
+
+    const { logActivity } = await import('@/lib/activityLogger')
+    await logActivity({
+      actorRole: 'vendor',
+      actorId: vendor._id,
+      actorName: vendor.name,
+      action: 'vendor.login',
+      entityType: 'vendor',
+      entityId: vendor._id,
+      summary: `Login portal penjual: ${vendor.name}`,
+      status: 'success',
+    })
 
     const { pin: _pin, ...safeVendor } = vendor
     return {

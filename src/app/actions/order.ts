@@ -482,6 +482,23 @@ export async function createOrder(
       ? createPortalSessionToken('buyer', buyerPhoneSubject)
       : undefined
 
+    const { logActivity } = await import('@/lib/activityLogger')
+    await logActivity({
+      actorRole: 'buyer',
+      actorId: customerId || buyerPhoneSubject,
+      actorName: formData.name,
+      action: 'order.create',
+      entityType: 'order',
+      entityId: orderNumber,
+      summary: `Order baru ${orderNumber} (${isQris ? 'QRIS' : 'COD'}) Rp${effectiveTotalAmount.toLocaleString('id-ID')}`,
+      metadata: {
+        paymentMethod: isQris ? 'qris' : 'cod',
+        shippingFee: effectiveShippingFee,
+        totalAmount: effectiveTotalAmount,
+        dusun: destinationDusun || null,
+      },
+    })
+
     return { success: true, orderId, orderNumber, buyerSessionToken }
   } catch (error: any) {
     console.error('Order creation failed:', error)

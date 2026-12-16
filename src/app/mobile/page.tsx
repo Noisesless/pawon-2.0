@@ -45,9 +45,11 @@ export default async function MobileHome({ searchParams }: Props) {
       {!isSearching && (
         <section className="relative h-[50vh] flex items-end p-6 overflow-hidden">
           <Image 
-            src="/hero.jpg" 
+            src="/hero.webp" 
             alt="Hero" 
             fill 
+            sizes="100vw"
+            fetchPriority="high"
             className="object-cover z-0"
             priority
           />
@@ -157,6 +159,7 @@ export default async function MobileHome({ searchParams }: Props) {
                           src={urlFor(category.image).width(300).height(450).url()}
                           alt={category.name}
                           fill
+                          sizes="140px"
                           className="object-cover"
                         />
                       ) : (

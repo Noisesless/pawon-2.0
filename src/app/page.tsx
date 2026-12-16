@@ -42,10 +42,16 @@ export default async function Home({ searchParams }: Props) {
       <section className="mb-20">
         <div className="relative bg-slate-900 rounded-[3rem] p-8 md:p-20 text-white overflow-hidden shadow-2xl shadow-green-900/20">
           {/* Background Image with Overlay */}
-          <div 
-            className="absolute inset-0 z-0 bg-cover bg-center bg-no-repeat transition-transform duration-1000 hover:scale-105"
-            style={{ backgroundImage: "url('/hero.jpg')" }}
-          >
+          <div className="absolute inset-0 z-0 transition-transform duration-1000 hover:scale-105">
+            <Image
+              src="/hero.webp"
+              alt="Pasar Warga Pondokrejo"
+              fill
+              priority
+              fetchPriority="high"
+              sizes="(max-width: 1280px) 100vw, 1280px"
+              className="object-cover"
+            />
             <div className="absolute inset-0 bg-slate-900/70 backdrop-blur-[2px]"></div>
           </div>
 
@@ -107,6 +113,7 @@ export default async function Home({ searchParams }: Props) {
                     src={urlFor(category.image).width(400).height(600).url()}
                     alt={category.name}
                     fill
+                    sizes="(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 20vw"
                     className="object-cover group-hover:scale-110 transition-transform duration-700"
                   />
                 ) : (

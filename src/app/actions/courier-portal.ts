@@ -35,8 +35,31 @@ export async function getCourierByPhone(phone: string, pin: string) {
     }
 
     if (courier.pin !== pin.trim()) {
+      const { logActivity } = await import('@/lib/activityLogger')
+      await logActivity({
+        actorRole: 'courier',
+        actorId: courier._id,
+        actorName: courier.name,
+        action: 'courier.login_failed',
+        entityType: 'courier',
+        entityId: courier._id,
+        summary: `Login kurir gagal (PIN salah): ${courier.name}`,
+        status: 'failed',
+      })
       return { success: false, error: 'PIN yang Anda masukkan salah.' }
     }
+
+    const { logActivity } = await import('@/lib/activityLogger')
+    await logActivity({
+      actorRole: 'courier',
+      actorId: courier._id,
+      actorName: courier.name,
+      action: 'courier.login',
+      entityType: 'courier',
+      entityId: courier._id,
+      summary: `Login portal kurir: ${courier.name}`,
+      status: 'success',
+    })
 
     const { pin: _pin, ...safeCourier } = courier
     return {

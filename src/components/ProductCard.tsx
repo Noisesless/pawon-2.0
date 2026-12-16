@@ -66,6 +66,7 @@ export default function ProductCard({ product, forceBestSellerBadge = false }: P
             src={urlFor(product.image).width(600).height(750).url()}
             alt={product.name}
             fill
+            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
             className="object-cover group-hover:scale-110 transition-transform duration-700"
           />
         )}

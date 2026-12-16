@@ -455,3 +455,31 @@ export const appSettings = mysqlTable('app_settings', {
   qrisStaticPayload: text('qris_static_payload'),
   fonnteToken: text('fonnte_token'),
 })
+
+// ---------------------------------------------------------------------------
+// Activity Logs (Audit Keamanan & Operasional)
+// ---------------------------------------------------------------------------
+export const activityLogs = mysqlTable(
+  'activity_logs',
+  {
+    id: int('id').autoincrement().primaryKey(),
+    actorRole: varchar('actor_role', { length: 24 }).notNull(),
+    actorId: varchar('actor_id', { length: 64 }),
+    actorName: varchar('actor_name', { length: 191 }),
+    action: varchar('action', { length: 64 }).notNull(),
+    entityType: varchar('entity_type', { length: 32 }),
+    entityId: varchar('entity_id', { length: 64 }),
+    summary: varchar('summary', { length: 255 }),
+    metadata: json('metadata'),
+    ipAddress: varchar('ip_address', { length: 64 }),
+    userAgent: varchar('user_agent', { length: 255 }),
+    status: varchar('status', { length: 16 }).notNull().default('success'),
+    createdAt: datetime('created_at').notNull(),
+  },
+  (t) => [
+    index('activity_created_idx').on(t.createdAt),
+    index('activity_role_created_idx').on(t.actorRole, t.createdAt),
+    index('activity_action_created_idx').on(t.action, t.createdAt),
+    index('activity_entity_idx').on(t.entityType, t.entityId),
+  ]
+)

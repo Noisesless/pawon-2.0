@@ -1,9 +1,9 @@
 # Skema Database: MySQL/Drizzle (SSOT) & Dokumen Sanity (Legacy)
 
 **Pasar Warga Pondokrejo — Desain Skema Relasional & Dokumen**
-*Terakhir disinkronkan: 2026-12-15 (Pool keepalive/idleTimeout 30s + retry transien `withDbRetry`)*
+*Terakhir disinkronkan: 2026-12-16 (Penambahan tabel `activity_logs` 18-tabel + `UNIQUE` index `courier_settlements`)*
 
-Mulai Fase 0 (ADR-008), **MariaDB/MySQL + Drizzle ORM** adalah sumber kebenaran untuk order, keuangan, kurir, katalog publik, dan pengaturan aplikasi. Skema didefinisikan di `src/db/schema.ts` (17 tabel), inisialisasi via `db/init.sql`, dan data awal dari snapshot `published.ndjson` (`scripts/import-published.mjs`). **Sanity.io telah dicabut sepenuhnya di Fase 4** — seluruh read/write aplikasi berjalan via Drizzle; dokumen Sanity legacy hanya menjadi arsip snapshot `published.ndjson`.
+Mulai Fase 0 (ADR-008), **MariaDB/MySQL + Drizzle ORM** adalah sumber kebenaran untuk order, keuangan, kurir, katalog publik, dan pengaturan aplikasi. Skema didefinisikan di `src/db/schema.ts` (18 tabel), inisialisasi via `db/init.sql`, dan data awal dari snapshot `published.ndjson` (`scripts/import-published.mjs`). **Sanity.io telah dicabut sepenuhnya di Fase 4** — seluruh read/write aplikasi berjalan via Drizzle; dokumen Sanity legacy hanya menjadi arsip snapshot `published.ndjson`.
 
 ---
 
@@ -28,6 +28,7 @@ Mulai Fase 0 (ADR-008), **MariaDB/MySQL + Drizzle ORM** adalah sumber kebenaran 
 | `incubator_services` | `incubatorServices` | Layanan inkubator UMKM |
 | `incubator_settings` | `incubatorSettings` | Singleton pengaturan inkubator |
 | `app_settings` | `appSettings` | Singleton: tarif, keuangan kurir, QRIS, SOP (`sop_*`), jam operasional, `admin_pin`, `is_maintenance`, `is_admin_wa_log_enabled` (default `0` = hemat kuota WA admin) |
+| `activity_logs` | `activityLogs` | Audit trail aktivitas & keamanan (aktor, `action`, `entity_type/id`, `ip_address`, `user_agent`, `metadata` tersanitasi tanpa rahasia, retensi 90 hari) |
 
 **Konvensi write-path (`src/db/orderRepository.ts`)**:
 - Pengganti CAS `_rev` Sanity: guard `WHERE status = <expected>` (`patchOrder`) dan klaim atomik CAS (`claimCourierTimeoutSkip` pada `courier_offered_at`, `cancelPendingQrisOrder`, `pickNextRoundRobinCourierSql` pada `last_assigned_at`).

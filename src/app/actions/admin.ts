@@ -80,8 +80,27 @@ export async function verifyAdminPin(
     const settings = await getAppSettings()
     const activePin = settings.adminPin?.trim() || '12341'
     if (pinInput.trim() === activePin) {
-      return await issueAdminSession()
+      const session = await issueAdminSession()
+      const { logActivity } = await import('@/lib/activityLogger')
+      await logActivity({
+        actorRole: 'admin',
+        actorId: 'admin-root',
+        actorName: 'Admin Kalurahan',
+        action: 'admin.login',
+        entityType: 'app_settings',
+        summary: 'Login Panel Admin berhasil',
+        status: 'success',
+      })
+      return session
     }
+    const { logActivity } = await import('@/lib/activityLogger')
+    await logActivity({
+      actorRole: 'admin',
+      action: 'admin.login_failed',
+      entityType: 'app_settings',
+      summary: 'Percobaan login Panel Admin gagal (PIN salah)',
+      status: 'failed',
+    })
     return { success: false, error: 'PIN Admin tidak sesuai.' }
   } catch {
     if (pinInput.trim() === '12341') {
@@ -397,6 +416,17 @@ export async function adminDeleteDocument(
         error: `Tidak bisa dihapus langsung karena masih terhubung ke ${result.refCount} data lain (produk, jasa, atau riwayat transaksi).`,
       }
     }
+    const { logActivity } = await import('@/lib/activityLogger')
+    await logActivity({
+      actorRole: 'admin',
+      actorId: 'admin-root',
+      actorName: 'Admin Kalurahan',
+      action: 'admin.delete',
+      entityType: kind,
+      entityId: id,
+      summary: `Hapus data ${kind} #${id}${options?.force ? ' (Force)' : ''}`,
+      status: result.success ? 'success' : 'failed',
+    })
     return result
   } catch (error: any) {
     console.error('adminDeleteDocument error:', error)
@@ -547,6 +577,23 @@ export async function saveAppSettings(data: {
 
     const { updateAppSettingsRow } = await import('@/db/adminRepository')
     await updateAppSettingsRow(docToSave)
+
+    const { logActivity } = await import('@/lib/activityLogger')
+    await logActivity({
+      actorRole: 'admin',
+      actorId: 'admin-root',
+      actorName: 'Admin Kalurahan',
+      action: 'admin.settings.save',
+      entityType: 'app_settings',
+      entityId: '1',
+      summary: 'Simpan pengaturan PAWON & QRIS',
+      metadata: {
+        isMaintenance: docToSave.isMaintenance,
+        isQrisEnabled: docToSave.isQrisEnabled,
+        sopDeliveredCompleteHours: docToSave.sopDeliveredCompleteHours,
+        shippingMaxFee: docToSave.shippingMaxFee,
+      },
+    })
 
     return { success: true, data: docToSave }
   } catch (error: any) {
@@ -1241,6 +1288,15 @@ export async function syncCourierSettlementsAction() {
   await requireAdminSession()
   try {
     const res = await syncDailyCourierSettlements({ dryRun: false })
+    const { logActivity } = await import('@/lib/activityLogger')
+    await logActivity({
+      actorRole: 'admin',
+      actorId: 'admin-root',
+      actorName: 'Admin Kalurahan',
+      action: 'courier.settlement.sync',
+      entityType: 'settlement',
+      summary: `Sinkronisasi kas kurir: baru=${res.createdCount}, blokir=${res.blockedCount}`,
+    })
     return { success: true, data: res }
   } catch (error: any) {
     return {
@@ -1979,5 +2035,21 @@ export async function adminDeleteReview(reviewId: string) {
   } catch (error: any) {
     console.error('adminDeleteReview error:', error)
     return { success: false, error: error?.message || 'Gagal menghapus ulasan.' }
+  }
+}
+
+export async function fetchActivityLogsAction(params?: {
+  page?: number
+  pageSize?: number
+  search?: string
+}) {
+  await requireAdminSession()
+  try {
+    const { fetchRecentActivityLogs } = await import('@/lib/activityLogger')
+    const data = await fetchRecentActivityLogs(params)
+    return { success: true, data }
+  } catch (error: any) {
+    console.error('fetchActivityLogsAction error:', error)
+    return { success: false, error: error?.message || 'Gagal memuat log aktivitas.', data: [] }
   }
 }

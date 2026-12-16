@@ -39,5 +39,9 @@
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^4.1.6"
-  }
+  },
+  "browserslist": [
+    "defaults and supports es6-module",
+    "not ie 11"
+  ]
 }
