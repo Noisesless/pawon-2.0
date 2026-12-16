@@ -1,7 +1,7 @@
 # Sistem Desain Visual PAWON (Design System)
 
 **Pasar Warga Pondokrejo — Single Source of Truth Visual & Token Komponen**
-*Terakhir disinkronkan: 2026-12-16 (`RelatedProductsMarquee`, animasi `.animate-pawon-marquee`, & optimasi `/hero.webp`)*
+*Terakhir disinkronkan: 2026-12-16 (`ImageCropModal` 1:1, kartu produk `aspect-square`, & guard `STOK HABIS`)*
 
 ---
 
@@ -63,9 +63,10 @@ PAWON mengusung identitas visual **Merah PAWON (`#dc2626`)** dan **Navy Gelap (`
 - **`DynamicQrisCard` & `TrackQrisPaymentBox`**: Menampilkan kartu QRIS dinamis dengan countdown `expiresAt` persisten, tombol salin nominal, unduh PNG, dan tombol **Cek Status Pembayaran QRIS**.
 - **`PwaInstallToast`, `InstallGuideDialog` & `OutOfServiceBanner`**: Toast pemasangan aplikasi PWA (Android via prompt; iOS/iPadOS panduan manual langsung; tombol tutup **`X`** `>=36px` hadir di semua platform dengan dismiss 7 hari ke `localStorage`, disembunyikan otomatis via `shouldHidePwaToast` di `/cart`, `/checkout`, detail item, `/track`, `/order/*`, dan portal) + dialog permanen panduan instalasi baik di footer desktop (`variant="footer"`) maupun di beranda mobile (`variant="card"` + `hideWhenStandalone`), serta banner/toast status tutup serentak PAWON.
 - **`CatalogSkeleton` & `AppErrorFallback`**: Skeleton pemuatan katalog produk/kategori (desktop & mobile) agar koneksi seluler lambat tidak tampil polos putih, serta tampilan pemulihan error & chunk-skew (`error.tsx` / `global-error.tsx`).
-- **`RelatedProductsMarquee` (`.animate-pawon-marquee`)**: Strip marquee horizontal kompak di halaman detail produk desktop & mobile (`w-[144px] sm:w-[172px]`, foto `h-28 sm:h-32`, `sizes="180px"`, `Flame` icon `lucide-react`, jeda otomatis via `.hover-pause-marquee` saat hover/sentuh, dan menghormati `@media (prefers-reduced-motion: reduce)`).
+- **`RelatedProductsMarquee` (`.animate-pawon-marquee`)**: Strip marquee horizontal kompak di halaman detail produk desktop & mobile (`w-[132px] sm:w-[156px]`, foto `aspect-square`, `sizes="180px"`, `Flame` icon `lucide-react`, jeda otomatis via `.hover-pause-marquee` saat hover/sentuh, dan menghormati `@media (prefers-reduced-motion: reduce)`).
+- **`ImageCropModal`**: Modal pemotong gambar produk `1:1` (`<canvas>` `1000×1000`, geser pointer/sentuh + slider zoom, panduan grid 3×3) berbasis token `var(--vibe-*)` di portal penjual (`/lapak`) dan admin (`/admin`).
 - **`RatingBadge`, `OrderReviewForm`, `VendorReviewsSection`, & `OrderEtaBanner`**: Komponen bintang rating (`Star`), ulasan pembeli, dan info estimasi waktu penyiapan/pengiriman WIB berbasis token `var(--vibe-*)`.
-- **`ProductCard` (`TOKO TUTUP` Guard)**: Menampilkan bintang toko dan menonaktifkan tombol keranjang bila toko tutup diakses langsung.
+- **`ProductCard` (`aspect-square`, `TOKO TUTUP` & `STOK HABIS` Guard)**: Memakai rasio `aspect-square` selaras dengan crop `1:1`, menampilkan bintang toko, dan menonaktifkan tombol keranjang bila toko tutup atau stok `<= 0` diakses langsung.
 - **Android 3M (`360px` / `393px` / `412px`) & Laptop (`1366×768`)**:
   - Memakai `min-h-[100dvh]`, `overflow-x: clip`, `.no-scrollbar`, `viewportFit: 'cover'`, dan `env(safe-area-inset-bottom)`.
   - Panduan (`/manual/*`) responsif penuh (`p-5 sm:p-8 md:p-12`, `pl-0 sm:pl-11`).

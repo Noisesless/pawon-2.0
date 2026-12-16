@@ -1,7 +1,7 @@
 # Pelacak Isu & Catatan Teknis (Issues Tracker)
 
 **Pasar Warga Pondokrejo — Pelacakan Masalah, Bug, & Riwayat Penyelesaian**
-*Terakhir disinkronkan: 2026-12-16 (`ISS-050` optimasi hero/WebP + `activity_logs` + marquee produk sejenis, `ISS-049` dedupe kas kurir + `Banjarharjo` + `2 jam` SLA, & verifikasi go-live)*
+*Terakhir disinkronkan: 2026-12-16 (`ISS-051` guard selesai pembeli, `ImageCropModal` 1:1, & filter `stock > 0`; `ISS-050` marquee & `activity_logs`)*
 
 ---
 
@@ -42,6 +42,13 @@
 ---
 
 ## RESOLVED ISSUES (Terbaru — FIFO Ringkas)
+
+### [ISS-051] Order Selesai Tanpa Kurir (`ORD-5RREHHVBN`), Produk Stok `0` di Etalase, & Foto Card Terpotong
+- **Status**: RESOLVED (2026-12-16, commit `25f1b35` — terverifikasi live `https://pawon.pondokrejo.id`)
+- **Komponen**: `src/lib/orderStatus.ts` (`canBuyerCompleteOrder`), `src/db/orderRepository.ts` (`fetchOrderOwnerById`), `src/app/actions/{buyer-order,order}.ts`, `src/app/track/[orderNumber]/page.tsx`, `src/app/mobile/track/[orderNumber]/page.tsx`, `src/app/admin/_components/{AdminOrdersTab,AdminCatalogTab}.tsx`, `src/components/{ImageCropModal,ProductCard,RelatedProductsMarquee}.tsx`, `src/components/Cart/AddToCartButton.tsx`, `src/app/lapak/_components/VendorProductManager.tsx`, `src/db/queries.ts`, `src/lib/bestSellers.ts`
+- **Deskripsi**: (1) `ORD-5RREHHVBN` berstatus `completed` dengan `courier_id = NULL` karena tombol **Konfirmasi Pesanan Diterima** di halaman Lacak Pembeli sudah tampil sejak `processing` dan `evaluateProductOrderTransition` mengizinkan lompat langsung ke `completed` sebelum diantar kurir; (2) foto produk mentah tidak terpotong `1:1` saat upload dan kartu memakai `aspect-[4/5]`; serta (3) produk `stock <= 0` masih tampil di etalase publik dan bisa di-checkout.
+- **Solusi**: batasi `CompleteOrderButton` & transisi `role: 'buyer'` khusus untuk status `delivering`/`delivered` (produk), tambah konfirmasi peringatan Admin jika menandai selesai order tanpa kurir, tambah `ImageCropModal` `1:1` (`<canvas>` `1000×1000`) + ubah `ProductCard` & `RelatedProductsMarquee` ke `aspect-square`, serta terapkan filter `stock > 0` di query etalase publik/kategori/terlaris dan validasi stok pada `AddToCartButton` + `createOrder`.
+- **Verifikasi**: `tsc` 0 error, `eslint` 0 error, `22` berkas / `105` unit test lolos, `next build` bersih, serta cek live `/`, `/products`, `/product/siomay-o42i3` (desktop & mobile) `HTTP 200`.
 
 ### [ISS-050] Optimasi Lighthouse, Audit Trail (`activity_logs`), & Marquee Produk Sejenis
 - **Status**: RESOLVED (2026-12-16, commit `9136b58` & `a0fa725` — terverifikasi live `https://pawon.pondokrejo.id`)

@@ -9,7 +9,7 @@
 ## Fitur Utama
 
 ### Marketplace Produk UMKM & Jasa Warga
-- **Katalog Toko Buka, Paling Laris Dinamis, Produk Sejenis Berjalan & Inkubator**: Produk dan jasa toko tutup (`isOpen == false`) otomatis disembunyikan dari etalase utama; seksi **Paling Laris** diranking otomatis dari frekuensi order nyata; serta halaman detail produk desktop & mobile menampilkan marquee kompak **Produk Sejenis & Terlaris** (`RelatedProductsMarquee`).
+- **Katalog Toko Buka (`stock > 0`), Paling Laris Dinamis, Produk Sejenis Berjalan & Inkubator**: Produk dan jasa toko tutup (`isOpen == false`) serta produk berstok `<= 0` otomatis disembunyikan dari etalase utama (dan diblokir di keranjang/checkout); seksi **Paling Laris** diranking otomatis dari frekuensi order nyata; halaman detail produk desktop & mobile menampilkan marquee kompak **Produk Sejenis & Terlaris** (`RelatedProductsMarquee`, `aspect-square`); serta penyelesaian pesanan oleh pembeli dikunci hingga tahap pengantaran kurir (`delivering`/`delivered`).
 - **Checkout COD & Dynamic QRIS (EMVCo)**:
   - Formulir **Alamat dan Ciri-Ciri / Patokan Rumah** + **ongkir multi-padukuhan**: `min(20.000, 6.000 × N padukuhan unik + pembulatan500(max(0, jarakTerjauh − 1,5 km) × 1.500))`. Beberapa order dari satu padukuhan tetap `Rp6.000`; beda padukuhan menambah tarif per padukuhan plus tambahan jarak bila melewati ambang `1,5 km`.
   - **Dynamic QRIS**: QRIS dibuat otomatis setelah menekan **Buat Pesanan** (nominal terkunci TLV Tag `54` + CRC-16 + unduh kartu PNG). Halaman checkout maupun tautan lacak WA (`/track/[orderNumber]` & `/mobile/track/[orderNumber]`) menampilkan QRIS + timer mundur real-time + tombol cek status hingga Admin memverifikasi pembayaran `paid`.
@@ -34,12 +34,12 @@
 ## Tech Stack
 
 - **Framework**: [Next.js 16](https://nextjs.org/) (App Router + Turbopack, TypeScript 5)
-- **Optimasi Gambar WebP & Aset Hero**: Seluruh unggahan gambar dari Admin maupun Portal Penjual otomatis dikompres ke format `.webp` kualitas `82` (`max 1200px`) via `imageOptimizer.ts`, dan hero beranda memakai `/hero.webp` dengan `sizes` responsif.
+- **Crop Tool `1:1`, Optimasi Gambar WebP & Aset Hero**: Pemotong foto produk rasio `1:1` berbasis `<canvas>` (`ImageCropModal`) aktif di Portal Penjual & Admin agar kartu `aspect-square` seragam; seluruh unggahan gambar otomatis dikompres ke format `.webp` kualitas `82` (`max 1200px`) via `imageOptimizer.ts`, dan hero beranda memakai `/hero.webp` dengan `sizes` responsif.
 - **Audit Trail Aktivitas (`activity_logs`)**: Mencatat aksi admin, penjual, kurir, pembeli, dan worker beserta IP, User-Agent, & metadata tersanitasi ke tabel `activity_logs` (retensi 90 hari) yang dapat dipantau dari tab Pengaturan `/admin`.
 - **Database**: MariaDB/MySQL + [Drizzle ORM](https://orm.drizzle.team/) + `mysql2` (`src/db/schema.ts`, **18 tabel** termasuk `activity_logs`) — migrasi dari Sanity selesai penuh Fase 0–4 (ADR-008): katalog, checkout, worker SOP & keuangan, Admin Center, portal kurir/vendor, sitemap
 - **Styling**: [Tailwind CSS v4](https://tailwindcss.com/) (`--vibe-*` tokens & Android 3M `--bp-android-*`)
 - **UI, Peta & QR**: [Lucide React](https://lucide.dev/) (0 raw emoji UI), [Leaflet](https://leafletjs.com/), [`qrcode.react`](https://www.npmjs.com/package/qrcode.react)
-- **Testing**: [Vitest v4](https://vitest.dev/) & React Testing Library (**101 uji unit pada 22 berkas** + harness E2E live `npm run test:e2e` yang menguji DB & gateway WA nyata)
+- **Testing**: [Vitest v4](https://vitest.dev/) & React Testing Library (**105 uji unit pada 22 berkas** + harness E2E live `npm run test:e2e` yang menguji DB & gateway WA nyata)
 - **WhatsApp Gateway**: Fonnte API (teks bersih tanpa emoji UI, jeda acak `delay: '2-5'` detik anti-ban; pesan order menyertakan titik GPS tujuan sebagai tautan maps bila koordinat tersedia; log progres admin di-gate `is_admin_wa_log_enabled` untuk menghemat kuota — default nonaktif)
 - **Deployment**: Ubuntu VPS (CloudPanel + Nginx Reverse Proxy + PM2)
 
@@ -52,7 +52,7 @@
 3. [Spesifikasi API & Server Actions](.docs/api-spec.md) — Endpoint `/api/*`, library engines, & seluruh Server Actions.
 4. [Skema Database](.docs/database.md) — Skema MySQL/Drizzle (**18 tabel**) & ERD dokumen Sanity legacy.
 5. [Peta Rute & Middleware](.docs/routes.md) — Rute desktop, subpath `/mobile/*`, cron endpoint, & `instrumentation.ts`.
-6. [Tinjauan Kualitas Kode](.docs/quality_review.md) — Hasil `tsc`, Vitest (**22 berkas / 101 uji unit** + 21 uji E2E), pengamanan endpoint, & catatan modernisasi Next.js 16.
+6. [Tinjauan Kualitas Kode](.docs/quality_review.md) — Hasil `tsc`, Vitest (**22 berkas / 105 uji unit** + 21 uji E2E), pengamanan endpoint, & catatan modernisasi Next.js 16.
 7. [Graf Dependensi](.docs/dependency-graph.md) — Modul inti dan peta keterikatan komponen.
 8. [Panduan Deployment](.docs/deployment.md) — Mapping env public-safe, worker SOP produksi, & prosedur rollback.
 9. [Pelacak Isu Teknis](.docs/issues.md) — Isu terbuka (`ISS-*`) & riwayat penyelesaian terkini.
@@ -124,8 +124,8 @@ git tag -a v2.1 -m "..." && git push origin v2.1
 
 ## Verifikasi & Pengetesan (2026-12-16)
 
-- **Unit test**: **101/101 lulus** (**22 berkas**, `npx vitest run`).
-- **Pemeriksaan build, go-live & live**: `npx tsc --noEmit` 0 error, `next build` (31/31 route) bersih; verifikasi skenario QRIS dinamis, COD >Rp100.000 (dana talangan), reset buku kas, pemulihan `sopCourierTimeoutMinutes`, optimasi `/hero.webp` + auto-WebP, serta cek rute produksi (`/product/siomay-o42i3` desktop & mobile iOS Safari) lulus `HTTP 200`.
+- **Unit test**: **105/105 lulus** (**22 berkas**, `npx vitest run`).
+- **Pemeriksaan build, go-live & live**: `npx tsc --noEmit` 0 error, `next build` (31/31 route) bersih; verifikasi skenario QRIS dinamis, COD >Rp100.000 (dana talangan), reset buku kas, pemulihan `sopCourierTimeoutMinutes`, guard penyelesaian pembeli, crop foto `1:1`, filter stok `> 0`, hardening Nginx + `.npmrc`, serta cek rute produksi (`/`, `/products`, `/product/siomay-o42i3` desktop & mobile iOS Safari) lulus `HTTP 200`.
 - **E2E live** (DB MariaDB nyata + gateway WA Fonnte nyata, data uji Toko/Kurir/Produk Dev Test + vendor Banjararjo/Dukuh): 21/21 lulus — alur COD lengkap (checkout → antrean kurir → selesai), QRIS (pending → paid → kurir ditugaskan, double-confirm ditolak), batal jual (COD & QRIS `refund_pending`), anti-stale magic link, round-robin kurir, perhitungan jarak ongkir, pembatalan sebagian per toko (IDOR, idempoten, rollback ACID, refund kumulatif), dan rute HTTP dev. Dijalankan dengan:
   ```bash
   npm run test:e2e

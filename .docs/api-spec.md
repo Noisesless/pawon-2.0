@@ -1,7 +1,7 @@
 # Spesifikasi API & Server Actions PAWON
 
 **Pasar Warga Pondokrejo — Integrasi Endpoint, Engine, & Logika Server**
-*Terakhir disinkronkan: 2026-12-16 (`imageOptimizer.ts`, `activityLogger.ts`, `computeRelatedBestSellers`, & `2 jam` SLA `delivered`)*
+*Terakhir disinkronkan: 2026-12-16 (`orderStatus.ts`, `ImageCropModal` 1:1, validasi stok `createOrder`, & filter `stock > 0`)*
 
 Aplikasi PAWON mengombinasikan **REST Route Handlers** (diagnostik & cron worker), **Core Library Engines** (`src/lib/*`), dan **Next.js Server Actions** (`'use server'`).
 
@@ -33,7 +33,8 @@ Aplikasi PAWON mengombinasikan **REST Route Handlers** (diagnostik & cron worker
 | `src/lib/partialCancel.ts` | `computePartialCancel`, `resolveRefundDue` | **Murni (tanpa DB)** — inti pembatalan sebagian: tandai item satu vendor, hitung ulang ongkir multi-padukuhan, tentukan refund proporsional. `resolveRefundDue(order)` = satu-satunya sumber nominal refund (`refund_amount` bila ada pembatalan, kalau tidak `total_amount`). |
 | `src/lib/operatingHours.ts` | `getStoreOperatingStatus` | Validasi jam operasional PAWON (mode pemeliharaan & jam buka-tutup WIB). |
 | `src/lib/orderEta.ts` | `computeOrderEtaInfo`, `formatWibTime` | Menghitung estimasi waktu selesai penyiapan & pengiriman dalam zona waktu WIB (`Asia/Jakarta`). |
-| `src/lib/bestSellers.ts` | `computeDynamicBestSellers`, `computeRelatedBestSellers` | Mengurutkan produk toko buka berdasarkan frekuensi & kuantitas order non-batal serta memilih hingga 8 produk sejenis & terlaris untuk marquee halaman detail produk. |
+| `src/lib/orderStatus.ts` | `evaluateProductOrderTransition`, `canBuyerCompleteOrder`, `getProductOrderRank` | Validasi transisi maju status order, pencegah lompat status oleh pembeli sebelum `delivering`/`delivered`, & penentu visibilitas tombol selesai di halaman lacak. |
+| `src/lib/bestSellers.ts` | `computeDynamicBestSellers`, `computeRelatedBestSellers` | Mengurutkan produk toko buka berstok `> 0` berdasarkan frekuensi & kuantitas order non-batal serta memilih hingga 8 produk sejenis & terlaris untuk marquee halaman detail produk. |
 | `src/lib/imageOptimizer.ts` | `optimizeUploadedImage`, `ALLOWED_UPLOAD_EXT`, `ALLOWED_UPLOAD_MIME`, `MAX_UPLOAD_BYTES` | Validasi MIME/ukuran (`<= 5 MB`) dan konversi otomatis unggahan gambar ke WebP kualitas `82` (maks `1200px`) via `sharp` (GIF animasi tetap). |
 | `src/lib/activityLogger.ts` | `logActivity`, `fetchRecentActivityLogs`, `purgeOldActivityLogs`, `sanitizeActivityMetadata` | Audit trail non-blocking ke `activity_logs` (aktor, aksi, IP, User-Agent, redaksi field rahasia PIN/token, retensi 90 hari). |
 | `src/lib/formatDisplay.ts` | `formatDisplayTitle`, `formatDisplayAddress`, `stripRawEmojis`, `parseStructuredDescription`, `formatDescriptionText`, `formatWhatsAppNumber` | Normalisasi Title Case, alamat RT/RW, pembersihan emoji mentah view-layer, & normalisasi link WA `628...`. |
@@ -54,7 +55,7 @@ Mutasi transaksional (checkout, status order, registrasi, buyer login, worker) m
 |---|---|---|
 | `getPublicPaymentSettings` | `-` | Mengembalikan status QRIS, merchant/NMID/payload, `qrisTimeoutMinutes` (default `20`), jam operasional, dan parameter ongkir jarak. |
 | `estimateOrderShipping` | `productIds, destinationPoint?` | Menghitung estimasi ongkir: memakai `calculateDusunShipping` bila vendor punya padukuhan resmi, fallback ke `calculateDistanceShipping` berbasis koordinat. |
-| `createOrder` | `formData, items, totalAmount, shippingFee, customerId?, destinationCoords?, destinationDusun?` | Validasi buka/tutup toko, snapshot finansial & ongkir multi-padukuhan, COD otomatis Round-Robin + WA lengkap alamat jemput lapak, QRIS menunggu verifikasi Admin, dan mengembalikan `buyerSessionToken` untuk auto-login riwayat pembeli. |
+| `createOrder` | `formData, items, totalAmount, shippingFee, customerId?, destinationCoords?, destinationDusun?` | Validasi buka/tutup toko & stok produk (`stock > 0`, kecukupan qty), snapshot finansial & ongkir multi-padukuhan, COD otomatis Round-Robin + WA lengkap alamat jemput lapak, QRIS menunggu verifikasi Admin, dan mengembalikan `buyerSessionToken` untuk auto-login riwayat pembeli. |
 | `updateOrderStatus` | `orderNumber, newStatus, note?, courierId?, courierPhoneParam?, actionGuard?` | Validasi token `?k=...`, kelola terima/tolak kurir, alur 1-link `Ambil & Mulai Antar` (`delivering` — sekaligus menandai `order_items.picked_up_at` sebagai batas tutup pembatalan penjual), pengurangan stok saat `completed`, dan broadcast WA. |
 | `getOrderPaymentStatus` | `orderNumber` | Mengecek `status` dan `paymentStatus` real-time (dipakai polling checkout & `TrackQrisPaymentBox`). |
 | `getOrderPickupDetails` | `orderNumber` | Mengambil kelompok titik penjemputan penjual (nama toko, alamat, WA, koordinat `lat`/`lng`, daftar barang). |
@@ -93,7 +94,7 @@ Mutasi transaksional (checkout, status order, registrasi, buyer login, worker) m
 ### F. Warga, Pembeli & Ulasan (`/track` — `customer.ts`, `buyer.ts`, `buyer-order.ts`, `reviews.ts`)
 - `getOrCreateCustomer`, `getCustomerById`
 - `loginBuyer(phone, pin)`, `verifyBuyerSession(phone, token)`, `getBuyerOrders(phone)` *(semuanya mendukung `getPhoneLookupVariants`, snapshot nama, & identitas kurir terkonfirmasi)*, `changeBuyerPin`.
-- `completeOrder`.
+- `completeOrder`: Validasi kepemilikan sesi pembeli, guard transisi `evaluateProductOrderTransition` (`role: 'buyer'`, mewajibkan `delivering`/`delivered` untuk pesanan produk), dan penyelesaian order.
 - `submitOrderReviews`, `getVendorPublicReviews`: Simpan rating 1–5 & komentar untuk toko/kurir setelah `completed`, lalu perbarui agregat `ratingAvg`/`ratingCount`.
 
 ---

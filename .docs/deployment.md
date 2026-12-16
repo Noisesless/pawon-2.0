@@ -1,7 +1,7 @@
 # Panduan & Strategi Deployment PAWON
 
 **Pasar Warga Pondokrejo — Target Server, Environment, Worker SOP & Prosedur Rollback**
-*Terakhir disinkronkan: 2026-12-16 (Tabel `activity_logs`, auto-WebP `imageOptimizer`, `hero.webp`, & verifikasi go-live selesai)*
+*Terakhir disinkronkan: 2026-12-16 (Hardening Nginx `proxy_hide_header`, `.npmrc` `ignore-scripts`, & deploy `25f1b35`)*
 
 ---
 
@@ -79,7 +79,8 @@ Token dibaca dari DB lebih dulu, lalu jatuh ke `FONNTE_TOKEN` env ([`resolveFonn
   Kolom `picked_up_at` dipakai sebagai batas tutup pembatalan penjual; order yang sudah `delivering`/`delivered`/`completed` sebaiknya di-backfill agar pembatalan lama tetap tertutup.
 - [ ] Hanya 1 instance PM2 (`pawon-app`) aktif agar worker tidak mengirim WA ganda.
 - [ ] `TZ=Asia/Jakarta` terpasang di environment server (PM2 `ecosystem.config.js` / env CloudPanel) agar jam produksi sama dengan jam dev.
-- [x] `npx tsc --noEmit`, `npx vitest run` (**22 berkas / 101 uji unit**), dan `npm run build` lulus 100%.
+- [x] `npx tsc --noEmit`, `npx vitest run` (**22 berkas / 105 uji unit**), dan `npm run build` lulus 100%.
+- [x] Hardening server produksi: `.npmrc` (`ignore-scripts=true`), backup `.env.local.bak-*` dipindah ke `/home/pondokrejo-pawon/env-backups/` (`chmod 600`/`700`), & Nginx memakai `proxy_hide_header` untuk mencegah duplikasi header `X-Frame-Options` / `X-Content-Type-Options` / `Referrer-Policy`.
 - [x] Pengujian go-live selesai (skenario QRIS dinamis, COD >Rp100.000 / dana talangan, reset buku kas, & pemulihan `sopCourierTimeoutMinutes`). Jangan pernah menimpa, me-reset, atau menghapus tabel database MariaDB produksi yang sedang berjalan.
 - [x] Di `/admin` tab **Pengaturan & QRIS**, **Timeout QRIS (Menit)** (`20`), **Respons Kurir (Menit)** (dikembalikan untuk go-live), **Selesai Otomatis `delivered` (Jam)** (`2`), **Estimasi Penyiapan/Pengiriman (Menit)** (`15`/`20`), tarif ongkir, dan **QRIS Statis resmi** sudah sesuai kebutuhan operasional. Biarkan **Log WhatsApp ke Admin** dalam posisi **Nonaktif** (hemat kuota); aktifkan sementara hanya saat butuh audit penuh. Gunakan tombol header **Tutup Serentak PAWON** bila ingin menghentikan sementara order baru.
 

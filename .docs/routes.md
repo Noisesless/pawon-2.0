@@ -1,7 +1,7 @@
 # Peta Rute & Middleware PAWON
 
 **Pasar Warga Pondokrejo — Navigasi Halaman, API, & Device Routing**
-*Terakhir disinkronkan: 2026-12-16 (`RelatedProductsMarquee`, `/admin` Log Aktivitas, & optimasi `hero.webp`)*
+*Terakhir disinkronkan: 2026-12-16 (Filter `stock > 0`, `ImageCropModal` 1:1, & guard penyelesaian order pembeli)*
 
 ---
 
@@ -10,23 +10,23 @@
 ### A. Desktop & Universal Views
 | Route Path | File Path | Fungsi & Fitur Utama | Auth / Peran | Status |
 |---|---|---|---|---|
-| `/` | `src/app/page.tsx` | Beranda etalase toko buka (`isOpen != false`), `force-dynamic`, kategori aktif (`prefetch={false}`), Paling Laris dinamis, banner Out of Service | Publik | STABLE |
-| `/admin` | `src/app/admin/page.tsx` | Pusat Kendali Admin 8-Tab + tombol 1-klik **Tutup Serentak PAWON**, moderasi Ulasan, setting ETA, & viewer **Log Aktivitas** (`activity_logs`) | PIN Admin (Sesi 14 hari) | STABLE |
+| `/` | `src/app/page.tsx` | Beranda etalase toko buka & produk berstok (`isOpen != false`, `stock > 0`), `force-dynamic`, kategori aktif (`prefetch={false}`), Paling Laris dinamis, banner Out of Service | Publik | STABLE |
+| `/admin` | `src/app/admin/page.tsx` | Pusat Kendali Admin 8-Tab + tombol 1-klik **Tutup Serentak PAWON**, crop foto produk `1:1`, peringatan selesai tanpa kurir, moderasi Ulasan, setting ETA, & viewer **Log Aktivitas** (`activity_logs`) | PIN Admin (Sesi 14 hari) | STABLE |
 | `/cart` | `src/app/cart/page.tsx` | Keranjang belanja warga, estimasi ongkir, & pengaman blokir Checkout saat PAWON tutup (`PwaInstallToast` tersembunyi) | Publik | STABLE |
 | `/categories` | `src/app/categories/page.tsx` | Katalog kategori produk & jasa aktif (`force-dynamic`, `prefetch={false}`, `loading.tsx` skeleton) | Publik | STABLE |
-| `/checkout` | `src/app/checkout/page.tsx` | Form Alamat & Patokan Rumah, COD / Dynamic QRIS terkunci sebelum `paid`, auto-simpan sesi pembeli | Publik / Warga | STABLE |
+| `/checkout` | `src/app/checkout/page.tsx` | Form Alamat & Patokan Rumah, validasi stok produk `> 0`, COD / Dynamic QRIS terkunci sebelum `paid`, auto-simpan sesi pembeli | Publik / Warga | STABLE |
 | `/info`, `/info/[slug]` | `src/app/info/...` | Kabar & panduan Kalurahan Pondokrejo | Publik | STABLE |
 | `/inkubator`, `/inkubator/[slug]` | `src/app/inkubator/...` | Layanan pendampingan Inkubator Bisnis UMKM | Publik | STABLE |
 | `/kurir` | `src/app/kurir/page.tsx` | Portal Kurir: Latar login `/hero.jpg`, tugas aktif (lokasi jemput + WA pembeli terformat `628...`), riwayat transaksi hari ini, kas awal & upah, tombol **Beranda** | Kurir WA + PIN (Sesi 14 hari) | STABLE |
-| `/lapak` | `src/app/lapak/page.tsx` | Portal Penjual: Latar login `/hero.jpg`, pesanan masuk (dengan catatan per item, **tombol "Batalkan Item Saya"** untuk order multi-toko), riwayat transaksi hari ini, manajemen produk/jasa (Force Delete snapshot), GPS lapak, tombol **Beranda** | Penjual WA + PIN (Sesi 14 hari) | STABLE |
+| `/lapak` | `src/app/lapak/page.tsx` | Portal Penjual: Latar login `/hero.jpg`, pesanan masuk (dengan catatan per item, **tombol "Batalkan Item Saya"** untuk order multi-toko), riwayat transaksi hari ini, manajemen produk/jasa (`ImageCropModal` `1:1`, Force Delete snapshot), GPS lapak, tombol **Beranda** | Penjual WA + PIN (Sesi 14 hari) | STABLE |
 | `/manual/admin`, `/manual/kurir`, `/manual/pembeli`, `/manual/penjual` | `src/app/manual/*/page.tsx` | Buku panduan operasional responsif mobile (`360px`+) & desktop | Sesuai peran | STABLE |
 | `/order/[orderNumber]/action` | `src/app/order/[orderNumber]/action/page.tsx` | Eksekusi Magic Link aksi pesanan via WhatsApp (token `?k=`) | HMAC Token | STABLE |
-| `/products`, `/product/[slug]` | `src/app/product...` | Katalog (`force-dynamic`, `loading.tsx` skeleton, pencarian contains `%keyword%`, filter kategori `prefetch={false}`) & detail produk UMKM + marquee **Produk Sejenis & Terlaris** (`RelatedProductsMarquee`, `PwaInstallToast` tersembunyi) | Publik | STABLE |
+| `/products`, `/product/[slug]` | `src/app/product...` | Katalog (`stock > 0`, `force-dynamic`, `loading.tsx` skeleton, pencarian contains `%keyword%`, filter kategori `prefetch={false}`) & detail produk UMKM + tombol `Stok Habis` nonaktif saat `stock <= 0` + marquee **Produk Sejenis & Terlaris** (`RelatedProductsMarquee`, `PwaInstallToast` tersembunyi) | Publik | STABLE |
 | `/register-courier`, `/register-vendor` | `src/app/register-...` | Registrasi mitra kurir & lapak UMKM baru | Publik | STABLE |
 | `/services`, `/service/[slug]` | `src/app/service...` | Katalog & detail layanan jasa warga | Publik | STABLE |
 | `/studio/[[...tool]]` | ~~`src/app/studio/[[...tool]]/page.tsx`~~ | *(dihapus — Fase 4)* Embedded Sanity Studio CMS; admin kini via `/admin` | — | REMOVED |
 | `/track` | `src/app/track/page.tsx` | Lacak ID order + Dasbor Riwayat Pembeli (auto-login 14 hari dari checkout atau WA + PIN), tombol **Beranda** | Publik / Warga | STABLE |
-| `/track/[orderNumber]` | `src/app/track/[orderNumber]/page.tsx` | Detail, estimasi waktu WIB (`OrderEtaBanner`), kartu QRIS (`TrackQrisPaymentBox`), info & bintang kurir, & form ulasan | Publik | STABLE |
+| `/track/[orderNumber]` | `src/app/track/[orderNumber]/page.tsx` | Detail, estimasi waktu WIB (`OrderEtaBanner`), kartu QRIS (`TrackQrisPaymentBox`), info & bintang kurir, guard tombol selesai pembeli (`delivering`/`delivered` untuk produk), & form ulasan | Publik | STABLE |
 | `/vendors`, `/vendor/[slug]` | `src/app/vendor...` | Direktori toko buka, profil UMKM, rating bintang, & daftar ulasan warga | Publik | STABLE |
 
 ### B. Dedicated Mobile Views (`/mobile/*`)

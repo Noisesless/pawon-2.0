@@ -1,7 +1,7 @@
 # Graf Dependensi & Analisis Dampak
 
 **Pasar Warga Pondokrejo — Peta Ketergantungan Modul & Komponen**
-*Terakhir disinkronkan: 2026-12-16 (`imageOptimizer.ts`, `activityLogger.ts`, `RelatedProductsMarquee.tsx`, `hero.webp`; 22 berkas / 101 unit test)*
+*Terakhir disinkronkan: 2026-12-16 (`orderStatus.ts`, `ImageCropModal.tsx`, & filter `stock > 0`; 22 berkas / 105 unit test)*
 
 ---
 
@@ -13,7 +13,7 @@
 | `src/db/schema.ts` | Drizzle Schema (18 tabel) | Perubahan kolom memengaruhi seluruh query Drizzle, `db/init.sql`, dan seeder (termasuk `activity_logs` & `courier_settlements.legacy_id` UNIQUE). |
 | `src/db/orderRepository.ts` | Write-path SQL + CAS | Semua mutasi order, kurir, settlement, dan worker bergantung pada guard status/claim atomik di sini. |
 | `src/db/index.ts` | Driver & Pool MySQL (`mysql2`) | Konfigurasi `DB_TIMEZONE='Z'`, `enableKeepAlive`, `idleTimeout: 30000`, `maxIdle: 4` untuk mencegah `ECONNRESET`. |
-| `src/db/queries.ts` | Read-path SQL (`getAppSettings`, katalog) | Konfigurasi aplikasi & etalase publik; pencarian `buildSearchLikePattern` (`%keyword%`) & `withDbRetry`. |
+| `src/db/queries.ts` | Read-path SQL (`getAppSettings`, katalog) | Konfigurasi aplikasi & etalase publik (`gt(products.stock, 0)` + `isOpen`); pencarian `buildSearchLikePattern` (`%keyword%`) & `withDbRetry`. |
 | `src/lib/whatsapp.ts` | Notification Formatter & Fonnte Client | Format pesan WA multi-channel bebas emoji & alamat jemput penjual ke `https://api.fonnte.com/send`, plus `sendAdminLogNotification` (gate kuota log admin via `is_admin_wa_log_enabled`). (Dipindah dari `src/sanity/lib/whatsapp.ts` — Fase 4.) |
 | `src/context/CartContext.tsx` | Global State Management | State keranjang (`localStorage`), sanitasi `sanitizeStoredCart` (tahan payload korup/era Sanity), & estimasi ongkir. |
 | ~~`src/sanity/lib/client.ts` & `live.ts`~~ | *(dihapus — Fase 4)* Sanity Client & No-Store Fetch | Tidak lagi dipakai; seluruh read/write via Drizzle. |
@@ -27,7 +27,7 @@
 | File Path | Depends On | Used By | Impact | Catatan Khusus |
 |---|---|---|---|---|
 | `src/middleware.ts` | Next.js Engine, UA Regex | Seluruh HTTP request | **Tinggi** | Rewrite mobile (`/mobile/*`) & pengecualian `/admin`, `/lapak`, `/kurir`, `sw.js`, `manifest.json`. |
-| `src/app/actions/order.ts` | `whatsapp.ts`, `qrisEngine.ts`, `courierFinanceEngine.ts`, `courierAssigner.ts`, `actionToken.ts`, `shippingCalculator.ts`, `operatingHours.ts`, `queries.ts` | `/checkout`, `/mobile/checkout`, `/track/[orderNumber]`, `/order/action` | **Tinggi** | Checkout COD/QRIS, auto-issue `buyerSessionToken`, estimasi ongkir jarak, snapshot finansial, & transisi order. |
+| `src/app/actions/order.ts` | `whatsapp.ts`, `qrisEngine.ts`, `courierFinanceEngine.ts`, `courierAssigner.ts`, `actionToken.ts`, `shippingCalculator.ts`, `operatingHours.ts`, `orderStatus.ts`, `queries.ts` | `/checkout`, `/mobile/checkout`, `/track/[orderNumber]`, `/order/action` | **Tinggi** | Checkout COD/QRIS (validasi toko buka & stok `> 0`), auto-issue `buyerSessionToken`, estimasi ongkir jarak, snapshot finansial, & transisi order (`evaluateProductOrderTransition`). |
 | `src/app/actions/admin.ts` | `orderSopEngine.ts`, `courierFinanceEngine.ts`, `qrisEngine.ts`, `actionToken.ts` | `/admin` (8 tab), `vendor-products.ts`, `vendor-services.ts` | **Tinggi** | Auth Admin, Zero-Draft CRUD semua entitas, `adminDeleteDocument` Force Snapshot, rekonsiliasi kas, SOP trigger. |
 | `src/app/actions/buyer.ts` | `actionToken.ts` | `/track`, `/mobile/track` | **Sedang** | Auto-restore `pawon_buyer_session`, lookup multi-varian nomor HP, riwayat order + snapshot nama. |
 | `src/lib/qrisEngine.ts` | Pure TS | `DynamicQrisCard.tsx`, `order.ts`, `admin.ts`, `appSettingsType.ts` | **Tinggi** | Parser TLV EMVCo, validasi CRC-16, injeksi Tag 54 nominal terkunci. |
@@ -48,7 +48,9 @@
 | `src/lib/bestSellers.ts` & `formatDisplay.ts` | Pure TS (`types`) | `page.tsx`, `mobile/page.tsx`, `product/[...slug]`, `mobile/product/[...slug]`, `RelatedProductsMarquee.tsx`, `vendors/*`, `vendor/*`, `service/*`, `track/*`, `CourierDashboard.tsx` | **Sedang** | Ranking Paling Laris (`computeDynamicBestSellers`), produk sejenis berjalan (`computeRelatedBestSellers`), & normalisasi Title Case, alamat RT/RW, bebas emoji UI, dan `wa.me` `628...`. |
 | `src/lib/imageOptimizer.ts` | `sharp` | `actions/admin.ts`, `actions/vendor.ts`, `actions/vendor-products.ts` | **Sedang** | Validasi & konversi otomatis seluruh gambar unggahan ke `.webp` (maks `1200px`, q82; GIF animasi dipertahankan). |
 | `src/lib/activityLogger.ts` | `db/schema.ts`, `next/headers` | `actions/admin.ts`, `actions/order.ts`, `actions/vendor-portal.ts`, `actions/courier-portal.ts`, `orderSopEngine.ts`, `AdminSettingsQrisTab.tsx` | **Sedang** | Pencatatan audit trail IP, User-Agent, & metadata tersanitasi ke `activity_logs` (retensi 90 hari). |
-| `src/components/RelatedProductsMarquee.tsx` | `lucide-react`, `img.ts`, `formatDisplay.ts`, `globals.css` | `/product/[...slug]`, `/mobile/product/[...slug]` | **Rendah** | Marquee horizontal produk sejenis & terlaris (jeda hover/sentuh, kompak untuk desktop & mobile). |
+| `src/components/RelatedProductsMarquee.tsx` | `lucide-react`, `img.ts`, `formatDisplay.ts`, `globals.css` | `/product/[...slug]`, `/mobile/product/[...slug]` | **Rendah** | Marquee horizontal produk sejenis & terlaris (`aspect-square`, jeda hover/sentuh, kompak untuk desktop & mobile). |
+| `src/components/ImageCropModal.tsx` | Pure `<canvas>` + `lucide-react` | `VendorProductManager.tsx`, `AdminCatalogTab.tsx`, `productionBugFixes.test.ts` | **Rendah** | Pemotong foto produk rasio `1:1` (`1000×1000`, geser & zoom sentuh/mouse) sebelum dikirim ke `imageOptimizer.ts`. |
+| `src/lib/orderStatus.ts` | Pure TS | `order.ts`, `buyer-order.ts`, `/track/[orderNumber]`, `/mobile/track/[orderNumber]`, `productionBugFixes.test.ts` | **Tinggi** | Validasi transisi maju status order & guard `canBuyerCompleteOrder` (pembeli hanya bisa konfirmasi selesai saat `delivering`/`delivered` untuk produk). |
 
 ---
 
@@ -62,5 +64,5 @@
 - `src/lib/dbRetry.ts` (pure TS helper retry koneksi SQL transien `ECONNRESET`/`PROTOCOL_CONNECTION_LOST`)
 - `src/lib/chunkRecovery.ts`, `src/components/AppErrorFallback.tsx`, `src/app/{error,global-error}.tsx` (pemulihan chunk skew pasca-deploy)
 - `src/components/CatalogSkeleton.tsx`, `src/app/{products,categories}/loading.tsx`, `src/app/mobile/{products,categories}/loading.tsx`
-- `src/__tests__/*.test.ts`, `src/app/actions/order.test.ts`, `src/components/Cart/AddToCartButton.test.tsx`, `src/components/PwaInstallToast.test.tsx`, `src/components/InstallGuideDialog.test.tsx` (22 berkas unit / 101 test Vitest)
+- `src/__tests__/*.test.ts`, `src/app/actions/order.test.ts`, `src/components/Cart/AddToCartButton.test.tsx`, `src/components/PwaInstallToast.test.tsx`, `src/components/InstallGuideDialog.test.tsx` (22 berkas unit / 105 test Vitest)
 - `src/__tests__/*.e2e.ts` (2 berkas / 21 test, dijalankan terpisah via `npm run test:e2e`)
