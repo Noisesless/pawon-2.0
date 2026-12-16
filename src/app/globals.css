@@ -86,6 +86,31 @@ body {
   -webkit-text-fill-color: transparent;
 }
 
+@keyframes pawon-marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-pawon-marquee {
+  animation: pawon-marquee 32s linear infinite;
+  will-change: transform;
+}
+
+.hover-pause-marquee:hover .animate-pawon-marquee,
+.hover-pause-marquee:active .animate-pawon-marquee {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pawon-marquee {
+    animation: none;
+  }
+}
+
 @media print {
   html,
   body {

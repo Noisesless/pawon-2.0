@@ -1,8 +1,14 @@
 import { describe, it, expect } from 'vitest'
-import { computeDynamicBestSellers } from '@/lib/bestSellers'
+import { computeDynamicBestSellers, computeRelatedBestSellers } from '@/lib/bestSellers'
 import { Product } from '@/types'
 
-const makeProd = (id: string, name: string, isOpen = true, isBestSeller = false): Product => ({
+const makeProd = (
+  id: string,
+  name: string,
+  isOpen = true,
+  isBestSeller = false,
+  catSlug?: string
+): Product => ({
   _id: id,
   name,
   slug: id,
@@ -10,6 +16,7 @@ const makeProd = (id: string, name: string, isOpen = true, isBestSeller = false)
   stock: 10,
   image: {} as any,
   isBestSeller,
+  categories: catSlug ? [{ _id: catSlug, name: catSlug, slug: catSlug }] : [],
   vendor: {
     _id: `v-${id}`,
     name: `Toko ${id}`,
@@ -36,5 +43,25 @@ describe('computeDynamicBestSellers', () => {
 
     const result = computeDynamicBestSellers(products, orders, 8)
     expect(result.map((p) => p._id)).toEqual(['p2', 'p1', 'p4'])
+  })
+})
+
+describe('computeRelatedBestSellers', () => {
+  it('prioritizes same-category best sellers first, excludes self & closed shops, and fills with other best sellers', () => {
+    const current = makeProd('p0', 'Siomay Ayam', true, false, 'kuliner')
+    const products = [
+      current,
+      makeProd('p1', 'Batagor', true, false, 'kuliner'),
+      makeProd('p2', 'Pentol Kuah', true, true, 'kuliner'),
+      makeProd('p3', 'Batik Tutup', false, true, 'kuliner'),
+      makeProd('p4', 'Kopi Bubuk', true, true, 'minuman'),
+    ]
+    const orders = [
+      { items: [{ productId: 'p4', quantity: 10 }] },
+      { items: [{ productId: 'p1', quantity: 3 }] },
+    ]
+
+    const result = computeRelatedBestSellers(current, products, orders, 4)
+    expect(result.map((p) => p._id)).toEqual(['p1', 'p2', 'p4'])
   })
 })

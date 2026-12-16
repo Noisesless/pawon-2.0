@@ -1,5 +1,7 @@
-import { getProductBySlug } from "@/db/queries";
+import { getProductBySlug, getProducts, getOrderProductFrequency } from "@/db/queries";
 import { urlFor } from "@/lib/img";
+import { computeRelatedBestSellers } from "@/lib/bestSellers";
+import RelatedProductsMarquee from "@/components/RelatedProductsMarquee";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -22,11 +24,18 @@ interface Props {
 export default async function MobileProductPage({ params }: Props) {
   const { slug: slugSegments } = await params;
   const slug = normalizeSlugSegments(slugSegments);
-  const product = (await getProductBySlug(slug)) as Product | null;
+  const [rawProduct, allProducts, freqRows] = await Promise.all([
+    getProductBySlug(slug),
+    getProducts(),
+    getOrderProductFrequency(),
+  ]);
+  const product = rawProduct as Product | null;
 
   if (!product) {
     notFound();
   }
+
+  const relatedProducts = computeRelatedBestSellers(product, allProducts, freqRows, 8);
 
   const displayProductName = formatDisplayTitle(product.name);
   const displayVendorName = formatDisplayTitle(product.vendor?.name || "UMKM Pondokrejo");
@@ -115,6 +124,10 @@ export default async function MobileProductPage({ params }: Props) {
           </div>
           <div className="absolute top-0 right-0 w-24 h-24 bg-red-500/10 blur-xl rounded-full -mr-12 -mt-12"></div>
         </div>
+      </div>
+
+      <div className="px-4">
+        <RelatedProductsMarquee products={relatedProducts} />
       </div>
 
       {/* Fixed Bottom Actions */}

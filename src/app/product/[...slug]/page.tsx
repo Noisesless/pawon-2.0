@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
-import { getProductBySlug } from "@/db/queries";
+import { getProductBySlug, getProducts, getOrderProductFrequency } from "@/db/queries";
 import { urlFor } from "@/lib/img";
+import { computeRelatedBestSellers } from "@/lib/bestSellers";
+import RelatedProductsMarquee from "@/components/RelatedProductsMarquee";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -60,11 +62,18 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ProductPage({ params }: Props) {
   const { slug: slugSegments } = await params;
   const slug = normalizeSlugSegments(slugSegments);
-  const product = (await getProductBySlug(slug)) as Product | null;
+  const [rawProduct, allProducts, freqRows] = await Promise.all([
+    getProductBySlug(slug),
+    getProducts(),
+    getOrderProductFrequency(),
+  ]);
+  const product = rawProduct as Product | null;
 
   if (!product) {
     notFound();
   }
+
+  const relatedProducts = computeRelatedBestSellers(product, allProducts, freqRows, 8);
 
   const displayProductName = formatDisplayTitle(product.name);
   const displayVendorName = formatDisplayTitle(product.vendor?.name || "UMKM Pondokrejo");
@@ -191,6 +200,8 @@ export default async function ProductPage({ params }: Props) {
           </div>
         </div>
       </div>
+
+      <RelatedProductsMarquee products={relatedProducts} />
     </div>
   );
 }

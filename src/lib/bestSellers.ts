@@ -65,3 +65,55 @@ export function computeDynamicBestSellers(
 
   return [...ordered, ...fallbackBest].slice(0, limit)
 }
+
+/**
+ * Mengambil produk terkait di halaman detail produk:
+ * prioritaskan produk berkategori sama yang paling laris, lalu lengkapi dengan
+ * produk terlaris lain dari toko yang sedang buka hingga `limit`.
+ */
+export function computeRelatedBestSellers(
+  currentProduct: Product,
+  allProducts: Product[],
+  orders: OrderFrequencyRow[],
+  limit: number = 8
+): Product[] {
+  const currentId = String(currentProduct._id).replace(/^drafts\./, '')
+  const currentCatKeys = new Set(
+    (currentProduct.categories || [])
+      .flatMap((c) => [c?._id, c?.slug])
+      .filter((v): v is string => Boolean(v))
+      .map((v) => String(v).toLowerCase())
+  )
+
+  const candidates = (allProducts || []).filter(
+    (p) =>
+      p &&
+      String(p._id).replace(/^drafts\./, '') !== currentId &&
+      p.vendor?.isOpen !== false
+  )
+
+  const ranked = computeDynamicBestSellers(candidates, orders, candidates.length)
+  const rankedIds = new Set(ranked.map((p) => String(p._id).replace(/^drafts\./, '')))
+  const orderedPool = [
+    ...ranked,
+    ...candidates.filter((p) => !rankedIds.has(String(p._id).replace(/^drafts\./, ''))),
+  ]
+
+  const sameCategory: Product[] = []
+  const others: Product[] = []
+
+  for (const p of orderedPool) {
+    const sharesCat =
+      currentCatKeys.size > 0 &&
+      (p.categories || []).some((c) => {
+        const idMatch = c?._id && currentCatKeys.has(String(c._id).toLowerCase())
+        const slugMatch = c?.slug && currentCatKeys.has(String(c.slug).toLowerCase())
+        return Boolean(idMatch || slugMatch)
+      })
+
+    if (sharesCat) sameCategory.push(p)
+    else others.push(p)
+  }
+
+  return [...sameCategory, ...others].slice(0, limit)
+}
