@@ -62,9 +62,8 @@ export default function BuyerManualPage() {
                   Buka ikon keranjang di pojok kanan atas lalu tekan <strong>Checkout</strong>. Isi Nama
                   Lengkap, Nomor WhatsApp aktif, serta{' '}
                   <strong>Alamat Lengkap dan Ciri-Ciri / Patokan Rumah</strong> (misal: warna pagar, dekat
-                  masjid/gang) agar kurir cepat menemukan rumah Anda. Ongkos kirim mulai{' '}
-                  <strong>Rp4.000</strong> per padukuhan, dan harga produk di etalase sudah termasuk
-                  kontribusi layanan Kalurahan.
+                  masjid/gang) agar kurir cepat menemukan rumah Anda. Ongkos kirim flat desa{' '}
+                  <strong>Rp6.000</strong> per pesanan.
                 </p>
               </div>
               <div className="bg-slate-50 p-4 sm:p-6 rounded-2xl sm:rounded-3xl">

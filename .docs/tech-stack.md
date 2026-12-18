@@ -1,7 +1,7 @@
 # Inventaris Tech Stack & Dependensi PAWON
 
 **Pasar Warga Pondokrejo — Package Inventory, Lockfile Integrity, & Runtime Baseline**
-*Terakhir disinkronkan: 2026-12-18 (Skema harga `4000/4000/0/1500`, `order_items.seller_price`, `DynamicQrisCard` iOS/Mobile, & 112 uji unit)*
+*Terakhir disinkronkan: 2026-12-18 (Skema Opsi A `6000/4000/2000/0`, `order_items.seller_price`, `DynamicQrisCard` iOS/Mobile, & 113 uji unit)*
 
 ---
 
@@ -42,7 +42,7 @@
 
 | Paket | Versi (`package.json`) | Fungsi Utama |
 |---|---|---|
-| `vitest` | `^4.1.6` | Test runner unit & contract test (`npx vitest run` — **23 berkas, 112 uji unit** + `test:e2e` 2 berkas / 21 uji) |
+| `vitest` | `^4.1.6` | Test runner unit & contract test (`npx vitest run` — **23 berkas, 113 uji unit** + `test:e2e` 2 berkas / 21 uji) |
 | `@testing-library/react` | `^16.3.2` | Uji komponen UI (`AddToCartButton.test.tsx`, `PwaInstallToast.test.tsx`, `InstallGuideDialog.test.tsx`, `DynamicQrisCard.test.tsx`) |
 | `@testing-library/jest-dom` | `^6.9.1` | Assertion DOM untuk Vitest |
 | `@testing-library/user-event` | `^14.6.1` | Simulasi interaksi pengguna pada komponen React |
@@ -65,9 +65,9 @@ Mengikuti prinsip *Inline-First*, logika domain inti dibangun tanpa library ekst
 - **Crop Tool `1:1` & Optimasi Upload WebP**: `src/components/ImageCropModal.tsx` (`computeSquareCropGeometry` HTML5 `<canvas>` 1000×1000 tanpa library crop eksternal) + `src/lib/imageOptimizer.ts` (`optimizeUploadedImage` validasi `5 MB` + MIME, konversi `.webp` q82 maks `1200px`).
 - **Storefront Display Formatter & Phone Normalizer**: `src/lib/formatDisplay.ts` (kapitalisasi Title Case, format alamat desa/RT-RW, pembersih emoji mentah, parser bullet checklist, & normalisasi WA client-safe `628...`).
 - **Courier Round-Robin & Guard**: `src/lib/courierAssigner.ts` (`pickNextRoundRobinCourier` & `isCourierConfirmedForOrder`) + klaim atomik SQL `pickNextRoundRobinCourierSql` (CAS `last_assigned_at`).
-- **Courier Float, Settlement & Fee Kalurahan**: `src/lib/courierFinanceEngine.ts` (`toStorefrontProductPrice`, ongkir default `4.000` 100% kurir, fee item `1.500`, isolasi `sellerPrice`, pembukuan `16:00 WIB`, dana talangan) + `src/lib/courierSettlementSync.ts` (sinkronisasi SQL: rekap harian `legacy_id` unik & blokir `48 jam`).
+- **Courier Float, Settlement & Fee Kalurahan**: `src/lib/courierFinanceEngine.ts` (`toStorefrontProductPrice`, ongkir default `6.000` = `4.000` kurir + `2.000` kas Kalurahan, fee item default `0`, `sellerPrice` kompatibel historis, pembukuan `16:00 WIB`, dana talangan) + `src/lib/courierSettlementSync.ts` (sinkronisasi SQL: rekap harian `legacy_id` unik & blokir `48 jam`).
 - **Layer Data SQL & Keepalive**: `src/db/schema.ts` (18 tabel, incl. `order_items.seller_price` & `app_settings.kalurahan_item_fee`), `src/db/queries.ts` (read + `getStorefrontItemFee` + filter `stock > 0` + `buildSearchLikePattern`), `src/db/orderRepository.ts` (write + CAS), `src/db/index.ts` (pool `mysql2` `idleTimeout: 30000`, `enableKeepAlive: true`, `DB_TIMEZONE='Z'`), & `src/lib/dbRetry.ts` (retry 1x error soket transien).
-- **Kategori, PWA & Pemulihan Pasca-Deploy**: `src/lib/categories.ts`, `src/lib/pwaInstall.ts` (`detectPwaInstallPlatform`, `shouldHidePwaToast`), `src/lib/chunkRecovery.ts` (`isChunkLoadError`, `tryAutoRecoverChunkError`), `src/lib/shippingCalculator.ts` (`4.000 × N` padukuhan), `src/lib/operatingHours.ts`.
+- **Kategori, PWA & Pemulihan Pasca-Deploy**: `src/lib/categories.ts`, `src/lib/pwaInstall.ts` (`detectPwaInstallPlatform`, `shouldHidePwaToast`), `src/lib/chunkRecovery.ts` (`isChunkLoadError`, `tryAutoRecoverChunkError`), `src/lib/shippingCalculator.ts` (`6.000 × N` padukuhan), `src/lib/operatingHours.ts`.
 - **Order ETA, Dynamic Best Sellers & Related Marquee**: `src/lib/orderEta.ts` (estimasi waktu siapkan/kirim WIB), `src/lib/bestSellers.ts` (`computeDynamicBestSellers` + `computeRelatedBestSellers` dengan filter `stock > 0`).
 
 ---

@@ -1,7 +1,7 @@
 # Tinjauan Kualitas Kode & Analisis Deprecation
 
 **Pasar Warga Pondokrejo — Evaluasi Arsitektur Next.js 16, Testing, & Sanity**
-*Terakhir disinkronkan: 2026-12-18 (23 berkas / 112 unit + 21 E2E; skema ongkir `4.000` + fee item `1.500`, isolasi `seller_price`, & simpan QRIS PNG iOS/Mobile — terverifikasi lokal)*
+*Terakhir disinkronkan: 2026-12-18 (23 berkas / 113 unit + 21 E2E; skema Opsi A ongkir `6.000` = `4.000` + `2.000` kas Kalurahan, `kalurahanItemFee = 0` default, & simpan QRIS PNG iOS/Mobile — terverifikasi lokal)*
 
 ---
 
@@ -13,7 +13,7 @@
 | **Server-First Architecture** | Baik | Pemisahan tegas antara Server Components, Client Components, dan Server Actions (`src/app/actions/*`). |
 | **Admin & Vendor Zero-Draft** | Baik | CRUD Admin (`/admin`) dan hapus katalog Penjual (`/lapak`) menjaga integritas transaksi lewat `*NameSnapshot`. |
 | **Dynamic QRIS, Shipping & SOP** | Teruji | Logika TLV EMVCo (`qrisEngine.ts`), klasifikasi SLA & QRIS timeout (`orderSopEngine.ts`), serta `shippingCalculator.ts` dipisahkan sebagai pure functions. |
-| **Automated Testing (Vitest)** | Baik | **23 berkas unit** (**112 test case**) lulus 100% — termasuk `DynamicQrisCard.test.tsx` (strategi simpan/share QRIS iOS `{ files }`, `AbortError`, Android/Desktop `Blob`, WebView), `courierFinance.test.ts` (`4.000 + 1.500/item` COD & QRIS), `partialCancel.test.ts` (isolasi `sellerPrice` vs refund pembeli), `dusunNormalisasi.test.ts` (`4.000 × N` 100% kurir), `order.test.ts` (persistensi `price` vs `sellerPrice`), `activityLogger.test.ts`, `bestSellers.test.ts`, `AddToCartButton.test.tsx`, `PwaInstallToast.test`, `InstallGuideDialog.test`, dan `productionBugFixes`. Ditambah **2 berkas E2E live** (**21 test case**) yang menyentuh DB MariaDB & gateway WA nyata. |
+| **Automated Testing (Vitest)** | Baik | **23 berkas unit** (**113 test case**) lulus 100% — termasuk `DynamicQrisCard.test.tsx` (strategi simpan/share QRIS iOS `{ files }`, `AbortError`, Android/Desktop `Blob`, WebView), `courierFinance.test.ts` (Opsi A `6.000 = 4.000 + 2.000` & kompatibilitas `kalurahanItemFee`), `partialCancel.test.ts` (isolasi `sellerPrice` vs refund pembeli), `dusunNormalisasi.test.ts` (`6.000 × N` = `4.000` kurir + `2.000` kas), `order.test.ts` (persistensi `price` vs `sellerPrice`), `activityLogger.test.ts`, `bestSellers.test.ts`, `AddToCartButton.test.tsx`, `PwaInstallToast.test`, `InstallGuideDialog.test`, dan `productionBugFixes`. Ditambah **2 berkas E2E live** (**21 test case**) yang menyentuh DB MariaDB & gateway WA nyata. |
 | **UI Anti-Slop, Lighthouse & PWA iOS** | Bersih | Pemindaian `src/` mengonfirmasi `0` raw Unicode UI emoji; seluruh ikon memakai `lucide-react`; hero beranda dioptimasi ke `/hero.webp` & kartu produk `aspect-square` selaras dengan `ImageCropModal` `1:1`; marquee produk sejenis (`RelatedProductsMarquee`) kompak & patuh `prefers-reduced-motion`; serta PWA iOS/Android kompatibel penuh (`pawon-v4`, panduan mobile, `error.tsx`/`loading.tsx`). |
 | **Next.js 16 Conventions** | Pantau | Peringatan deprecation non-blocking (`middleware.ts` ➜ `proxy.ts`, `@sanity/image-url` default export, `defineLive` log dev). |
 

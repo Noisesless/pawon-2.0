@@ -279,13 +279,13 @@ export default function AdminSettingsQrisTab({
 
               <div>
                 <label className="block text-xs font-bold text-[var(--vibe-text-sub)] mb-1">
-                  Potongan Kas dari Ongkir (Rp)
+                  Kas Kalurahan per Pesanan (Rp)
                 </label>
                 <input
                   required
                   type="number"
                   min={0}
-                  value={form.kalurahanFeeAmount ?? 0}
+                  value={form.kalurahanFeeAmount ?? 2000}
                   onChange={(e) =>
                     updateForm((prev) => ({
                       ...prev,
@@ -298,13 +298,13 @@ export default function AdminSettingsQrisTab({
 
               <div>
                 <label className="block text-xs font-bold text-[var(--vibe-text-sub)] mb-1">
-                  Kontribusi Kas Kalurahan per Item Produk (Rp)
+                  Tambahan Kas Kalurahan per Item Produk (Rp)
                 </label>
                 <input
                   required
                   type="number"
                   min={0}
-                  value={form.kalurahanItemFee ?? 1500}
+                  value={form.kalurahanItemFee ?? 0}
                   onChange={(e) =>
                     updateForm((prev) => ({
                       ...prev,
@@ -314,7 +314,7 @@ export default function AdminSettingsQrisTab({
                   className="w-full p-3 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
                 />
                 <p className="mt-1 text-[11px] text-[var(--vibe-text-sub)]">
-                  Otomatis ditambahkan ke harga etalase produk (jasa tidak dikenakan).
+                  Biarkan 0 agar harga etalase sama persis dengan harga jual penjual.
                 </p>
               </div>
 

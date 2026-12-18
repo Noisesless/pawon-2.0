@@ -499,7 +499,7 @@ export async function saveAppSettings(data: {
       ? (hasPlus ? `+${normalizedPhone}` : normalizedPhone)
       : '+62895325586281'
 
-    const shippingFeeVal = Math.max(0, Number(data.defaultShippingFee ?? 4000))
+    const shippingFeeVal = Math.max(0, Number(data.defaultShippingFee ?? 6000))
     const commissionVal = Math.max(
       0,
       Number(data.courierCommissionAmount ?? 4000)
@@ -510,7 +510,7 @@ export async function saveAppSettings(data: {
         data.kalurahanFeeAmount ?? Math.max(0, shippingFeeVal - commissionVal)
       )
     )
-    const kalurahanItemVal = Math.max(0, Number(data.kalurahanItemFee ?? 1500))
+    const kalurahanItemVal = Math.max(0, Number(data.kalurahanItemFee ?? 0))
 
     const docToSave: Record<string, unknown> = {
       siteName: data.siteName.trim() || 'PAWON PONDOKREJO',

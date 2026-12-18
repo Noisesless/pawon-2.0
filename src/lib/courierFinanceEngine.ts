@@ -14,7 +14,7 @@ export interface FinanceConfig {
   adminPhone?: string
 }
 
-export const DEFAULT_KALURAHAN_ITEM_FEE = 1500
+export const DEFAULT_KALURAHAN_ITEM_FEE = 0
 
 export function toStorefrontProductPrice(
   sellerPrice: number,
@@ -26,9 +26,9 @@ export function toStorefrontProductPrice(
 }
 
 export const DEFAULT_FINANCE_CONFIG: FinanceConfig = {
-  defaultShippingFee: 4000,
+  defaultShippingFee: 6000,
   courierCommissionAmount: 4000,
-  kalurahanFeeAmount: 0,
+  kalurahanFeeAmount: 2000,
   kalurahanItemFee: DEFAULT_KALURAHAN_ITEM_FEE,
   defaultCourierFloatCash: 100000,
   dailySettlementCutoffHour: 16,

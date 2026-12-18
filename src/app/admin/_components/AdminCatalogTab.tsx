@@ -542,9 +542,6 @@ export default function AdminCatalogTab({
                   }
                   className="w-full p-2.5 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
                 />
-                <p className="mt-1 text-[11px] text-[var(--vibe-text-sub)]">
-                  Harga bersih diterima penjual (etalase otomatis + biaya layanan kalurahan).
-                </p>
               </div>
               <div>
                 <label className="block text-xs font-bold text-[var(--vibe-text-sub)] mb-1">

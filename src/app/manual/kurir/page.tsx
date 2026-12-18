@@ -137,7 +137,7 @@ export default function CourierManualPage() {
                   <ul className="list-disc ml-5 text-slate-600 leading-relaxed text-sm space-y-1.5">
                     <li>
                       <strong>Pesanan COD:</strong> Tagihkan tunai sesuai nominal{' '}
-                      <strong>Total Pembayaran</strong> (harga barang + ongkir mulai Rp4.000) kepada pembeli.
+                      <strong>Total Pembayaran</strong> (harga barang + ongkir Rp6.000) kepada pembeli.
                     </li>
                     <li>
                       <strong>Pesanan QRIS:</strong> Pembeli <strong>tidak perlu ditagih tunai</strong> karena
@@ -175,8 +175,8 @@ export default function CourierManualPage() {
                     menghitung selisihnya.
                   </li>
                   <li>
-                    <strong>Rincian Ongkir Mulai Rp4.000:</strong> <strong>Rp4.000</strong> per padukuhan
-                    menjadi upah penuh kurir; kontribusi kas Kalurahan dihitung terpisah per item produk.
+                    <strong>Rincian Ongkir Rp6.000:</strong> <strong>Rp4.000</strong> menjadi upah kurir dan{' '}
+                    <strong>Rp2.000</strong> masuk kas Kalurahan.
                   </li>
                   <li>
                     <strong>Tutup Buku 16:00 WIB &amp; Batas 48 Jam:</strong> Setiap pukul{' '}

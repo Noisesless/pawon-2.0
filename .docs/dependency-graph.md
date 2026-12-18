@@ -1,7 +1,7 @@
 # Graf Dependensi & Analisis Dampak
 
 **Pasar Warga Pondokrejo — Peta Ketergantungan Modul & Komponen**
-*Terakhir disinkronkan: 2026-12-18 (Skema harga baru `toStorefrontProductPrice`, `seller_price`, ongkir `4000`, & `DynamicQrisCard` iOS/Mobile; 23 berkas / 112 unit test)*
+*Terakhir disinkronkan: 2026-12-18 (Skema Opsi A: `kalurahanItemFee = 0` default, `seller_price` kompatibel historis, ongkir `6000` = `4000` + `2000`, & `DynamicQrisCard` iOS/Mobile; 23 berkas / 113 unit test)*
 
 ---
 
@@ -13,7 +13,7 @@
 | `src/db/schema.ts` | Drizzle Schema (18 tabel) | Perubahan kolom memengaruhi seluruh query Drizzle, `db/init.sql`, dan seeder (termasuk `activity_logs` & `courier_settlements.legacy_id` UNIQUE). |
 | `src/db/orderRepository.ts` | Write-path SQL + CAS | Semua mutasi order, kurir, settlement, dan worker bergantung pada guard status/claim atomik di sini. |
 | `src/db/index.ts` | Driver & Pool MySQL (`mysql2`) | Konfigurasi `DB_TIMEZONE='Z'`, `enableKeepAlive`, `idleTimeout: 30000`, `maxIdle: 4` untuk mencegah `ECONNRESET`. |
-| `src/db/queries.ts` | Read-path SQL (`getAppSettings`, katalog) | Konfigurasi aplikasi (`kalurahanItemFee`, ongkir `4000/4000/0`) & etalase publik (`gt(products.stock, 0)` + `isOpen`); `getStorefrontItemFee` + `toStorefrontProductPrice` pada 5 query produk & offset filter `minPrice`/`maxPrice`; `buildSearchLikePattern` (`%keyword%`) & `withDbRetry`. |
+| `src/db/queries.ts` | Read-path SQL (`getAppSettings`, katalog) | Konfigurasi aplikasi (`kalurahanItemFee` default `0`, ongkir `6000/4000/2000`) & etalase publik (`gt(products.stock, 0)` + `isOpen`); `getStorefrontItemFee` + `toStorefrontProductPrice` pada 5 query produk & offset filter `minPrice`/`maxPrice`; `buildSearchLikePattern` (`%keyword%`) & `withDbRetry`. |
 | `src/lib/whatsapp.ts` | Notification Formatter & Fonnte Client | Format pesan WA multi-channel bebas emoji & alamat jemput penjual ke `https://api.fonnte.com/send`, plus `sendAdminLogNotification` (gate kuota log admin via `is_admin_wa_log_enabled`). (Dipindah dari `src/sanity/lib/whatsapp.ts` — Fase 4.) |
 | `src/context/CartContext.tsx` | Global State Management | State keranjang (`localStorage`), sanitasi `sanitizeStoredCart` (tahan payload korup/era Sanity), & estimasi ongkir. |
 | ~~`src/sanity/lib/client.ts` & `live.ts`~~ | *(dihapus — Fase 4)* Sanity Client & No-Store Fetch | Tidak lagi dipakai; seluruh read/write via Drizzle. |

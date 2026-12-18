@@ -182,7 +182,7 @@ describe('computePartialCancel — ongkir multi-padukuhan', () => {
     expect(r.newCourierCommissionAmount).toBe(4000)
   })
 
-  it('memisahkan sellerPrice, refund pembeli, dan kas kalurahan pada skema ongkir 4.000 + fee item 1.500', () => {
+  it('memisahkan sellerPrice, refund pembeli, dan kas kalurahan bila memakai override fee item 1.500', () => {
     const r = computePartialCancel({
       items: [
         { id: 1, vendorId: '1', quantity: 1, price: 11500, sellerPrice: 10000 },
@@ -193,6 +193,11 @@ describe('computePartialCancel — ongkir multi-padukuhan', () => {
       oldShippingFee: 8000,
       oldTotalAmount: 31000,
       vendorDusuns: DUSUNS,
+      shippingConfig: {
+        defaultShippingFee: 4000,
+        courierCommissionAmount: 4000,
+        kalurahanFeeAmount: 0,
+      },
       reason: 'Stok toko 1 habis',
     })
     expect(r.allCancelled).toBe(false)

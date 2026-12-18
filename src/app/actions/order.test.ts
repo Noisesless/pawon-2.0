@@ -164,4 +164,50 @@ describe('Order Server Action', () => {
       })
     )
   })
+
+  it('uses Opsi A defaults: pure seller price, shipping 6000 (4000 courier + 2000 kalurahan)', async () => {
+    vi.mocked(fetchProductOrderMeta).mockResolvedValueOnce([
+      {
+        id: 202,
+        name: 'Bakmi Godok',
+        stock: 10,
+        price: 10000,
+        vendor: {
+          id: 5,
+          name: 'Warung Bu Ani',
+          phone: '08123456789',
+          dusun: 'Jlapan',
+          isOpen: true,
+          latitude: null,
+          longitude: null,
+        },
+      },
+    ])
+
+    const res = await createOrder(
+      { name: 'Warga', phone: '08123', address: 'Jlapan', paymentMethod: 'cod' },
+      [{ _id: '202', name: 'Bakmi Godok', price: 10000, quantity: 2, image: '' as any, vendorName: 'Warung Bu Ani' }],
+      26000,
+      6000
+    )
+
+    expect(res.success).toBe(true)
+    expect(vi.mocked(createProductOrderTx)).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        totalAmount: 26000,
+        shippingFee: 6000,
+        productSubtotal: 20000,
+        courierCommissionAmount: 4000,
+        kalurahanFeeAmount: 2000,
+        items: [
+          expect.objectContaining({
+            productId: 202,
+            price: 10000,
+            sellerPrice: 10000,
+            quantity: 2,
+          }),
+        ],
+      })
+    )
+  })
 })

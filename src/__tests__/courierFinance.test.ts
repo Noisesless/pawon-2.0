@@ -394,7 +394,34 @@ describe('Courier 1-Link & Finance Kas Engine (6000 = 4000 Kurir + 2000 Kaluraha
     ).toBe(true)
   })
 
-  it('5. Skema baru (ongkir 4.000 100% kurir + fee kalurahan 1.500/item): kas COD & QRIS tetap akurat', () => {
+  it('5. Default skema Opsi A (harga etalase = harga penjual, ongkir 6.000 = 4.000 kurir + 2.000 kas) & kompatibilitas fee item', () => {
+    expect(DEFAULT_FINANCE_CONFIG.defaultShippingFee).toBe(6000)
+    expect(DEFAULT_FINANCE_CONFIG.courierCommissionAmount).toBe(4000)
+    expect(DEFAULT_FINANCE_CONFIG.kalurahanFeeAmount).toBe(2000)
+    expect(DEFAULT_FINANCE_CONFIG.kalurahanItemFee).toBe(0)
+    expect(toStorefrontProductPrice(10000, DEFAULT_FINANCE_CONFIG.kalurahanItemFee)).toBe(10000)
+
+    const opsiAOrder = {
+      orderNumber: 'ORD-OPSI-A',
+      orderCategory: 'product',
+      paymentMethod: 'cod',
+      totalAmount: 26000, // 2 x 10.000 + 6.000 ongkir
+      shippingFee: 6000,
+      items: [{ price: 10000, sellerPrice: 10000, quantity: 2 }],
+    }
+    const opsiALedger = computeCourierLedgerSummary([opsiAOrder], 100000, DEFAULT_FINANCE_CONFIG)
+    expect(opsiALedger.sellerCashPaid).toBe(20000)
+    expect(opsiALedger.codOrderTotal).toBe(26000)
+    expect(opsiALedger.courierCommissionTotal).toBe(4000)
+    expect(opsiALedger.kalurahanFeeTotal).toBe(2000)
+    expect(opsiALedger.endingCashInHand).toBe(106000)
+
+    const customItemFeeCfg = {
+      ...DEFAULT_FINANCE_CONFIG,
+      defaultShippingFee: 4000,
+      kalurahanFeeAmount: 0,
+      kalurahanItemFee: 1500,
+    }
     expect(toStorefrontProductPrice(10000, 1500)).toBe(11500)
 
     const codOrder = {
@@ -405,7 +432,7 @@ describe('Courier 1-Link & Finance Kas Engine (6000 = 4000 Kurir + 2000 Kaluraha
       shippingFee: 4000,
       items: [{ price: 11500, sellerPrice: 10000, quantity: 2 }],
     }
-    const codLedger = computeCourierLedgerSummary([codOrder], 100000, DEFAULT_FINANCE_CONFIG)
+    const codLedger = computeCourierLedgerSummary([codOrder], 100000, customItemFeeCfg)
     expect(codLedger.sellerCashPaid).toBe(20000)
     expect(codLedger.codOrderTotal).toBe(27000)
     expect(codLedger.courierCommissionTotal).toBe(4000)
@@ -422,7 +449,7 @@ describe('Courier 1-Link & Finance Kas Engine (6000 = 4000 Kurir + 2000 Kaluraha
       shippingFee: 4000,
       items: [{ price: 11500, sellerPrice: 10000, quantity: 2 }],
     }
-    const qrisLedger = computeCourierLedgerSummary([qrisOrder], 100000, DEFAULT_FINANCE_CONFIG)
+    const qrisLedger = computeCourierLedgerSummary([qrisOrder], 100000, customItemFeeCfg)
     expect(qrisLedger.sellerCashPaid).toBe(20000)
     expect(qrisLedger.qrisOrderTotal).toBe(27000)
     expect(qrisLedger.courierCommissionTotal).toBe(4000)

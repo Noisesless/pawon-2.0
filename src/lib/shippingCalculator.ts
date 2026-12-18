@@ -79,8 +79,8 @@ export function calculateDistanceShipping(params: {
   config?: DistanceShippingConfig | null
 }): DistanceShippingResult {
   const cfg = params.config || {}
-  const baseFee = Math.max(0, Number(cfg.defaultShippingFee ?? 4000))
-  const baseKalurahan = Math.max(0, Number(cfg.kalurahanFeeAmount ?? 0))
+  const baseFee = Math.max(0, Number(cfg.defaultShippingFee ?? 6000))
+  const baseKalurahan = Math.max(0, Number(cfg.kalurahanFeeAmount ?? 2000))
   const baseCourier = Math.max(
     0,
     Number(cfg.courierCommissionAmount ?? Math.max(0, baseFee - baseKalurahan))
@@ -172,8 +172,8 @@ export function calculateDusunShipping(
   config?: DusunShippingConfig | null
 ): DusunShippingResult {
   const cfg = config || {}
-  const baseFee = Math.max(0, Number(cfg.defaultShippingFee ?? 4000))
-  const kalurahanShare = Math.max(0, Number(cfg.kalurahanFeeAmount ?? 0))
+  const baseFee = Math.max(0, Number(cfg.defaultShippingFee ?? 6000))
+  const kalurahanShare = Math.max(0, Number(cfg.kalurahanFeeAmount ?? 2000))
   const courierShare = Math.max(
     0,
     Number(

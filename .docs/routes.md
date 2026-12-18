@@ -1,7 +1,7 @@
 # Peta Rute & Middleware PAWON
 
 **Pasar Warga Pondokrejo — Navigasi Halaman, API, & Device Routing**
-*Terakhir disinkronkan: 2026-12-18 (Harga etalase `+kalurahanItemFee`, ongkir kurir `Rp4.000`/padukuhan, isolasi `seller_price`, & simpan QRIS PNG iOS/Mobile)*
+*Terakhir disinkronkan: 2026-12-18 (Skema Opsi A: harga etalase murni penjual `kalurahanItemFee = 0`, ongkir `Rp6.000`/padukuhan = `Rp4.000` kurir + `Rp2.000` kas Kalurahan, & simpan QRIS PNG iOS/Mobile)*
 
 ---
 
@@ -11,15 +11,15 @@
 | Route Path | File Path | Fungsi & Fitur Utama | Auth / Peran | Status |
 |---|---|---|---|---|
 | `/` | `src/app/page.tsx` | Beranda etalase toko buka & produk berstok (`isOpen != false`, `stock > 0`, harga inklusif `kalurahanItemFee`), `force-dynamic`, kategori aktif (`prefetch={false}`), Paling Laris dinamis, banner Out of Service | Publik | STABLE |
-| `/admin` | `src/app/admin/page.tsx` | Pusat Kendali Admin 8-Tab + tombol 1-klik **Tutup Serentak PAWON**, crop foto produk `1:1`, pengaturan `kalurahanItemFee` (`1500`) & ongkir (`4000/4000/0`), peringatan selesai tanpa kurir, moderasi Ulasan, setting ETA, & viewer **Log Aktivitas** (`activity_logs`) | PIN Admin (Sesi 14 hari) | STABLE |
+| `/admin` | `src/app/admin/page.tsx` | Pusat Kendali Admin 8-Tab + tombol 1-klik **Tutup Serentak PAWON**, crop foto produk `1:1`, pengaturan `kalurahanItemFee` (`0` default) & ongkir (`6000/4000/2000`), peringatan selesai tanpa kurir, moderasi Ulasan, setting ETA, & viewer **Log Aktivitas** (`activity_logs`) | PIN Admin (Sesi 14 hari) | STABLE |
 | `/cart` | `src/app/cart/page.tsx` | Keranjang belanja warga, estimasi ongkir, & pengaman blokir Checkout saat PAWON tutup (`PwaInstallToast` tersembunyi) | Publik | STABLE |
 | `/categories` | `src/app/categories/page.tsx` | Katalog kategori produk & jasa aktif (`force-dynamic`, `prefetch={false}`, `loading.tsx` skeleton) | Publik | STABLE |
-| `/checkout` | `src/app/checkout/page.tsx` | Form Alamat & Patokan Rumah, ongkir mulai `Rp4.000`/padukuhan, validasi stok produk `> 0`, COD / Dynamic QRIS PNG (`<img>` + simpan iOS/Android) terkunci sebelum `paid`, auto-simpan sesi pembeli | Publik / Warga | STABLE |
+| `/checkout` | `src/app/checkout/page.tsx` | Form Alamat & Patokan Rumah, ongkir mulai `Rp6.000`/padukuhan, validasi stok produk `> 0`, COD / Dynamic QRIS PNG (`<img>` + simpan iOS/Android) terkunci sebelum `paid`, auto-simpan sesi pembeli | Publik / Warga | STABLE |
 | `/info`, `/info/[slug]` | `src/app/info/...` | Kabar & panduan Kalurahan Pondokrejo | Publik | STABLE |
 | `/inkubator`, `/inkubator/[slug]` | `src/app/inkubator/...` | Layanan pendampingan Inkubator Bisnis UMKM | Publik | STABLE |
-| `/kurir` | `src/app/kurir/page.tsx` | Portal Kurir: Latar login `/hero.jpg`, tugas aktif (lokasi jemput, `Bayar ke Penjual` pakai `seller_price`, WA pembeli terformat `628...`), riwayat transaksi hari ini, kas awal & upah penuh `Rp4.000`/padukuhan, tombol **Beranda** | Kurir WA + PIN (Sesi 14 hari) | STABLE |
+| `/kurir` | `src/app/kurir/page.tsx` | Portal Kurir: Latar login `/hero.jpg`, tugas aktif (lokasi jemput, `Bayar ke Penjual` pakai `seller_price ?? price`, WA pembeli terformat `628...`), riwayat transaksi hari ini, kas awal & upah `Rp4.000`/padukuhan (`Rp2.000` kas Kalurahan), tombol **Beranda** | Kurir WA + PIN (Sesi 14 hari) | STABLE |
 | `/lapak` | `src/app/lapak/page.tsx` | Portal Penjual: Latar login `/hero.jpg`, pesanan masuk (nominal bersih penjual `seller_price`, catatan per item, **tombol "Batalkan Item Saya"** untuk order multi-toko), riwayat transaksi hari ini, manajemen produk/jasa (`ImageCropModal` `1:1`, petunjuk harga bersih, Force Delete snapshot), GPS lapak, tombol **Beranda** | Penjual WA + PIN (Sesi 14 hari) | STABLE |
-| `/manual/admin`, `/manual/kurir`, `/manual/pembeli`, `/manual/penjual` | `src/app/manual/*/page.tsx` | Buku panduan operasional responsif mobile (`360px`+) & desktop (sinkron ongkir `Rp4.000` & kontribusi Kalurahan per item) | Sesuai peran | STABLE |
+| `/manual/admin`, `/manual/kurir`, `/manual/pembeli`, `/manual/penjual` | `src/app/manual/*/page.tsx` | Buku panduan operasional responsif mobile (`360px`+) & desktop (sinkron ongkir `Rp6.000` = `Rp4.000` kurir + `Rp2.000` kas Kalurahan) | Sesuai peran | STABLE |
 | `/order/[orderNumber]/action` | `src/app/order/[orderNumber]/action/page.tsx` | Eksekusi Magic Link aksi pesanan via WhatsApp (token `?k=`) | HMAC Token | STABLE |
 | `/products`, `/product/[slug]` | `src/app/product...` | Katalog (`stock > 0`, harga inklusif `kalurahanItemFee`, `force-dynamic`, `loading.tsx` skeleton, pencarian contains `%keyword%`, filter kategori `prefetch={false}`) & detail produk UMKM + tombol `Stok Habis` nonaktif saat `stock <= 0` + marquee **Produk Sejenis & Terlaris** (`RelatedProductsMarquee`, `PwaInstallToast` tersembunyi) | Publik | STABLE |
 | `/register-courier`, `/register-vendor` | `src/app/register-...` | Registrasi mitra kurir & lapak UMKM baru | Publik | STABLE |
