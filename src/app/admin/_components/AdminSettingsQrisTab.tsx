@@ -35,6 +35,7 @@ interface AdminSettingsQrisTabProps {
     defaultShippingFee: number
     courierCommissionAmount?: number
     kalurahanFeeAmount?: number
+    kalurahanItemFee?: number
     defaultCourierFloatCash?: number
     dailySettlementCutoffHour?: number
     maxSettlementDelayHours?: number
@@ -278,13 +279,13 @@ export default function AdminSettingsQrisTab({
 
               <div>
                 <label className="block text-xs font-bold text-[var(--vibe-text-sub)] mb-1">
-                  Kas Kalurahan per Pesanan (Rp)
+                  Potongan Kas dari Ongkir (Rp)
                 </label>
                 <input
                   required
                   type="number"
                   min={0}
-                  value={form.kalurahanFeeAmount ?? 2000}
+                  value={form.kalurahanFeeAmount ?? 0}
                   onChange={(e) =>
                     updateForm((prev) => ({
                       ...prev,
@@ -293,6 +294,28 @@ export default function AdminSettingsQrisTab({
                   }
                   className="w-full p-3 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[var(--vibe-text-sub)] mb-1">
+                  Kontribusi Kas Kalurahan per Item Produk (Rp)
+                </label>
+                <input
+                  required
+                  type="number"
+                  min={0}
+                  value={form.kalurahanItemFee ?? 1500}
+                  onChange={(e) =>
+                    updateForm((prev) => ({
+                      ...prev,
+                      kalurahanItemFee: Number(e.target.value),
+                    }))
+                  }
+                  className="w-full p-3 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
+                />
+                <p className="mt-1 text-[11px] text-[var(--vibe-text-sub)]">
+                  Otomatis ditambahkan ke harga etalase produk (jasa tidak dikenakan).
+                </p>
               </div>
 
               <div>

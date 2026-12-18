@@ -109,6 +109,18 @@ describe('calculateDusunShipping', () => {
     expect(calculateDusunShipping([], cfg).shippingFee).toBe(6000)
     expect(calculateDusunShipping([null, undefined, ''], cfg).dusunCount).toBe(0)
   })
+
+  it('memakai default baru 4.000 per padukuhan dan 100% komisi kurir tanpa potongan kas dari ongkir', () => {
+    const oneDusun = calculateDusunShipping(['Jlapan'], null)
+    expect(oneDusun.shippingFee).toBe(4000)
+    expect(oneDusun.courierCommissionAmount).toBe(4000)
+    expect(oneDusun.kalurahanFeeAmount).toBe(0)
+
+    const twoDusun = calculateDusunShipping(['Jlapan', 'Watupecah'], null)
+    expect(twoDusun.shippingFee).toBe(8000)
+    expect(twoDusun.courierCommissionAmount).toBe(8000)
+    expect(twoDusun.kalurahanFeeAmount).toBe(0)
+  })
 })
 
 describe('koordinat dusun resmi', () => {

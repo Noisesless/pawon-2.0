@@ -313,6 +313,9 @@ export default function VendorProductManager({ vendorId }: { vendorId: string })
                       />
                     </div>
                   </div>
+                  <p className="text-[11px] font-medium text-slate-500 ml-1">
+                    Harga bersih diterima penjual (etalase otomatis + biaya layanan kalurahan).
+                  </p>
                   <textarea
                     rows={3}
                     placeholder="Deskripsi singkat (Bahan, rasa, atau ukuran)"

@@ -253,6 +253,7 @@ export default function CheckoutPage() {
 
             <DynamicQrisCard
               amount={orderInfo.amount}
+              orderNumber={orderInfo.orderNumber}
               merchantName={qrisConfig.qrisMerchantName}
               nmid={qrisConfig.qrisNmid}
               staticPayload={qrisConfig.qrisStaticPayload}

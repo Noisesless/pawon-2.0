@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
   DEFAULT_FINANCE_CONFIG,
+  toStorefrontProductPrice,
   assignOrderSettlementPeriodKey,
   isCutoffPassedForPeriod,
   isOrderEligibleForCashLedger,
@@ -391,5 +392,42 @@ describe('Courier 1-Link & Finance Kas Engine (6000 = 4000 Kurir + 2000 Kaluraha
         '2026-11-25T06:35:00.000Z'
       )
     ).toBe(true)
+  })
+
+  it('5. Skema baru (ongkir 4.000 100% kurir + fee kalurahan 1.500/item): kas COD & QRIS tetap akurat', () => {
+    expect(toStorefrontProductPrice(10000, 1500)).toBe(11500)
+
+    const codOrder = {
+      orderNumber: 'ORD-NEW-COD',
+      orderCategory: 'product',
+      paymentMethod: 'cod',
+      totalAmount: 27000, // 2 x 11.500 + 4.000 ongkir
+      shippingFee: 4000,
+      items: [{ price: 11500, sellerPrice: 10000, quantity: 2 }],
+    }
+    const codLedger = computeCourierLedgerSummary([codOrder], 100000, DEFAULT_FINANCE_CONFIG)
+    expect(codLedger.sellerCashPaid).toBe(20000)
+    expect(codLedger.codOrderTotal).toBe(27000)
+    expect(codLedger.courierCommissionTotal).toBe(4000)
+    expect(codLedger.kalurahanFeeTotal).toBe(3000)
+    expect(codLedger.endingCashInHand).toBe(107000)
+    expect(codLedger.netContinueNextDay).toBe(3000)
+    expect(codLedger.netFullClose).toBe(103000)
+
+    const qrisOrder = {
+      orderNumber: 'ORD-NEW-QRIS',
+      orderCategory: 'product',
+      paymentMethod: 'qris',
+      totalAmount: 27000,
+      shippingFee: 4000,
+      items: [{ price: 11500, sellerPrice: 10000, quantity: 2 }],
+    }
+    const qrisLedger = computeCourierLedgerSummary([qrisOrder], 100000, DEFAULT_FINANCE_CONFIG)
+    expect(qrisLedger.sellerCashPaid).toBe(20000)
+    expect(qrisLedger.qrisOrderTotal).toBe(27000)
+    expect(qrisLedger.courierCommissionTotal).toBe(4000)
+    expect(qrisLedger.kalurahanFeeTotal).toBe(3000)
+    expect(qrisLedger.endingCashInHand).toBe(80000)
+    expect(qrisLedger.netContinueNextDay).toBe(-24000) // refill belanja 20rb + upah kurir 4rb
   })
 })

@@ -218,6 +218,7 @@ export async function fetchAdminDashboardData() {
       defaultShippingFee: rawAppSettings.defaultShippingFee,
       courierCommissionAmount: rawAppSettings.courierCommissionAmount,
       kalurahanFeeAmount: rawAppSettings.kalurahanFeeAmount,
+      kalurahanItemFee: rawAppSettings.kalurahanItemFee,
       defaultCourierFloatCash: rawAppSettings.defaultCourierFloatCash,
       dailySettlementCutoffHour: rawAppSettings.dailySettlementCutoffHour,
       maxSettlementDelayHours: rawAppSettings.maxSettlementDelayHours,
@@ -447,6 +448,7 @@ export async function saveAppSettings(data: {
   defaultShippingFee: number
   courierCommissionAmount?: number
   kalurahanFeeAmount?: number
+  kalurahanItemFee?: number
   defaultCourierFloatCash?: number
   dailySettlementCutoffHour?: number
   maxSettlementDelayHours?: number
@@ -497,7 +499,7 @@ export async function saveAppSettings(data: {
       ? (hasPlus ? `+${normalizedPhone}` : normalizedPhone)
       : '+62895325586281'
 
-    const shippingFeeVal = Math.max(0, Number(data.defaultShippingFee) ?? 6000)
+    const shippingFeeVal = Math.max(0, Number(data.defaultShippingFee ?? 4000))
     const commissionVal = Math.max(
       0,
       Number(data.courierCommissionAmount ?? 4000)
@@ -508,6 +510,7 @@ export async function saveAppSettings(data: {
         data.kalurahanFeeAmount ?? Math.max(0, shippingFeeVal - commissionVal)
       )
     )
+    const kalurahanItemVal = Math.max(0, Number(data.kalurahanItemFee ?? 1500))
 
     const docToSave: Record<string, unknown> = {
       siteName: data.siteName.trim() || 'PAWON PONDOKREJO',
@@ -516,6 +519,7 @@ export async function saveAppSettings(data: {
       defaultShippingFee: shippingFeeVal,
       courierCommissionAmount: commissionVal,
       kalurahanFeeAmount: kalurahanVal,
+      kalurahanItemFee: kalurahanItemVal,
       defaultCourierFloatCash: Math.max(
         0,
         Number(data.defaultCourierFloatCash ?? 100000)
@@ -706,8 +710,9 @@ export async function adminDirectAssignCourier(params: {
     }))
     const sellerSubtotal =
       Number(order.productSubtotal) ||
-      cleanItems.reduce(
-        (sum, it) => sum + (Number(it.price) || 0) * (Number(it.quantity) || 0),
+      (order.items || []).reduce(
+        (sum: number, it: any) =>
+          sum + Number(it.sellerPrice ?? it.price ?? 0) * (Number(it.quantity) || 0),
         0
       )
 
@@ -753,7 +758,7 @@ export async function adminDirectAssignCourier(params: {
     const enrichedForSeller = (order.items || []).map((i: any) => ({
       name: i.product?.name || 'Produk',
       quantity: i.quantity || 1,
-      price: i.price || 0,
+      price: Number(i.sellerPrice ?? i.price ?? 0),
       note: i.note,
       vendorId: i.product?.vendor?._id,
       vendorName: i.product?.vendor?.name,
@@ -1054,7 +1059,7 @@ export async function adminRecoverCancelledQrisOrder(params: {
     const enrichedForSeller = (order.items || []).map((i: any) => ({
       name: i.product?.name || 'Produk',
       quantity: i.quantity || 1,
-      price: i.price || 0,
+      price: Number(i.sellerPrice ?? i.price ?? 0),
       note: i.note,
       vendorId: i.product?.vendor?._id,
       vendorName: i.product?.vendor?.name,
@@ -1062,8 +1067,9 @@ export async function adminRecoverCancelledQrisOrder(params: {
     }))
     const sellerSubtotal =
       Number(order.productSubtotal) ||
-      cleanItems.reduce(
-        (sum, it) => sum + (Number(it.price) || 0) * (Number(it.quantity) || 0),
+      (order.items || []).reduce(
+        (sum: number, it: any) =>
+          sum + Number(it.sellerPrice ?? it.price ?? 0) * (Number(it.quantity) || 0),
         0
       )
 

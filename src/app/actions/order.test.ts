@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
 import { createOrder } from './order'
 import { DEFAULT_PAWON_STATIC_QRIS } from '@/lib/qrisEngine'
-import { fetchProductOrderMeta } from '@/db/orderRepository'
+import { fetchProductOrderMeta, createProductOrderTx } from '@/db/orderRepository'
+import { getAppSettings } from '@/db/queries'
 
 // Mock layer settings: createOrder membaca app_settings via getAppSettings (Drizzle)
 vi.mock('@/db/queries', () => ({
@@ -108,5 +109,59 @@ describe('Order Server Action', () => {
     )
     expect(resShort.success).toBe(false)
     expect(resShort.error).toMatch(/tersisa 3/i)
+  })
+
+  it('persists storefront buyer price (+kalurahanItemFee) and seller net price separately', async () => {
+    vi.mocked(getAppSettings).mockResolvedValueOnce({
+      ...(await getAppSettings()),
+      defaultShippingFee: 4000,
+      courierCommissionAmount: 4000,
+      kalurahanFeeAmount: 0,
+      kalurahanItemFee: 1500,
+    } as any)
+
+    vi.mocked(fetchProductOrderMeta).mockResolvedValueOnce([
+      {
+        id: 201,
+        name: 'Nasi Pecel',
+        stock: 10,
+        price: 10000,
+        vendor: {
+          id: 5,
+          name: 'Warung Bu Ani',
+          phone: '08123456789',
+          dusun: 'Jlapan',
+          isOpen: true,
+          latitude: null,
+          longitude: null,
+        },
+      },
+    ])
+
+    const res = await createOrder(
+      { name: 'Warga', phone: '08123', address: 'Jlapan', paymentMethod: 'cod' },
+      [{ _id: '201', name: 'Nasi Pecel', price: 11500, quantity: 2, image: '' as any, vendorName: 'Warung Bu Ani' }],
+      27000,
+      4000
+    )
+
+    expect(res.success).toBe(true)
+    expect(vi.mocked(createProductOrderTx)).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        totalAmount: 27000,
+        shippingFee: 4000,
+        productSubtotal: 20000,
+        courierCommissionAmount: 4000,
+        kalurahanFeeAmount: 3000,
+        items: [
+          expect.objectContaining({
+            productId: 201,
+            price: 11500,
+            sellerPrice: 10000,
+            quantity: 2,
+          }),
+        ],
+      })
+    )
   })
 })

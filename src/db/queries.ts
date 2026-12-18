@@ -7,6 +7,10 @@ import { eq, desc, asc, and, gt, inArray, sql } from 'drizzle-orm'
 import { db } from '@/db'
 import { withDbRetry } from '@/lib/dbRetry'
 import {
+  DEFAULT_KALURAHAN_ITEM_FEE,
+  toStorefrontProductPrice,
+} from '@/lib/courierFinanceEngine'
+import {
   products,
   vendors,
   categories,
@@ -140,8 +144,23 @@ export function buildSearchLikePattern(search?: string | null): string | null {
   return `%${escaped}%`
 }
 
+export async function getStorefrontItemFee(): Promise<number> {
+  try {
+    const rows = await withDbRetry(() =>
+      db.select({ kalurahanItemFee: appSettings.kalurahanItemFee }).from(appSettings).limit(1)
+    )
+    const raw = rows[0]?.kalurahanItemFee
+    if (raw == null) return DEFAULT_KALURAHAN_ITEM_FEE
+    const parsed = Number(raw)
+    return Number.isFinite(parsed) ? Math.max(0, parsed) : DEFAULT_KALURAHAN_ITEM_FEE
+  } catch {
+    return DEFAULT_KALURAHAN_ITEM_FEE
+  }
+}
+
 export async function getProducts(opts: ProductQueryOptions = {}): Promise<Product[]> {
   return withDbRetry(async () => {
+    const itemFee = await getStorefrontItemFee()
     const conditions = [eq(vendors.isOpen, true), gt(products.stock, 0)]
     const likePattern = buildSearchLikePattern(opts.search)
     if (likePattern) conditions.push(sql`products.name LIKE ${likePattern}`)
@@ -150,8 +169,14 @@ export async function getProducts(opts: ProductQueryOptions = {}): Promise<Produ
         sql`EXISTS (SELECT 1 FROM product_categories pc JOIN categories c ON c.id = pc.category_id WHERE pc.product_id = products.id AND c.slug = ${opts.category})`
       )
     }
-    if (opts.minPrice != null) conditions.push(sql`products.price >= ${opts.minPrice}`)
-    if (opts.maxPrice != null) conditions.push(sql`products.price <= ${opts.maxPrice}`)
+    if (opts.minPrice != null) {
+      const netMin = Math.max(0, opts.minPrice - itemFee)
+      conditions.push(sql`products.price >= ${netMin}`)
+    }
+    if (opts.maxPrice != null) {
+      const netMax = Math.max(0, opts.maxPrice - itemFee)
+      conditions.push(sql`products.price <= ${netMax}`)
+    }
 
     const rows = await db
       .select({ p: products, v: vendors })
@@ -165,7 +190,7 @@ export async function getProducts(opts: ProductQueryOptions = {}): Promise<Produ
       _id: String(r.p.id),
       name: r.p.name,
       slug: r.p.slug,
-      price: n(r.p.price) ?? 0,
+      price: toStorefrontProductPrice(n(r.p.price) ?? 0, itemFee),
       stock: r.p.stock,
       image: r.p.image ?? '',
       description: r.p.description ?? undefined,
@@ -180,19 +205,22 @@ export async function getProducts(opts: ProductQueryOptions = {}): Promise<Produ
 
 export async function getBestSellers(limit = 8): Promise<Product[]> {
   return withDbRetry(async () => {
-    const rows = await db
-      .select({ p: products, v: vendors })
-      .from(products)
-      .innerJoin(vendors, eq(products.vendorId, vendors.id))
-      .where(and(eq(vendors.isOpen, true), eq(products.isBestSeller, true), gt(products.stock, 0)))
-      .orderBy(desc(products.createdAt))
-      .limit(limit)
+    const [rows, itemFee] = await Promise.all([
+      db
+        .select({ p: products, v: vendors })
+        .from(products)
+        .innerJoin(vendors, eq(products.vendorId, vendors.id))
+        .where(and(eq(vendors.isOpen, true), eq(products.isBestSeller, true), gt(products.stock, 0)))
+        .orderBy(desc(products.createdAt))
+        .limit(limit),
+      getStorefrontItemFee(),
+    ])
     const catMap = await getCategoriesForProductIds(rows.map((r) => r.p.id))
     return rows.map((r) => ({
       _id: String(r.p.id),
       name: r.p.name,
       slug: r.p.slug,
-      price: n(r.p.price) ?? 0,
+      price: toStorefrontProductPrice(n(r.p.price) ?? 0, itemFee),
       stock: r.p.stock,
       image: r.p.image ?? '',
       isBestSeller: b(r.p.isBestSeller),
@@ -206,19 +234,22 @@ export async function getBestSellers(limit = 8): Promise<Product[]> {
 
 export async function getPromoProducts(limit = 8): Promise<Product[]> {
   return withDbRetry(async () => {
-    const rows = await db
-      .select({ p: products, v: vendors })
-      .from(products)
-      .innerJoin(vendors, eq(products.vendorId, vendors.id))
-      .where(and(eq(vendors.isOpen, true), eq(products.isPromo, true), gt(products.stock, 0)))
-      .orderBy(desc(products.createdAt))
-      .limit(limit)
+    const [rows, itemFee] = await Promise.all([
+      db
+        .select({ p: products, v: vendors })
+        .from(products)
+        .innerJoin(vendors, eq(products.vendorId, vendors.id))
+        .where(and(eq(vendors.isOpen, true), eq(products.isPromo, true), gt(products.stock, 0)))
+        .orderBy(desc(products.createdAt))
+        .limit(limit),
+      getStorefrontItemFee(),
+    ])
     const catMap = await getCategoriesForProductIds(rows.map((r) => r.p.id))
     return rows.map((r) => ({
       _id: String(r.p.id),
       name: r.p.name,
       slug: r.p.slug,
-      price: n(r.p.price) ?? 0,
+      price: toStorefrontProductPrice(n(r.p.price) ?? 0, itemFee),
       stock: r.p.stock,
       image: r.p.image ?? '',
       isBestSeller: b(r.p.isBestSeller),
@@ -232,12 +263,15 @@ export async function getPromoProducts(limit = 8): Promise<Product[]> {
 
 export async function getProductBySlug(slug: string): Promise<Product | null> {
   return withDbRetry(async () => {
-    const row = await db
-      .select({ p: products, v: vendors })
-      .from(products)
-      .innerJoin(vendors, eq(products.vendorId, vendors.id))
-      .where(eq(products.slug, slug))
-      .limit(1)
+    const [row, itemFee] = await Promise.all([
+      db
+        .select({ p: products, v: vendors })
+        .from(products)
+        .innerJoin(vendors, eq(products.vendorId, vendors.id))
+        .where(eq(products.slug, slug))
+        .limit(1),
+      getStorefrontItemFee(),
+    ])
     if (!row.length) return null
     const catMap = await getCategoriesForProductIds([row[0].p.id])
     const r = row[0]
@@ -245,7 +279,7 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
       _id: String(r.p.id),
       name: r.p.name,
       slug: r.p.slug,
-      price: n(r.p.price) ?? 0,
+      price: toStorefrontProductPrice(n(r.p.price) ?? 0, itemFee),
       stock: r.p.stock,
       image: r.p.image ?? '',
       description: r.p.description ?? undefined,
@@ -260,18 +294,21 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
 
 export async function getProductsByVendor(vendorSlug: string): Promise<Product[]> {
   return withDbRetry(async () => {
-    const rows = await db
-      .select({ p: products, v: vendors })
-      .from(products)
-      .innerJoin(vendors, eq(products.vendorId, vendors.id))
-      .where(and(eq(vendors.slug, vendorSlug), eq(vendors.isOpen, true), gt(products.stock, 0)))
-      .orderBy(desc(products.createdAt))
+    const [rows, itemFee] = await Promise.all([
+      db
+        .select({ p: products, v: vendors })
+        .from(products)
+        .innerJoin(vendors, eq(products.vendorId, vendors.id))
+        .where(and(eq(vendors.slug, vendorSlug), eq(vendors.isOpen, true), gt(products.stock, 0)))
+        .orderBy(desc(products.createdAt)),
+      getStorefrontItemFee(),
+    ])
     const catMap = await getCategoriesForProductIds(rows.map((r) => r.p.id))
     return rows.map((r) => ({
       _id: String(r.p.id),
       name: r.p.name,
       slug: r.p.slug,
-      price: n(r.p.price) ?? 0,
+      price: toStorefrontProductPrice(n(r.p.price) ?? 0, itemFee),
       stock: r.p.stock,
       image: r.p.image ?? '',
       isBestSeller: b(r.p.isBestSeller),
@@ -520,6 +557,7 @@ export interface AppSettingsData {
   defaultShippingFee: number
   courierCommissionAmount: number
   kalurahanFeeAmount: number
+  kalurahanItemFee: number
   defaultCourierFloatCash: number
   dailySettlementCutoffHour: number
   maxSettlementDelayHours: number
@@ -560,9 +598,10 @@ export async function getAppSettings(): Promise<AppSettingsData> {
     adminPhone: s.adminPhone,
     adminPin: s.adminPin,
     siteName: s.siteName,
-    defaultShippingFee: Number(s.defaultShippingFee ?? 6000),
+    defaultShippingFee: Number(s.defaultShippingFee ?? 4000),
     courierCommissionAmount: Number(s.courierCommissionAmount ?? 4000),
-    kalurahanFeeAmount: Number(s.kalurahanFeeAmount ?? 2000),
+    kalurahanFeeAmount: Number(s.kalurahanFeeAmount ?? 0),
+    kalurahanItemFee: Number(s.kalurahanItemFee ?? DEFAULT_KALURAHAN_ITEM_FEE),
     defaultCourierFloatCash: Number(s.defaultCourierFloatCash ?? 100000),
     dailySettlementCutoffHour: Number(s.dailySettlementCutoffHour ?? 16),
     maxSettlementDelayHours: Number(s.maxSettlementDelayHours ?? 48),

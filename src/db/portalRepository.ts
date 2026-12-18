@@ -135,6 +135,7 @@ export async function updateCourierPortalStatus(
 export interface PortalCourierOrderItem {
   quantity: number
   price: number | null
+  sellerPrice?: number | null
   note: string | null
   product: {
     name: string | null
@@ -182,6 +183,7 @@ export async function fetchCourierPortalOrders(courierId: string | number): Prom
       orderId: orderItems.orderId,
       quantity: orderItems.quantity,
       price: orderItems.price,
+      sellerPrice: orderItems.sellerPrice,
       note: orderItems.note,
       productName: products.name,
       vendorName: vendors.name,
@@ -208,6 +210,7 @@ export async function fetchCourierPortalOrders(courierId: string | number): Prom
     list.push({
       quantity: it.quantity,
       price: n(it.price),
+      sellerPrice: n(it.sellerPrice),
       note: it.note ?? null,
       product: it.productName
         ? {
@@ -279,7 +282,7 @@ export interface PortalCourierFinanceData {
     completedAt: string | null
     _updatedAt: string | null
     _createdAt: string | null
-    items: Array<{ quantity: number; price: number }>
+    items: Array<{ quantity: number; price: number; sellerPrice: number | null }>
   }>
   openSettlements: PortalCourierOpenSettlement[]
 }
@@ -325,6 +328,7 @@ export async function fetchCourierFinanceData(
         orderId: orderItems.orderId,
         quantity: orderItems.quantity,
         price: orderItems.price,
+        sellerPrice: orderItems.sellerPrice,
       })
       .from(orderItems)
       // Sama seperti daftar tugas: item batal tidak dihitung dalam kas kurir.
@@ -335,10 +339,17 @@ export async function fetchCourierFinanceData(
         )
       )
 
-    const itemsByOrder = new Map<number, Array<{ quantity: number; price: number }>>()
+    const itemsByOrder = new Map<
+      number,
+      Array<{ quantity: number; price: number; sellerPrice: number | null }>
+    >()
     for (const it of itemRows) {
       const list = itemsByOrder.get(it.orderId) || []
-      list.push({ quantity: it.quantity, price: Number(it.price || 0) })
+      list.push({
+        quantity: it.quantity,
+        price: Number(it.price || 0),
+        sellerPrice: n(it.sellerPrice),
+      })
       itemsByOrder.set(it.orderId, list)
     }
 
@@ -417,6 +428,7 @@ export async function fetchCourierTodayOrders(
       orderId: orderItems.orderId,
       quantity: orderItems.quantity,
       price: orderItems.price,
+      sellerPrice: orderItems.sellerPrice,
       note: orderItems.note,
       productName: products.name,
     })
@@ -427,13 +439,20 @@ export async function fetchCourierTodayOrders(
 
   const itemsByOrder = new Map<
     number,
-    Array<{ quantity: number; price: number | null; note: string | null; product: { name: string | null } | null }>
+    Array<{
+      quantity: number
+      price: number | null
+      sellerPrice: number | null
+      note: string | null
+      product: { name: string | null } | null
+    }>
   >()
   for (const it of itemRows) {
     const list = itemsByOrder.get(it.orderId) || []
     list.push({
       quantity: it.quantity,
       price: n(it.price),
+      sellerPrice: n(it.sellerPrice),
       note: it.note ?? null,
       product: it.productName ? { name: it.productName } : null,
     })
@@ -690,6 +709,7 @@ async function buildVendorOrderView(
       orderId: orderItems.orderId,
       quantity: orderItems.quantity,
       price: orderItems.price,
+      sellerPrice: orderItems.sellerPrice,
       note: orderItems.note,
       productNameSnapshot: orderItems.productNameSnapshot,
       vendorNameSnapshot: orderItems.vendorNameSnapshot,
@@ -713,7 +733,8 @@ async function buildVendorOrderView(
     const list = itemsByOrder.get(it.orderId) || []
     list.push({
       quantity: it.quantity,
-      price: n(it.price),
+      // Portal penjual menampilkan harga bersih penjual (fallback ke price untuk order lama).
+      price: n(it.sellerPrice) ?? n(it.price),
       note: it.note ?? null,
       productNameSnapshot: it.productNameSnapshot ?? null,
       vendorNameSnapshot: it.vendorNameSnapshot ?? null,

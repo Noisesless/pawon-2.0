@@ -5,6 +5,7 @@ export interface PartialCancelItem {
   vendorId?: string | number | null
   quantity?: number | null
   price?: number | null
+  sellerPrice?: number | null
   cancelledAt?: string | null
 }
 
@@ -63,6 +64,9 @@ export function resolveRefundDue(order: {
 const itemTotal = (it: PartialCancelItem): number =>
   (Number(it.price) || 0) * (Math.max(1, Number(it.quantity) || 1))
 
+const sellerItemTotal = (it: PartialCancelItem): number =>
+  Number(it.sellerPrice ?? it.price ?? 0) * (Math.max(1, Number(it.quantity) || 1))
+
 /**
  * Pembatalan sebagian: tandai item milik satu vendor, hitung ulang subtotal dan
  * ongkir multi-padukuhan untuk vendor yang tersisa, lalu tentukan refund proporsional.
@@ -114,19 +118,23 @@ export function computePartialCancel(params: PartialCancelInput): PartialCancelR
 
   const shipping = calculateDusunShipping(dusuns, params.shippingConfig)
 
-  const newSubtotal = round2(remaining.reduce((sum, it) => sum + itemTotal(it), 0))
+  const newBuyerSubtotal = round2(remaining.reduce((sum, it) => sum + itemTotal(it), 0))
+  const newSellerSubtotal = round2(remaining.reduce((sum, it) => sum + sellerItemTotal(it), 0))
+  const itemKalurahanFee = round2(Math.max(0, newBuyerSubtotal - newSellerSubtotal))
   // Ongkir tidak boleh naik: pakai yang lebih kecil antara hasil hitung ulang dan ongkir lama
   const newShipping = round2(Math.min(shipping.shippingFee, Number(params.oldShippingFee) || 0))
   const shippingRefund = round2(Math.max(0, (Number(params.oldShippingFee) || 0) - newShipping))
+  const shippingKalurahan = round2(Math.min(shipping.kalurahanFeeAmount, newShipping))
+  const newCourierCommission = round2(Math.max(0, newShipping - shippingKalurahan))
 
   return {
     allCancelled: false,
     cancelledCount: toCancel.length,
-    newProductSubtotal: newSubtotal,
+    newProductSubtotal: newSellerSubtotal,
     newShippingFee: newShipping,
-    newTotalAmount: round2(newSubtotal + newShipping),
-    newCourierCommissionAmount: round2(shipping.courierCommissionAmount),
-    newKalurahanFeeAmount: round2(shipping.kalurahanFeeAmount),
+    newTotalAmount: round2(newBuyerSubtotal + newShipping),
+    newCourierCommissionAmount: newCourierCommission,
+    newKalurahanFeeAmount: round2(shippingKalurahan + itemKalurahanFee),
     refundAmount: round2(cancelledSubtotal + shippingRefund),
     shippingRefund,
     remainingDusuns: shipping.dusuns,

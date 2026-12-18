@@ -42,6 +42,7 @@ import { evaluateProductOrderTransition } from '@/lib/orderStatus'
 import {
   resolveFinanceConfig,
   computeOrderFinanceSnapshot,
+  toStorefrontProductPrice,
 } from '@/lib/courierFinanceEngine'
 import { getStoreOperatingStatus } from '@/lib/operatingHours'
 import {
@@ -250,14 +251,27 @@ export async function createOrder(
     }
 
     const orderNumber = `ORD-${Math.random().toString(36).substr(2, 9).toUpperCase()}`
+    const itemFee =
+      typeof (settings as any)?.kalurahanItemFee === 'number'
+        ? Math.max(0, Number((settings as any).kalurahanItemFee))
+        : 0
     const resolvedItems = items.map((item) => {
       const cleanNote = sanitizeItemNote(item.note)
-      const prodNum = Number(item._id.replace(/^drafts\./, ''))
-      const prodMeta = productMetaById.get(String(item._id))
+      const cleanProdId = String(item._id).replace(/^drafts\./, '')
+      const prodNum = Number(cleanProdId)
+      const prodMeta = productMetaById.get(cleanProdId)
+      const hasMetaPrice = typeof prodMeta?.price === 'number' && Number.isFinite(prodMeta.price)
+      const sellerUnitPrice = hasMetaPrice
+        ? Math.max(0, Number(prodMeta!.price))
+        : Math.max(0, Number(item.price || 0) - itemFee)
+      const buyerUnitPrice = hasMetaPrice
+        ? toStorefrontProductPrice(sellerUnitPrice, itemFee)
+        : Math.max(0, Number(item.price || 0))
       return {
         productId: Number.isFinite(prodNum) ? prodNum : null,
         quantity: item.quantity,
-        price: item.price,
+        price: buyerUnitPrice,
+        sellerPrice: sellerUnitPrice,
         ...(cleanNote ? { note: cleanNote } : {}),
         productName: item.name,
         vendorName: item.vendorName,
@@ -320,9 +334,15 @@ export async function createOrder(
       (sum, it) => sum + Number(it.price || 0) * Number(it.quantity || 0),
       0
     )
-    const effectiveTotalAmount = distCalc.isDistanceBased
-      ? computedProductSubtotal + effectiveShippingFee
-      : totalAmount
+    const computedSellerSubtotal = resolvedItems.reduce(
+      (sum, it) => sum + Number(it.sellerPrice ?? it.price ?? 0) * Number(it.quantity || 0),
+      0
+    )
+    const itemKalurahanFee = Math.max(0, computedProductSubtotal - computedSellerSubtotal)
+    const effectiveTotalAmount =
+      computedProductSubtotal > 0
+        ? computedProductSubtotal + effectiveShippingFee
+        : totalAmount
 
     const finConfig = resolveFinanceConfig(settings)
     const finSnap = computeOrderFinanceSnapshot(
@@ -334,9 +354,13 @@ export async function createOrder(
           ? distCalc.courierCommissionAmount
           : undefined,
         kalurahanFeeAmount: distCalc.isDistanceBased
-          ? distCalc.kalurahanFeeAmount
+          ? distCalc.kalurahanFeeAmount + itemKalurahanFee
           : undefined,
-        items: resolvedItems.map((it) => ({ price: it.price, quantity: it.quantity })),
+        items: resolvedItems.map((it) => ({
+          price: it.price,
+          sellerPrice: it.sellerPrice,
+          quantity: it.quantity,
+        })),
       },
       finConfig
     )
@@ -383,7 +407,12 @@ export async function createOrder(
         formData.name,
         formData.phone,
         formData.address,
-        items.map((i) => ({ name: i.name, quantity: i.quantity, price: i.price, note: sanitizeItemNote(i.note) })),
+        resolvedItems.map((i) => ({
+          name: i.productName,
+          quantity: i.quantity,
+          price: i.price,
+          note: i.note,
+        })),
         computedProductSubtotal,
         effectiveShippingFee,
         effectiveTotalAmount,
@@ -391,13 +420,15 @@ export async function createOrder(
         destinationCoords
       )
 
-      const enrichedItems = items.map((i) => {
+      const enrichedItems = items.map((i, idx) => {
         const cleanProdId = i._id.replace(/^drafts\./, '')
         const meta = productMetaById.get(cleanProdId)
+        const resolved = resolvedItems[idx]
         return {
           name: i.name,
           quantity: i.quantity,
-          price: i.price,
+          // WA penjual menerima harga bersih penjual (sellerPrice)
+          price: resolved?.sellerPrice ?? i.price,
           note: sanitizeItemNote(i.note),
           vendorId: meta?.vendor.id != null ? String(meta.vendor.id) : undefined,
           vendorName: meta?.vendor.name || i.vendorName,
@@ -625,8 +656,9 @@ export async function updateOrderStatus(
     }))
     const orderSellerSubtotal =
       Number(order.productSubtotal) ||
-      cleanItems.reduce(
-        (sum, it) => sum + (Number(it.price) || 0) * (Number(it.quantity) || 0),
+      (order.items || []).reduce(
+        (sum: number, it: any) =>
+          sum + Number(it.sellerPrice ?? it.price ?? 0) * (Number(it.quantity) || 0),
         0
       )
     const orderDestination =
@@ -646,7 +678,7 @@ export async function updateOrderStatus(
     const enrichedForSeller = (order.items || []).map((i: any) => ({
       name: i.product?.name || 'Produk',
       quantity: i.quantity || 1,
-      price: i.price || 0,
+      price: Number(i.sellerPrice ?? i.price ?? 0),
       note: sanitizeItemNote(i.note),
       vendorId: i.product?.vendor?._id,
       vendorName: i.product?.vendor?.name,
@@ -1361,7 +1393,7 @@ export async function getOrderPickupDetails(orderNumber: string) {
 
     const fallbackSubtotal = (ord.items || []).reduce(
       (sum: number, it: any) =>
-        sum + (Number(it.price) || 0) * (Number(it.quantity) || 1),
+        sum + Number(it.sellerPrice ?? it.price ?? 0) * (Number(it.quantity) || 1),
       0
     )
 

@@ -6,6 +6,7 @@ export interface FinanceConfig {
   defaultShippingFee: number
   courierCommissionAmount: number
   kalurahanFeeAmount: number
+  kalurahanItemFee?: number
   defaultCourierFloatCash: number
   dailySettlementCutoffHour: number
   maxSettlementDelayHours: number
@@ -13,10 +14,22 @@ export interface FinanceConfig {
   adminPhone?: string
 }
 
+export const DEFAULT_KALURAHAN_ITEM_FEE = 1500
+
+export function toStorefrontProductPrice(
+  sellerPrice: number,
+  itemFee: number = DEFAULT_KALURAHAN_ITEM_FEE
+): number {
+  const safeSeller = Number.isFinite(sellerPrice) ? Math.max(0, Math.round(sellerPrice)) : 0
+  const safeFee = Number.isFinite(itemFee) ? Math.max(0, Math.round(itemFee)) : 0
+  return safeSeller + safeFee
+}
+
 export const DEFAULT_FINANCE_CONFIG: FinanceConfig = {
-  defaultShippingFee: 6000,
+  defaultShippingFee: 4000,
   courierCommissionAmount: 4000,
-  kalurahanFeeAmount: 2000,
+  kalurahanFeeAmount: 0,
+  kalurahanItemFee: DEFAULT_KALURAHAN_ITEM_FEE,
   defaultCourierFloatCash: 100000,
   dailySettlementCutoffHour: 16,
   maxSettlementDelayHours: 48,
@@ -61,6 +74,10 @@ export function resolveFinanceConfig(rawSettings: any): FinanceConfig {
     defaultShippingFee: shippingFee,
     courierCommissionAmount: commission,
     kalurahanFeeAmount: kalurahanFee,
+    kalurahanItemFee:
+      typeof rawSettings?.kalurahanItemFee === 'number'
+        ? Math.max(0, rawSettings.kalurahanItemFee)
+        : DEFAULT_KALURAHAN_ITEM_FEE,
     defaultCourierFloatCash:
       typeof rawSettings?.defaultCourierFloatCash === 'number'
         ? Math.max(0, rawSettings.defaultCourierFloatCash)
@@ -186,7 +203,7 @@ export function computeOrderFinanceSnapshot(
     productSubtotal?: number | null
     courierCommissionAmount?: number | null
     kalurahanFeeAmount?: number | null
-    items?: Array<{ price?: number | null; quantity?: number | null }>
+    items?: Array<{ price?: number | null; sellerPrice?: number | null; quantity?: number | null }>
   },
   config: FinanceConfig,
   courierFloatCash?: number
@@ -210,9 +227,15 @@ export function computeOrderFinanceSnapshot(
   const shippingFee = Number(order.shippingFee ?? config.defaultShippingFee)
   const itemsSum = Array.isArray(order.items)
     ? order.items.reduce(
-        (acc, it) => acc + Number(it?.price || 0) * Number(it?.quantity || 0),
+        (acc, it) => acc + Number(it?.sellerPrice ?? it?.price ?? 0) * Number(it?.quantity || 0),
         0
       )
+    : 0
+  const itemFeeDelta = Array.isArray(order.items)
+    ? order.items.reduce((acc, it) => {
+        if (typeof it?.sellerPrice !== 'number') return acc
+        return acc + Math.max(0, Number(it?.price || 0) - it.sellerPrice) * Number(it?.quantity || 0)
+      }, 0)
     : 0
 
   const productSubtotal =
@@ -230,17 +253,17 @@ export function computeOrderFinanceSnapshot(
     kalurahanFeeAmount =
       typeof order.kalurahanFeeAmount === 'number'
         ? Math.max(0, order.kalurahanFeeAmount)
-        : Math.max(0, shippingFee - courierCommissionAmount)
+        : Math.max(0, shippingFee - courierCommissionAmount) + itemFeeDelta
   } else if (shippingFee <= 0) {
     courierCommissionAmount = 0
-    kalurahanFeeAmount = 0
+    kalurahanFeeAmount = itemFeeDelta
   } else if (shippingFee === config.defaultShippingFee) {
     courierCommissionAmount = Math.min(config.courierCommissionAmount, shippingFee)
-    kalurahanFeeAmount = Math.max(0, shippingFee - courierCommissionAmount)
+    kalurahanFeeAmount = Math.max(0, shippingFee - courierCommissionAmount) + itemFeeDelta
   } else {
     // Jika ongkir order lama berbeda (mis. 5000), proporsional atau ikuti batas aman
     courierCommissionAmount = Math.min(config.courierCommissionAmount, shippingFee)
-    kalurahanFeeAmount = Math.max(0, shippingFee - courierCommissionAmount)
+    kalurahanFeeAmount = Math.max(0, shippingFee - courierCommissionAmount) + itemFeeDelta
   }
 
   const floatRef = courierFloatCash ?? config.defaultCourierFloatCash

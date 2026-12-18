@@ -406,7 +406,7 @@ export default function CourierDashboard({ initialData, onLogout }: Props) {
                             Number(order.productSubtotal) ||
                             (order.items || []).reduce(
                               (sum: number, it: any) =>
-                                sum + (Number(it.price) || 0) * (Number(it.quantity) || 1),
+                                sum + Number(it.sellerPrice ?? it.price ?? 0) * (Number(it.quantity) || 1),
                               0
                             )
                           return (

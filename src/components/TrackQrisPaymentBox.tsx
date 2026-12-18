@@ -89,6 +89,7 @@ export default function TrackQrisPaymentBox({
       <div className="max-w-sm mx-auto">
         <DynamicQrisCard
           amount={amount}
+          orderNumber={orderNumber}
           merchantName={merchantName}
           nmid={nmid}
           staticPayload={staticPayload}

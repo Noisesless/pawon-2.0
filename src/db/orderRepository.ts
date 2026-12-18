@@ -83,6 +83,7 @@ export interface ProductOrderMeta {
   id: number
   name: string
   stock: number
+  price?: number | null
   vendor: {
     id: number
     name: string
@@ -106,6 +107,7 @@ export async function fetchProductOrderMeta(
       id: products.id,
       name: products.name,
       stock: products.stock,
+      price: products.price,
       vendorId: vendors.id,
       vendorName: vendors.name,
       vendorPhone: vendors.phone,
@@ -123,6 +125,7 @@ export async function fetchProductOrderMeta(
     id: r.id,
     name: r.name,
     stock: r.stock,
+    price: n(r.price),
     vendor: {
       id: r.vendorId,
       name: r.vendorName,
@@ -162,6 +165,7 @@ export interface CreateOrderItemInput {
   productId: number | null
   quantity: number
   price: number
+  sellerPrice?: number | null
   note?: string
   productName?: string
   vendorName?: string
@@ -267,6 +271,7 @@ export async function createProductOrderTx(
           productId: it.productId,
           quantity: it.quantity,
           price: String(it.price),
+          sellerPrice: it.sellerPrice != null ? String(it.sellerPrice) : null,
           note: it.note || null,
           productNameSnapshot: it.productName || null,
           vendorNameSnapshot: it.vendorName || null,
@@ -456,6 +461,7 @@ export async function cancelVendorItemsTx(
       productId: orderItems.productId,
       quantity: orderItems.quantity,
       price: orderItems.price,
+      sellerPrice: orderItems.sellerPrice,
       cancelledAt: orderItems.cancelledAt,
     })
     .from(orderItems)
@@ -515,6 +521,7 @@ export async function cancelVendorItemsTx(
       vendorId: it.vendorId != null ? String(it.vendorId) : null,
       quantity: it.quantity,
       price: n(it.price),
+      sellerPrice: n(it.sellerPrice),
       cancelledAt: it.cancelledAt ? new Date(it.cancelledAt).toISOString() : null,
     })),
     targetVendorId: targetId,
@@ -667,6 +674,7 @@ export async function finalizeCompletedOrderTx(
 export interface LifecycleItem {
   quantity: number
   price: number
+  sellerPrice?: number | null
   note?: string
   product: {
     _id: string
@@ -733,6 +741,7 @@ export async function fetchLifecycleOrder(
     .select({
       quantity: orderItems.quantity,
       price: orderItems.price,
+      sellerPrice: orderItems.sellerPrice,
       note: orderItems.note,
       productId: products.id,
       productName: products.name,
@@ -806,6 +815,7 @@ export async function fetchLifecycleOrder(
     items: itemRows.map((r) => ({
       quantity: r.quantity,
       price: n(r.price) ?? 0,
+      sellerPrice: n(r.sellerPrice),
       note: r.note || undefined,
       product: r.productId
         ? {
@@ -873,6 +883,7 @@ export interface PickupOrderView {
   items: Array<{
     quantity: number
     price: number
+    sellerPrice?: number | null
     note?: string
     product: {
       name: string
@@ -900,6 +911,7 @@ export async function fetchOrderForPickup(
     .select({
       quantity: orderItems.quantity,
       price: orderItems.price,
+      sellerPrice: orderItems.sellerPrice,
       note: orderItems.note,
       productName: products.name,
       vendorName: vendors.name,
@@ -925,6 +937,7 @@ export async function fetchOrderForPickup(
     items: itemRows.map((r) => ({
       quantity: r.quantity,
       price: n(r.price) ?? 0,
+      sellerPrice: n(r.sellerPrice),
       note: r.note || undefined,
       product: r.productName
         ? {
@@ -1669,6 +1682,7 @@ export interface OfferedCourierOrder {
   items: Array<{
     quantity: number
     price: number
+    sellerPrice?: number | null
     note: string | null
     product: {
       name: string
@@ -1717,6 +1731,7 @@ export async function fetchOfferedCourierOrders(): Promise<OfferedCourierOrder[]
       orderId: orderItems.orderId,
       quantity: orderItems.quantity,
       price: orderItems.price,
+      sellerPrice: orderItems.sellerPrice,
       note: orderItems.note,
       productName: products.name,
       vendorName: vendors.name,
@@ -1736,6 +1751,7 @@ export async function fetchOfferedCourierOrders(): Promise<OfferedCourierOrder[]
     list.push({
       quantity: it.quantity,
       price: Number(it.price || 0),
+      sellerPrice: n(it.sellerPrice),
       note: it.note,
       product: it.productName
         ? {
@@ -1805,6 +1821,7 @@ export interface UnassignedCourierOrder {
   items: Array<{
     quantity: number
     price: number
+    sellerPrice?: number | null
     note: string | null
     product: {
       name: string
@@ -1850,6 +1867,7 @@ export async function fetchUnassignedCourierOrders(): Promise<UnassignedCourierO
       orderId: orderItems.orderId,
       quantity: orderItems.quantity,
       price: orderItems.price,
+      sellerPrice: orderItems.sellerPrice,
       note: orderItems.note,
       productName: products.name,
       vendorName: vendors.name,
@@ -1869,6 +1887,7 @@ export async function fetchUnassignedCourierOrders(): Promise<UnassignedCourierO
     list.push({
       quantity: it.quantity,
       price: Number(it.price || 0),
+      sellerPrice: n(it.sellerPrice),
       note: it.note,
       product: it.productName
         ? {
@@ -2080,7 +2099,7 @@ export interface UnsettledCompletedOrder {
   _updatedAt: string | null
   _createdAt: string | null
   courierId: string
-  items: Array<{ price: number; quantity: number }>
+  items: Array<{ price: number; sellerPrice: number | null; quantity: number }>
 }
 
 /** Order completed yang belum masuk buku settlement (belum punya settlement_id). */
@@ -2113,6 +2132,7 @@ export async function fetchUnsettledCompletedOrders(): Promise<UnsettledComplete
     .select({
       orderId: orderItems.orderId,
       price: orderItems.price,
+      sellerPrice: orderItems.sellerPrice,
       quantity: orderItems.quantity,
     })
     .from(orderItems)
@@ -2121,7 +2141,11 @@ export async function fetchUnsettledCompletedOrders(): Promise<UnsettledComplete
   const itemsByOrder = new Map<number, UnsettledCompletedOrder['items']>()
   for (const it of itemRows) {
     const list = itemsByOrder.get(it.orderId) || []
-    list.push({ price: Number(it.price || 0), quantity: it.quantity })
+    list.push({
+      price: Number(it.price || 0),
+      sellerPrice: n(it.sellerPrice),
+      quantity: it.quantity,
+    })
     itemsByOrder.set(it.orderId, list)
   }
 

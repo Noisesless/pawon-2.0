@@ -68,7 +68,7 @@ export async function getPublicPaymentSettings(): Promise<{ success: boolean; da
         qrisNmid: 'ID1026654710957',
         qrisStaticPayload: DEFAULT_PAWON_STATIC_QRIS,
         isUsingDemoPayload: false,
-        defaultShippingFee: 6000,
+        defaultShippingFee: 4000,
         operatingStatus: { isOpen: true, reason: null, openHour: 7, closeHour: 16 },
         isDistanceShippingEnabled: false,
         shippingBaseKm: 2,

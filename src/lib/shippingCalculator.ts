@@ -79,8 +79,8 @@ export function calculateDistanceShipping(params: {
   config?: DistanceShippingConfig | null
 }): DistanceShippingResult {
   const cfg = params.config || {}
-  const baseFee = Math.max(0, Number(cfg.defaultShippingFee ?? 6000))
-  const baseKalurahan = Math.max(0, Number(cfg.kalurahanFeeAmount ?? 2000))
+  const baseFee = Math.max(0, Number(cfg.defaultShippingFee ?? 4000))
+  const baseKalurahan = Math.max(0, Number(cfg.kalurahanFeeAmount ?? 0))
   const baseCourier = Math.max(
     0,
     Number(cfg.courierCommissionAmount ?? Math.max(0, baseFee - baseKalurahan))
@@ -172,8 +172,8 @@ export function calculateDusunShipping(
   config?: DusunShippingConfig | null
 ): DusunShippingResult {
   const cfg = config || {}
-  const baseFee = Math.max(0, Number(cfg.defaultShippingFee ?? 6000))
-  const kalurahanShare = Math.max(0, Number(cfg.kalurahanFeeAmount ?? 2000))
+  const baseFee = Math.max(0, Number(cfg.defaultShippingFee ?? 4000))
+  const kalurahanShare = Math.max(0, Number(cfg.kalurahanFeeAmount ?? 0))
   const courierShare = Math.max(
     0,
     Number(
@@ -197,15 +197,19 @@ export function calculateDusunShipping(
     if (!uniqueDusun.includes(name)) uniqueDusun.push(name)
   }
 
-  const emptyResult = (fee: number): DusunShippingResult => ({
-    shippingFee: fee,
-    courierCommissionAmount: Math.min(courierShare, fee),
-    kalurahanFeeAmount: Math.min(kalurahanShare, fee),
-    dusunCount: uniqueDusun.length,
-    spreadKm: 0,
-    distanceSurcharge: 0,
-    dusuns: uniqueDusun,
-  })
+  const emptyResult = (fee: number): DusunShippingResult => {
+    const kalurahanFee = Math.min(kalurahanShare, fee)
+    const courierFee = Math.max(0, fee - kalurahanFee)
+    return {
+      shippingFee: fee,
+      courierCommissionAmount: courierShare === 0 ? 0 : courierFee,
+      kalurahanFeeAmount: kalurahanFee,
+      dusunCount: uniqueDusun.length,
+      spreadKm: 0,
+      distanceSurcharge: 0,
+      dusuns: uniqueDusun,
+    }
+  }
 
   if (uniqueDusun.length === 0) return emptyResult(baseFee)
 
@@ -227,10 +231,13 @@ export function calculateDusunShipping(
       : 0
   const shippingFee = Math.min(maxFee, baseFee * uniqueDusun.length + surcharge)
 
+  const kalurahanFee = Math.min(kalurahanShare, shippingFee)
+  const courierFee = Math.max(0, shippingFee - kalurahanFee)
+
   return {
     shippingFee,
-    courierCommissionAmount: Math.min(courierShare, shippingFee),
-    kalurahanFeeAmount: Math.min(kalurahanShare, shippingFee),
+    courierCommissionAmount: courierShare === 0 ? 0 : courierFee,
+    kalurahanFeeAmount: kalurahanFee,
     dusunCount: uniqueDusun.length,
     spreadKm: Math.round(spreadKm * 100) / 100,
     distanceSurcharge: surcharge,

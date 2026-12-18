@@ -10,6 +10,11 @@ const DUSUNS = new Map<string, string | null>([
   ['1', 'Jlapan'],
   ['2', 'Karanglo'],
 ])
+const LEGACY_SHIPPING_CFG = {
+  defaultShippingFee: 6000,
+  courierCommissionAmount: 4000,
+  kalurahanFeeAmount: 2000,
+}
 
 describe('computePartialCancel — ongkir multi-padukuhan', () => {
   it('membatalkan hanya item milik vendor target', () => {
@@ -20,6 +25,7 @@ describe('computePartialCancel — ongkir multi-padukuhan', () => {
       oldShippingFee: 12000,
       oldTotalAmount: 29000,
       vendorDusuns: DUSUNS,
+      shippingConfig: LEGACY_SHIPPING_CFG,
       reason: 'Stok kosong',
     })
     expect(r.cancelledCount).toBe(1)
@@ -37,6 +43,7 @@ describe('computePartialCancel — ongkir multi-padukuhan', () => {
       oldShippingFee: 12000,
       oldTotalAmount: 29000,
       vendorDusuns: DUSUNS,
+      shippingConfig: LEGACY_SHIPPING_CFG,
       reason: 'Stok kosong',
     })
     // Refund = barang batal (10.000) + selisih ongkir (12.000 - 6.000)
@@ -54,6 +61,7 @@ describe('computePartialCancel — ongkir multi-padukuhan', () => {
       oldShippingFee: 6000,
       oldTotalAmount: 23000,
       vendorDusuns: DUSUNS,
+      shippingConfig: LEGACY_SHIPPING_CFG,
       reason: 'Stok kosong',
     })
     expect(r.newShippingFee).toBe(6000)
@@ -72,6 +80,7 @@ describe('computePartialCancel — ongkir multi-padukuhan', () => {
       oldShippingFee: 12000,
       oldTotalAmount: 24000,
       vendorDusuns: DUSUNS,
+      shippingConfig: LEGACY_SHIPPING_CFG,
       reason: 'Salah target',
     })
     expect(r.cancelledCount).toBe(0)
@@ -117,6 +126,7 @@ describe('computePartialCancel — ongkir multi-padukuhan', () => {
       oldShippingFee: 6000,
       oldTotalAmount: 13000,
       vendorDusuns: DUSUNS,
+      shippingConfig: LEGACY_SHIPPING_CFG,
       reason: 'Coba lagi',
     })
     expect(r.cancelledCount).toBe(0)
@@ -164,11 +174,35 @@ describe('computePartialCancel — ongkir multi-padukuhan', () => {
       oldShippingFee: 12000,
       oldTotalAmount: 29000,
       vendorDusuns: DUSUNS,
+      shippingConfig: LEGACY_SHIPPING_CFG,
       reason: 'Stok kosong',
     })
     expect(r.newCourierCommissionAmount + r.newKalurahanFeeAmount).toBe(r.newShippingFee)
     expect(r.newKalurahanFeeAmount).toBe(2000)
     expect(r.newCourierCommissionAmount).toBe(4000)
+  })
+
+  it('memisahkan sellerPrice, refund pembeli, dan kas kalurahan pada skema ongkir 4.000 + fee item 1.500', () => {
+    const r = computePartialCancel({
+      items: [
+        { id: 1, vendorId: '1', quantity: 1, price: 11500, sellerPrice: 10000 },
+        { id: 2, vendorId: '2', quantity: 1, price: 11500, sellerPrice: 10000 },
+      ],
+      targetVendorId: '1',
+      oldProductSubtotal: 20000,
+      oldShippingFee: 8000,
+      oldTotalAmount: 31000,
+      vendorDusuns: DUSUNS,
+      reason: 'Stok toko 1 habis',
+    })
+    expect(r.allCancelled).toBe(false)
+    expect(r.newShippingFee).toBe(4000)
+    expect(r.shippingRefund).toBe(4000)
+    expect(r.refundAmount).toBe(15500) // 11.500 barang batal + 4.000 selisih ongkir
+    expect(r.newProductSubtotal).toBe(10000) // net untuk toko 2
+    expect(r.newTotalAmount).toBe(15500) // 11.500 harga etalase + 4.000 ongkir
+    expect(r.newCourierCommissionAmount).toBe(4000)
+    expect(r.newKalurahanFeeAmount).toBe(1500) // 1 item sisa * 1.500
   })
 })
 

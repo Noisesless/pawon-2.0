@@ -42,6 +42,7 @@ export interface AdminOrderItemView {
   _key: string
   quantity: number
   price: number | null
+  sellerPrice?: number | null
   note: string | null
   product: {
     _id: string | null
@@ -222,6 +223,7 @@ export async function mapAdminOrderRows(orderRows: AdminOrderRow[]): Promise<Adm
       orderId: orderItems.orderId,
       quantity: orderItems.quantity,
       price: orderItems.price,
+      sellerPrice: orderItems.sellerPrice,
       note: orderItems.note,
       productNameSnapshot: orderItems.productNameSnapshot,
       vendorNameSnapshot: orderItems.vendorNameSnapshot,
@@ -240,6 +242,7 @@ export async function mapAdminOrderRows(orderRows: AdminOrderRow[]): Promise<Adm
       _key: String(it.id),
       quantity: it.quantity,
       price: n(it.price),
+      sellerPrice: n(it.sellerPrice),
       note: it.note,
       product: it.p
         ? {
@@ -641,6 +644,7 @@ export async function fetchAdminOrderForAction(
     .select({
       quantity: orderItems.quantity,
       price: orderItems.price,
+      sellerPrice: orderItems.sellerPrice,
       note: orderItems.note,
       p: products,
       pVendor: vendors,
@@ -692,6 +696,7 @@ export async function fetchAdminOrderForAction(
     items: itemRows.map((it) => ({
       quantity: it.quantity,
       price: n(it.price),
+      sellerPrice: n(it.sellerPrice),
       note: it.note,
       product: it.p
         ? {
