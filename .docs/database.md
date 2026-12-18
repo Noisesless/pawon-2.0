@@ -1,7 +1,7 @@
 # Skema Database: MySQL/Drizzle (SSOT) & Dokumen Sanity (Legacy)
 
 **Pasar Warga Pondokrejo — Desain Skema Relasional & Dokumen**
-*Terakhir disinkronkan: 2026-12-16 (Tabel `activity_logs` 18-tabel, filter publik `products.stock > 0`, & `fetchOrderOwnerById` guard)*
+*Terakhir disinkronkan: 2026-12-18 (Kolom `order_items.seller_price` & `app_settings.kalurahan_item_fee`, skema ongkir `4000/4000/0`)*
 
 Mulai Fase 0 (ADR-008), **MariaDB/MySQL + Drizzle ORM** adalah sumber kebenaran untuk order, keuangan, kurir, katalog publik, dan pengaturan aplikasi. Skema didefinisikan di `src/db/schema.ts` (18 tabel), inisialisasi via `db/init.sql`, dan data awal dari snapshot `published.ndjson` (`scripts/import-published.mjs`). **Sanity.io telah dicabut sepenuhnya di Fase 4** — seluruh read/write aplikasi berjalan via Drizzle; dokumen Sanity legacy hanya menjadi arsip snapshot `published.ndjson`.
 
@@ -13,21 +13,21 @@ Mulai Fase 0 (ADR-008), **MariaDB/MySQL + Drizzle ORM** adalah sumber kebenaran 
 |---|---|---|
 | `vendors` | `vendors` | UMKM: nama, slug, phone, address, **`dusun`** (padukuhan resmi), pin, latitude/longitude, isVerified, isOpen, ratingAvg/ratingCount |
 | `categories` | `categories` | Kategori produk/jasa |
-| `products` | `products` | Katalog produk + snapshot harga/stok, FK vendor & kategori (via `product_categories`) |
+| `products` | `products` | Katalog produk: `price` menyimpan **harga bersih penjual** (query publik etalase menambahkan `app_settings.kalurahan_item_fee`), `stock`, FK vendor & kategori (via `product_categories`) |
 | `product_categories` | `productCategories` | Many-to-many produk↔kategori |
-| `services` | `services` | Jasa warga (priceType fixed/starting_from/hourly/negotiable) |
+| `services` | `services` | Jasa warga (priceType fixed/starting_from/hourly/negotiable — tidak dikenakan `kalurahan_item_fee`) |
 | `service_categories` | `serviceCategories` | Many-to-many jasa↔kategori |
 | `couriers` | `couriers` | Kurir: pin, dusun, koordinat domisili, `last_assigned_at` (CAS round-robin), `custom_float_cash`, `is_settlement_blocked` |
 | `customers` | `customers` | Warga: pin, alamat, successfulOrders/failedOrders |
-| `orders` | `orders` | Order lengkap: snapshot finansial, status, payment_method/status, **`destination_dusun`**, **`refund_amount`** (refund kumulatif), `courier_offered_at`, `rejected_courier_ids` (array JSON), timestamp tahapan, ETA, `*NameSnapshot` |
-| `order_items` | `orderItems` | Item order + snapshot nama produk/toko + catatan per item + **`vendor_id`** (asal toko, dasar pembatalan sebagian), **`cancelled_at`/`cancelled_by`/`cancel_reason`**, **`vendor_ready_at`** (penjual siap), **`picked_up_at`** (kurir ambil) |
+| `orders` | `orders` | Order lengkap: snapshot finansial (`product_subtotal` = `SUM(seller_price × qty)` untuk kas bayar penjual, `kalurahan_fee_amount` = `SUM((price − seller_price) × qty) + potongan_ongkir`, `total_amount` = subtotal pembeli + `shipping_fee`), status, payment_method/status, **`destination_dusun`**, **`refund_amount`** (refund kumulatif), `courier_offered_at`, `rejected_courier_ids` (array JSON), timestamp tahapan, ETA, `*NameSnapshot` |
+| `order_items` | `orderItems` | Item order: `price` (harga satuan pembeli di etalase), **`seller_price`** (`DECIMAL(12,2) NULL` harga bersih penjual; order lama fallback `COALESCE(seller_price, price)`), snapshot nama produk/toko + catatan per item + **`vendor_id`** (asal toko, dasar pembatalan sebagian), **`cancelled_at`/`cancelled_by`/`cancel_reason`**, **`vendor_ready_at`** (penjual siap), **`picked_up_at`** (kurir ambil) |
 | `reviews` | `reviews` | Ulasan bintang 1–5 per order selesai (vendor/kurir) |
 | `courier_settlements` | `courierSettlements` | Buku kas harian kurir: `period_key`, `legacy_id` (`settlement-<courierId>-<date>`), cutoff/due, rincian kas, status (`waiting_settlement`/`overdue_warning`/`blocked_overdue`/`settled`) |
 | `banners` | `banners` | Banner beranda |
 | `articles` | `articles` | Kabar kalurahan |
 | `incubator_services` | `incubatorServices` | Layanan inkubator UMKM |
 | `incubator_settings` | `incubatorSettings` | Singleton pengaturan inkubator |
-| `app_settings` | `appSettings` | Singleton: tarif, keuangan kurir, QRIS, SOP (`sop_*`, termasuk `sop_delivered_complete_hours` default `2` jam & `sop_courier_timeout_minutes` default `5` menit), jam operasional, `admin_pin`, `is_maintenance`, `is_admin_wa_log_enabled` (default `0` = hemat kuota WA admin) |
+| `app_settings` | `appSettings` | Singleton: tarif ongkir (`default_shipping_fee=4000`, `courier_commission_amount=4000`, `kalurahan_fee_amount=0`, **`kalurahan_item_fee=1500`**), keuangan kurir, QRIS, SOP (`sop_*`, termasuk `sop_delivered_complete_hours` default `2` jam & `sop_courier_timeout_minutes` default `5` menit), jam operasional, `admin_pin`, `is_maintenance`, `is_admin_wa_log_enabled` (default `0` = hemat kuota WA admin) |
 | `activity_logs` | `activityLogs` | Audit trail aktivitas & keamanan (aktor, `action`, `entity_type/id`, `ip_address`, `user_agent`, `metadata` tersanitasi tanpa rahasia, retensi 90 hari) |
 
 **Konvensi write-path (`src/db/orderRepository.ts`)**:
@@ -43,6 +43,7 @@ Order multi-toko bisa dibatalkan **per penjual**, bukan seluruh order. Satu tran
 | Kolom | Peran |
 |---|---|
 | `order_items.vendor_id` | Menandai asal item. Wajib terisi saat checkout — tanpa ini item tidak bisa dikelompokkan per toko. Index `order_items_vendor_idx`. |
+| `order_items.seller_price` | Harga bersih satuan penjual (`NULL` pada order lama, fallback ke `price`). Dipakai menghitung sisa `product_subtotal` (`newProductSubtotal`) dan `kalurahan_fee_amount` tersisa, sementara refund pembeli tetap memakai `price` etalase. |
 | `order_items.cancelled_at` / `cancelled_by` / `cancel_reason` | Jejak audit per item. `cancelled_at IS NOT NULL` = item batal. |
 | `order_items.vendor_ready_at` | Ditandai penjual lewat "Siap Diambil Kurir". Per toko, **tidak** mengubah `orders.status` supaya toko lain pada order yang sama tidak ikut terkunci (`markVendorItemsReadyTx`). |
 | `order_items.picked_up_at` | Ditandai kurir saat status berpindah ke `delivering` (`markOrderItemsPickedUpTx`). Ini satu-satunya penanda yang **menutup** pembatalan penjual. |

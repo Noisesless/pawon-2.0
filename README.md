@@ -11,8 +11,8 @@
 ### Marketplace Produk UMKM & Jasa Warga
 - **Katalog Toko Buka (`stock > 0`), Paling Laris Dinamis, Produk Sejenis Berjalan & Inkubator**: Produk dan jasa toko tutup (`isOpen == false`) serta produk berstok `<= 0` otomatis disembunyikan dari etalase utama (dan diblokir di keranjang/checkout); seksi **Paling Laris** diranking otomatis dari frekuensi order nyata; halaman detail produk desktop & mobile menampilkan marquee kompak **Produk Sejenis & Terlaris** (`RelatedProductsMarquee`, `aspect-square`); serta penyelesaian pesanan oleh pembeli dikunci hingga tahap pengantaran kurir (`delivering`/`delivered`).
 - **Checkout COD & Dynamic QRIS (EMVCo)**:
-  - Formulir **Alamat dan Ciri-Ciri / Patokan Rumah** + **ongkir multi-padukuhan**: `min(20.000, 6.000 × N padukuhan unik + pembulatan500(max(0, jarakTerjauh − 1,5 km) × 1.500))`. Beberapa order dari satu padukuhan tetap `Rp6.000`; beda padukuhan menambah tarif per padukuhan plus tambahan jarak bila melewati ambang `1,5 km`.
-  - **Dynamic QRIS**: QRIS dibuat otomatis setelah menekan **Buat Pesanan** (nominal terkunci TLV Tag `54` + CRC-16 + unduh kartu PNG). Halaman checkout maupun tautan lacak WA (`/track/[orderNumber]` & `/mobile/track/[orderNumber]`) menampilkan QRIS + timer mundur real-time + tombol cek status hingga Admin memverifikasi pembayaran `paid`.
+  - Formulir **Alamat dan Ciri-Ciri / Patokan Rumah** + **ongkir multi-padukuhan**: `min(20.000, 4.000 × N padukuhan unik + pembulatan500(max(0, jarakTerjauh − 1,5 km) × 1.500))`. Beberapa order dari satu padukuhan tetap `Rp4.000` (`100%` upah kurir); beda padukuhan menambah tarif per padukuhan plus tambahan jarak bila melewati ambang `1,5 km`. Sementara itu, harga produk di etalase otomatis sudah menyertakan kontribusi kas Kalurahan `Rp1.500`/item (jasa tetap `+0`), tanpa biaya tambahan terpisah saat checkout; hak bersih penjual (`seller_price`) tetap terisolasi di `/lapak` dan `Bayar ke Penjual` kurir.
+  - **Dynamic QRIS**: QRIS dibuat otomatis setelah menekan **Buat Pesanan** (nominal terkunci TLV Tag `54` + CRC-16 + kartu PNG `<img>` yang mendukung **Simpan / Bagikan** via iOS Share Sheet `{ files }`, unduh `Blob` Android/Desktop, dan tekan-lama WebView). Halaman checkout maupun tautan lacak WA (`/track/[orderNumber]` & `/mobile/track/[orderNumber]`) menampilkan QRIS + timer mundur real-time + tombol cek status hingga Admin memverifikasi pembayaran `paid`.
   - **Timeout QRIS Otomatis (Dinamis Admin)**: Default **20 menit** (dapat diatur langsung dari `/admin`), dicek tiap 1 menit oleh worker server untuk membatalkan pesanan belum lunas dan memberi tahu pembeli lewat WhatsApp.
   - **Catatan Pesanan Per Item & Estimasi Waktu/Ulasan**: Pembeli dapat mengisi catatan bebas per item (misalnya tingkat kepedasan atau potongan), melihat perkiraan jam selesai penyiapan & pengiriman (WIB), info kendaraan/plat/WA kurir saat order diterima, serta memberi bintang & ulasan toko/kurir setelah pesanan selesai.
 - **Pembatalan Sebagian per Toko**: Pada order dari beberapa penjual, satu toko yang kehabisan stok hanya membatalkan **item miliknya sendiri** — toko lain tetap diproses. Ongkir dihitung ulang untuk vendor yang tersisa (tidak pernah naik), dan refund proporsional (barang batal + selisih ongkir) dicatat kumulatif di `orders.refund_amount`. Penjual pembatal memberi alasan, pembeli & kurir diberi tahu lewat WA. Kesiapan tiap toko dicatat terpisah (`order_items.vendor_ready_at`) agar satu toko yang siap tidak mengunci pembatalan toko lain; pembatalan baru tertutup saat kurir menandai barang diambil (`order_items.picked_up_at` terisi pada status `delivering`). Order yang sudah `completed` tidak bisa dibatalkan.
@@ -20,7 +20,7 @@
 - **Tampilan Publik Terstandar (`formatDisplay.ts`)**: Nama toko/produk, alamat RT/RW desa, dan tautan `wa.me` otomatis dirapikan dan dibersihkan dari ikon emoji mentah tanpa merusak data CMS.
 
 ### Pusat Kendali Admin Zero-Draft (`/admin`)
-- **Kontrol Cepat & 8-Tab Manajemen Langsung**: Tombol 1-klik **Tutup Serentak PAWON** (*Out of Service* banner/toast & blokir checkout baru) di header Admin; kelola **Pesanan**, **Keuangan Kurir** (kas awal `Rp100.000`, split ongkir `Rp6.000` = `Rp4.000` kurir + `Rp2.000` Kalurahan, cutoff `16:00 WIB`, dana talangan, & blokir `> 48 jam`), **Mitra, Data Warga & Moderasi Ulasan** (tabel + ekspor CSV), **Peta UMKM** (Leaflet + GeoJSON batas Pondokrejo), **Katalog & Kategori**, **Konten & Banner**, **Inkubator UMKM**, dan **Pengaturan & QRIS** (`Timeout QRIS`, `Respons Kurir`, `Estimasi Penyiapan/Pengiriman`).
+- **Kontrol Cepat & 8-Tab Manajemen Langsung**: Tombol 1-klik **Tutup Serentak PAWON** (*Out of Service* banner/toast & blokir checkout baru) di header Admin; kelola **Pesanan**, **Keuangan Kurir** (kas awal `Rp100.000`, ongkir `Rp4.000` `100%` upah kurir, kontribusi kas Kalurahan `Rp1.500`/item produk terpisah dari harga bersih penjual `seller_price`, cutoff `16:00 WIB`, dana talangan, & blokir `> 48 jam`), **Mitra, Data Warga & Moderasi Ulasan** (tabel + ekspor CSV), **Peta UMKM** (Leaflet + GeoJSON batas Pondokrejo), **Katalog & Kategori**, **Konten & Banner**, **Inkubator UMKM**, dan **Pengaturan & QRIS** (`Timeout QRIS`, `Respons Kurir`, `Estimasi Penyiapan/Pengiriman`, `kalurahanItemFee`).
 - **Antrean Kurir Zona Terdekat (`1.5 km`), Kunci 1 Order, & Tunjuk Langsung**: Pemilihan kurir mempertimbangkan alamat/koordinat rumah kurir vs lapak penjual dengan pemerataan order harian serta penguncian 1 tugas aktif hingga `delivered`; Admin dapat menunjuk langsung kurir kapan saja (`adminDirectAssignCourier`).
 - **Force Delete History-Preserving**: Penghapusan katalog/mitra tetap menjaga histori pesanan melalui snapshot nama arsip (`*NameSnapshot`).
 
@@ -39,7 +39,7 @@
 - **Database**: MariaDB/MySQL + [Drizzle ORM](https://orm.drizzle.team/) + `mysql2` (`src/db/schema.ts`, **18 tabel** termasuk `activity_logs`) — migrasi dari Sanity selesai penuh Fase 0–4 (ADR-008): katalog, checkout, worker SOP & keuangan, Admin Center, portal kurir/vendor, sitemap
 - **Styling**: [Tailwind CSS v4](https://tailwindcss.com/) (`--vibe-*` tokens & Android 3M `--bp-android-*`)
 - **UI, Peta & QR**: [Lucide React](https://lucide.dev/) (0 raw emoji UI), [Leaflet](https://leafletjs.com/), [`qrcode.react`](https://www.npmjs.com/package/qrcode.react)
-- **Testing**: [Vitest v4](https://vitest.dev/) & React Testing Library (**105 uji unit pada 22 berkas** + harness E2E live `npm run test:e2e` yang menguji DB & gateway WA nyata)
+- **Testing**: [Vitest v4](https://vitest.dev/) & React Testing Library (**112 uji unit pada 23 berkas** + harness E2E live `npm run test:e2e` yang menguji DB & gateway WA nyata)
 - **WhatsApp Gateway**: Fonnte API (teks bersih tanpa emoji UI, jeda acak `delay: '2-5'` detik anti-ban; pesan order menyertakan titik GPS tujuan sebagai tautan maps bila koordinat tersedia; log progres admin di-gate `is_admin_wa_log_enabled` untuk menghemat kuota — default nonaktif)
 - **Deployment**: Ubuntu VPS (CloudPanel + Nginx Reverse Proxy + PM2)
 
@@ -52,7 +52,7 @@
 3. [Spesifikasi API & Server Actions](.docs/api-spec.md) — Endpoint `/api/*`, library engines, & seluruh Server Actions.
 4. [Skema Database](.docs/database.md) — Skema MySQL/Drizzle (**18 tabel**) & ERD dokumen Sanity legacy.
 5. [Peta Rute & Middleware](.docs/routes.md) — Rute desktop, subpath `/mobile/*`, cron endpoint, & `instrumentation.ts`.
-6. [Tinjauan Kualitas Kode](.docs/quality_review.md) — Hasil `tsc`, Vitest (**22 berkas / 105 uji unit** + 21 uji E2E), pengamanan endpoint, & catatan modernisasi Next.js 16.
+6. [Tinjauan Kualitas Kode](.docs/quality_review.md) — Hasil `tsc`, Vitest (**23 berkas / 112 uji unit** + 21 uji E2E), pengamanan endpoint, & catatan modernisasi Next.js 16.
 7. [Graf Dependensi](.docs/dependency-graph.md) — Modul inti dan peta keterikatan komponen.
 8. [Panduan Deployment](.docs/deployment.md) — Mapping env public-safe, worker SOP produksi, & prosedur rollback.
 9. [Pelacak Isu Teknis](.docs/issues.md) — Isu terbuka (`ISS-*`) & riwayat penyelesaian terkini.
@@ -122,9 +122,9 @@ git tag -a v2.1 -m "..." && git push origin v2.1
 
 ---
 
-## Verifikasi & Pengetesan (2026-12-16)
+## Verifikasi & Pengetesan (2026-12-18)
 
-- **Unit test**: **105/105 lulus** (**22 berkas**, `npx vitest run`).
+- **Unit test & build lokal terkini (2026-12-18)**: `npx eslint` (0 error), `npx tsc --noEmit` (0 error), **112/112 unit test lulus** (**23 berkas**, `npx vitest run` — mencakup skema ongkir `Rp4.000` + fee item `Rp1.500`, isolasi `seller_price`, pembatalan sebagian, & simpan QRIS PNG iOS/Mobile), serta `TZ=Asia/Jakarta npx next build` (`31/31` route) bersih (siap migrasi `ALTER TABLE` & deploy produksi).
 - **Pemeriksaan build, go-live & live**: `npx tsc --noEmit` 0 error, `next build` (31/31 route) bersih; verifikasi skenario QRIS dinamis, COD >Rp100.000 (dana talangan), reset buku kas, pemulihan `sopCourierTimeoutMinutes`, guard penyelesaian pembeli, crop foto `1:1`, filter stok `> 0`, hardening Nginx + `.npmrc`, serta cek rute produksi (`/`, `/products`, `/product/siomay-o42i3` desktop & mobile iOS Safari) lulus `HTTP 200`.
 - **E2E live** (DB MariaDB nyata + gateway WA Fonnte nyata, data uji Toko/Kurir/Produk Dev Test + vendor Banjararjo/Dukuh): 21/21 lulus — alur COD lengkap (checkout → antrean kurir → selesai), QRIS (pending → paid → kurir ditugaskan, double-confirm ditolak), batal jual (COD & QRIS `refund_pending`), anti-stale magic link, round-robin kurir, perhitungan jarak ongkir, pembatalan sebagian per toko (IDOR, idempoten, rollback ACID, refund kumulatif), dan rute HTTP dev. Dijalankan dengan:
   ```bash

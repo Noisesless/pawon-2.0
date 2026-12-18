@@ -1,7 +1,7 @@
 # Sistem Desain Visual PAWON (Design System)
 
 **Pasar Warga Pondokrejo — Single Source of Truth Visual & Token Komponen**
-*Terakhir disinkronkan: 2026-12-16 (`ImageCropModal` 1:1, kartu produk `aspect-square`, & guard `STOK HABIS`)*
+*Terakhir disinkronkan: 2026-12-18 (`DynamicQrisCard` pratinjau PNG `<img>` & Share Sheet iOS/Mobile, petunjuk harga bersih penjual di form produk)*
 
 ---
 
@@ -60,7 +60,7 @@ PAWON mengusung identitas visual **Merah PAWON (`#dc2626`)** dan **Navy Gelap (`
 
 ## 3. Component Registry & Viewport Standar
 
-- **`DynamicQrisCard` & `TrackQrisPaymentBox`**: Menampilkan kartu QRIS dinamis dengan countdown `expiresAt` persisten, tombol salin nominal, unduh PNG, dan tombol **Cek Status Pembayaran QRIS**.
+- **`DynamicQrisCard` & `TrackQrisPaymentBox`**: Menampilkan pratinjau kartu QRIS PNG lewat `<img>` (memuat `orderNumber` & batas waktu WIB), countdown `expiresAt` persisten, tombol salin nominal, tombol kontekstual **Simpan / Bagikan Gambar QR** (iOS Share Sheet `{ files }`), **Unduh Gambar QR** (`Blob` Android/Desktop), fallback tekan-lama pada WebView, dan tombol **Cek Status Pembayaran QRIS**.
 - **`PwaInstallToast`, `InstallGuideDialog` & `OutOfServiceBanner`**: Toast pemasangan aplikasi PWA (Android via prompt; iOS/iPadOS panduan manual langsung; tombol tutup **`X`** `>=36px` hadir di semua platform dengan dismiss 7 hari ke `localStorage`, disembunyikan otomatis via `shouldHidePwaToast` di `/cart`, `/checkout`, detail item, `/track`, `/order/*`, dan portal) + dialog permanen panduan instalasi baik di footer desktop (`variant="footer"`) maupun di beranda mobile (`variant="card"` + `hideWhenStandalone`), serta banner/toast status tutup serentak PAWON.
 - **`CatalogSkeleton` & `AppErrorFallback`**: Skeleton pemuatan katalog produk/kategori (desktop & mobile) agar koneksi seluler lambat tidak tampil polos putih, serta tampilan pemulihan error & chunk-skew (`error.tsx` / `global-error.tsx`).
 - **`RelatedProductsMarquee` (`.animate-pawon-marquee`)**: Strip marquee horizontal kompak di halaman detail produk desktop & mobile (`w-[132px] sm:w-[156px]`, foto `aspect-square`, `sizes="180px"`, `Flame` icon `lucide-react`, jeda otomatis via `.hover-pause-marquee` saat hover/sentuh, dan menghormati `@media (prefers-reduced-motion: reduce)`).

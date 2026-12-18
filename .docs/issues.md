@@ -1,7 +1,7 @@
 # Pelacak Isu & Catatan Teknis (Issues Tracker)
 
 **Pasar Warga Pondokrejo — Pelacakan Masalah, Bug, & Riwayat Penyelesaian**
-*Terakhir disinkronkan: 2026-12-16 (`ISS-051` guard selesai pembeli, `ImageCropModal` 1:1, & filter `stock > 0`; `ISS-050` marquee & `activity_logs`)*
+*Terakhir disinkronkan: 2026-12-18 (`ISS-053` skema harga baru `4.000` + `1.500`/item & `ISS-052` simpan QRIS PNG iOS/Mobile — terverifikasi lokal, siap migrasi produksi)*
 
 ---
 
@@ -42,6 +42,20 @@
 ---
 
 ## RESOLVED ISSUES (Terbaru — FIFO Ringkas)
+
+### [ISS-053] Perubahan Skema Harga: Ongkir `Rp4.000` 100% Kurir + Kontribusi Kas Kalurahan `Rp1.500`/Item pada Etalase Produk
+- **Status**: RESOLVED (2026-12-18 — terverifikasi lokal; siap migrasi SQL non-destruktif & deploy produksi)
+- **Komponen**: `db/init.sql`, `src/db/schema.ts` (`order_items.seller_price`, `app_settings.kalurahan_item_fee`), `src/lib/{courierFinanceEngine,shippingCalculator,partialCancel,paymentSettings}.ts`, `src/db/{queries,orderRepository,portalRepository,adminRepository}.ts`, `src/context/CartContext.tsx`, `src/app/actions/{order,admin}.ts`, `src/app/admin/{page.tsx,_components/AdminSettingsQrisTab.tsx,_components/AdminCatalogTab.tsx}`, `src/app/kurir/_components/CourierDashboard.tsx`, `src/app/lapak/_components/VendorProductManager.tsx`, `src/app/manual/{kurir,pembeli}/page.tsx`
+- **Deskripsi**: Penyesuaian kebijakan operasional mengubah ongkir per padukuhan dari `Rp6.000` (`4.000` kurir + `2.000` kas) menjadi `Rp4.000` (`100%` upah penuh kurir, termasuk `4.000 × N` pada multi-padukuhan), sementara kontribusi kas Kalurahan `Rp1.500`/item produk langsung menyatu ke harga etalase produk publik (jasa tidak dikenakan). Tanpa pemisahan `seller_price` di `order_items`, kas `Bayar ke Penjual` kurir, portal `/lapak`, WA penjual, dan tutup buku `16:00 WIB` akan salah menghitung omzet kotor etalase sebagai hak penjual.
+- **Solusi**: tambah `order_items.seller_price` & `app_settings.kalurahan_item_fee` (default `1500`) beserta default ongkir `4000 / 4000 / 0`; terapkan `toStorefrontProductPrice` pada 5 query produk publik di `queries.ts` (serta offset filter `minPrice`/`maxPrice`); simpan harga pembeli (`price`) dan bersih penjual (`sellerPrice`) secara otoritatif di `createOrder`; arahkan portal penjual, WA penjual, `Bayar ke Penjual` kurir, tutup buku `16:00 WIB`, dan pembatalan sebagian (`partialCancel.ts`) agar konsisten memakai `seller_price ?? price` untuk hak penjual dan `price` untuk refund/tagihan pembeli; serta tambah input `kalurahanItemFee` di `/admin`.
+- **Verifikasi**: `eslint` 0 error, `tsc --noEmit` 0 error, `vitest run` **23 berkas / 112 uji unit** lolos (`courierFinance.test.ts`, `partialCancel.test.ts`, `dusunNormalisasi.test.ts`, `order.test.ts`), dan `TZ=Asia/Jakarta next build` (`31/31` route) bersih.
+
+### [ISS-052] Perbaikan Unduh/Simpan Barcode QRIS Dinamis pada Mobile & iOS Safari
+- **Status**: RESOLVED (2026-12-18 — terverifikasi lokal; siap deploy produksi)
+- **Komponen**: `src/components/DynamicQrisCard.tsx`, `src/components/DynamicQrisCard.test.tsx`, `src/components/TrackQrisPaymentBox.tsx`, `src/app/checkout/page.tsx`, `src/app/mobile/checkout/page.tsx`
+- **Deskripsi**: Tombol simpan barcode QRIS pada Safari iOS dan browser mobile tidak menyimpan gambar dengan andal karena `<a download>` diblokir atau membuka data URL mentah, dan iOS Web Share API gagal/menunjukkan status palsu saat `title`/`text` ikut dikirim bersama `files` atau ketika pengguna membatalkan sheet (`AbortError`).
+- **Solusi**: render kartu QRIS sebagai gambar PNG `<img>` (memuat `orderNumber` & batas waktu WIB); tambahkan `resolveQrSaveStrategy` dan `dataUrlToPngFile`; gunakan `navigator.share({ files: [pngFile] })` strictly tanpa `title`/`text` + abaikan `AbortError` di iOS; gunakan `Blob` object URL download di Android/Desktop; serta tampilkan petunjuk tekan-lama pada WebView.
+- **Verifikasi**: `DynamicQrisCard.test.tsx` (3 unit test) + `eslint` 0 error + `tsc --noEmit` 0 error + `next build` bersih.
 
 ### [ISS-051] Order Selesai Tanpa Kurir (`ORD-5RREHHVBN`), Produk Stok `0` di Etalase, & Foto Card Terpotong
 - **Status**: RESOLVED (2026-12-16, commit `25f1b35` — terverifikasi live `https://pawon.pondokrejo.id`)
