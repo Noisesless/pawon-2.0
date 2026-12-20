@@ -1,7 +1,7 @@
 # Spesifikasi API & Server Actions PAWON
 
 **Pasar Warga Pondokrejo — Integrasi Endpoint, Engine, & Logika Server**
-*Terakhir disinkronkan: 2026-12-18 (Skema Opsi A: harga etalase murni penjual `kalurahanItemFee = 0`, ongkir `6.000` = `4.000` kurir + `2.000` kas Kalurahan, & `DynamicQrisCard` iOS/Mobile)*
+*Terakhir disinkronkan: 2026-12-20 (`fa3a9a1` `admin_phone_2`, `claimQrisPayment`, 1× pengingat menit ke-10; `b995438` fix DB; Opsi A `6000/4000/2000/0`)*
 
 Aplikasi PAWON mengombinasikan **REST Route Handlers** (diagnostik & cron worker), **Core Library Engines** (`src/lib/*`), dan **Next.js Server Actions** (`'use server'`).
 
@@ -57,7 +57,8 @@ Mutasi transaksional (checkout, status order, registrasi, buyer login, worker) m
 | `estimateOrderShipping` | `productIds, destinationPoint?` | Menghitung estimasi ongkir: memakai `calculateDusunShipping` bila vendor punya padukuhan resmi, fallback ke `calculateDistanceShipping` berbasis koordinat. |
 | `createOrder` | `formData, items, totalAmount, shippingFee, customerId?, destinationCoords?, destinationDusun?` | Validasi buka/tutup toko & stok produk (`stock > 0`, kecukupan qty), hitung harga etalase otoritatif server (`sellerPrice + kalurahanItemFee`, default `0`) vs `seller_price` (bersih penjual), snapshot finansial & ongkir multi-padukuhan (`6000 × N`), COD otomatis Round-Robin + WA lengkap alamat jemput lapak, QRIS menunggu verifikasi Admin, dan mengembalikan `buyerSessionToken` untuk auto-login riwayat pembeli. |
 | `updateOrderStatus` | `orderNumber, newStatus, note?, courierId?, courierPhoneParam?, actionGuard?` | Validasi token `?k=...`, kelola terima/tolak kurir, alur 1-link `Ambil & Mulai Antar` (`delivering` — sekaligus menandai `order_items.picked_up_at` sebagai batas tutup pembatalan penjual), pengurangan stok saat `completed`, dan broadcast WA. |
-| `getOrderPaymentStatus` | `orderNumber` | Mengecek `status` dan `paymentStatus` real-time (dipakai polling checkout & `TrackQrisPaymentBox`). |
+| `getOrderPaymentStatus` | `orderNumber` | Mengecek `status`, `paymentStatus`, `qrisClaimedAt`, dan `qrisClaimCount` real-time (dipakai polling checkout & `TrackQrisPaymentBox`). |
+| `claimQrisPayment` | `orderNumber` | Konfirmasi darurat pembeli ("Saya Sudah Transfer QRIS"): anti-spam maks `3×` & cooldown `5 menit`, tidak memperpanjang batas batal `20 menit`, mengirim WA prioritas ke `adminPhone2 || adminPhone`, & mencatat `activity_logs` (`order.qris_claim`). |
 | `getOrderPickupDetails` | `orderNumber` | Mengambil kelompok titik penjemputan penjual (nama toko, alamat, WA, koordinat `lat`/`lng`, daftar barang). |
 
 ### B. Pemesanan Jasa Warga (`service-order.ts`)

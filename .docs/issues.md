@@ -1,9 +1,19 @@
 # Pelacak Isu & Catatan Teknis (Issues Tracker)
 
 **Pasar Warga Pondokrejo — Pelacakan Masalah, Bug, & Riwayat Penyelesaian**
-*Terakhir disinkronkan: 2026-12-18 (`ISS-053` skema harga baru `4.000` + `1.500`/item & `ISS-052` simpan QRIS PNG iOS/Mobile — terverifikasi lokal, siap migrasi produksi)*
+*Terakhir disinkronkan: 2026-12-20 (`fa3a9a1` Admin 2 WA & klaim darurat QRIS + 10m reminder; `b995438` fix MariaDB `||` concat & duplicate settlement)*
 
 ---
+
+### [ISS-054] Klaim Darurat QRIS, Nomor WA Admin 2, & Pengingat Otomatis Menit ke-10 (2026-12-20)
+- **Status**: RESOLVED (`fa3a9a1`, deployed ke Nargaroth)
+- **Deskripsi**: Kasus `ORD-QKDD2NGMK` terlanjur batal otomatis karena WA alert QRIS dikirim ke nomor sendiri (`62895325586281` ➜ `62895325586281`).
+- **Solusi**: Tambah kolom `app_settings.admin_phone_2` (diisi `+6287742203602` di produksi) + form di `/admin`, tombol darurat **"Saya Sudah Transfer QRIS"** (`claimQrisPayment`, cooldown 5 menit, maks 3×), tombol **"Chat WA Admin (Konfirmasi Cepat)"** (`wa.me`), badge `Klaim Transfer (Nx)` di `/admin`, dan 1× pengingat otomatis menit ke-10 (`qris_reminder_10_sent_at`). Batas auto-cancel tetap **20 menit**.
+
+### [ISS-055] Bug Lama Force Delete MariaDB (`||` Concat) & Duplicate Settlement (2026-12-20)
+- **Status**: RESOLVED (`b995438`, deployed ke Nargaroth)
+- **Deskripsi**: Log PM2 mencatat `ER_TRUNCATED_WRONG_VALUE` akibat `'...' || ' (Arsip)'` pada MariaDB serta `ER_DUP_ENTRY` (`uq_settlements_courier_period`) di `insertAdminSettledSettlement`.
+- **Solusi**: Ganti 4 ekspresi SQL `|| ' (Arsip)'` menjadi parameter string terikat di `adminRepository.ts` dan `portalRepository.ts`, serta tambah pengecekan & fallback `ER_DUP_ENTRY` menjadi `UPDATE` status `settled` pada baris `(courier_id, period_key)` yang sudah ada.
 
 ## OPEN ISSUES (Dalam Pemantauan)
 

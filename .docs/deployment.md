@@ -1,7 +1,7 @@
 # Panduan & Strategi Deployment PAWON
 
 **Pasar Warga Pondokrejo — Target Server, Environment, Worker SOP & Prosedur Rollback**
-*Terakhir disinkronkan: 2026-12-18 (Migrasi non-destruktif `order_items.seller_price` & `app_settings.kalurahan_item_fee` + skema Opsi A `6000/4000/2000/0` — terverifikasi lokal, siap deploy produksi)*
+*Terakhir disinkronkan: 2026-12-20 (`fa3a9a1` Admin 2 WA + klaim QRIS + 10m reminder; `b995438` fix DB; Opsi A `6000/4000/2000/0` — live di Nargaroth)*
 
 ---
 
@@ -78,7 +78,13 @@ Token dibaca dari DB lebih dulu, lalu jatuh ke `FONNTE_TOKEN` env ([`resolveFonn
     ADD COLUMN seller_price DECIMAL(12,2) NULL AFTER price;
 
   ALTER TABLE app_settings
-    ADD COLUMN kalurahan_item_fee DECIMAL(12,2) DEFAULT 0 AFTER kalurahan_fee_amount;
+    ADD COLUMN IF NOT EXISTS kalurahan_item_fee DECIMAL(12,2) DEFAULT 0 AFTER kalurahan_fee_amount,
+    ADD COLUMN IF NOT EXISTS admin_phone_2 VARCHAR(32) NULL AFTER admin_phone;
+
+  ALTER TABLE orders
+    ADD COLUMN IF NOT EXISTS qris_claimed_at DATETIME NULL,
+    ADD COLUMN IF NOT EXISTS qris_claim_count INT NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS qris_reminder_10_sent_at DATETIME NULL;
 
   UPDATE app_settings
   SET default_shipping_fee = 6000,
