@@ -1118,7 +1118,7 @@ export async function deleteVendorCatalogEntry(
       .update(orderItems)
       .set({
         productId: null,
-        productNameSnapshot: sql`COALESCE(product_name_snapshot, ${(p?.name || 'Dokumen')} || ' (Arsip)')`,
+        productNameSnapshot: sql`COALESCE(product_name_snapshot, ${`${p?.name || 'Dokumen'} (Arsip)`})`,
         vendorNameSnapshot: sql`COALESCE(vendor_name_snapshot, ${vendorName})`,
       })
       .where(eq(orderItems.productId, idNum))
@@ -1141,7 +1141,7 @@ export async function deleteVendorCatalogEntry(
       .update(orders)
       .set({
         serviceId: null,
-        serviceNameSnapshot: sql`COALESCE(service_name_snapshot, ${(s?.name || 'Dokumen')} || ' (Arsip)')`,
+        serviceNameSnapshot: sql`COALESCE(service_name_snapshot, ${`${s?.name || 'Dokumen'} (Arsip)`})`,
         vendorNameSnapshot: sql`COALESCE(vendor_name_snapshot, ${vendorName})`,
       })
       .where(eq(orders.serviceId, idNum))
