@@ -214,6 +214,7 @@ export async function fetchAdminDashboardData() {
       _id: 'appSettings',
       siteName: rawAppSettings.siteName || 'PAWON PONDOKREJO',
       adminPhone: rawAppSettings.adminPhone || '+62895325586281',
+      adminPhone2: rawAppSettings.adminPhone2 || '',
       adminPin: rawAppSettings.adminPin || '12341',
       defaultShippingFee: rawAppSettings.defaultShippingFee,
       courierCommissionAmount: rawAppSettings.courierCommissionAmount,
@@ -444,6 +445,7 @@ export async function adminDeleteDocument(
 export async function saveAppSettings(data: {
   siteName: string
   adminPhone: string
+  adminPhone2?: string
   adminPin: string
   defaultShippingFee: number
   courierCommissionAmount?: number
@@ -499,6 +501,16 @@ export async function saveAppSettings(data: {
       ? (hasPlus ? `+${normalizedPhone}` : normalizedPhone)
       : '+62895325586281'
 
+    const rawPhone2Input = (data.adminPhone2 || '').trim()
+    const hasPlus2 = rawPhone2Input.startsWith('+')
+    let normalizedPhone2 = rawPhone2Input.replace(/\D/g, '')
+    if (normalizedPhone2.startsWith('0')) {
+      normalizedPhone2 = '62' + normalizedPhone2.slice(1)
+    }
+    const finalAdminPhone2 = normalizedPhone2
+      ? (hasPlus2 ? `+${normalizedPhone2}` : normalizedPhone2)
+      : null
+
     const shippingFeeVal = Math.max(0, Number(data.defaultShippingFee ?? 6000))
     const commissionVal = Math.max(
       0,
@@ -515,6 +527,7 @@ export async function saveAppSettings(data: {
     const docToSave: Record<string, unknown> = {
       siteName: data.siteName.trim() || 'PAWON PONDOKREJO',
       adminPhone: finalAdminPhone,
+      adminPhone2: finalAdminPhone2,
       adminPin: data.adminPin.trim() || '12341',
       defaultShippingFee: shippingFeeVal,
       courierCommissionAmount: commissionVal,

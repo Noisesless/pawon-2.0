@@ -1167,6 +1167,14 @@ export default function AdminOrdersTab({
                       ? 'Tunai (COD - Lunas)'
                       : 'Tunai (COD)'}
                 </span>
+                {order.paymentMethod === 'qris' &&
+                  order.paymentStatus !== 'paid' &&
+                  order.status !== 'cancelled' &&
+                  order.qrisClaimedAt && (
+                    <span className="ml-1 px-2 py-0.5 rounded-md bg-red-100 text-red-700 text-[10px] font-black">
+                      Klaim Transfer ({order.qrisClaimCount || 1}x)
+                    </span>
+                  )}
               </div>
 
               {order.courier && (
@@ -1827,6 +1835,14 @@ export default function AdminOrdersTab({
                                             : 'QRIS (Belum Lunas)'
                                           : 'COD'}
                                       </p>
+                                      {order.paymentMethod === 'qris' &&
+                                        order.paymentStatus !== 'paid' &&
+                                        order.status !== 'cancelled' &&
+                                        order.qrisClaimedAt && (
+                                          <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-black">
+                                            Klaim Transfer ({order.qrisClaimCount || 1}x)
+                                          </span>
+                                        )}
                                     </td>
                                     <td className="py-3 px-4 align-top">
                                       {order.courier?.name ? (

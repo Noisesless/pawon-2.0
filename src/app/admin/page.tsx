@@ -114,6 +114,7 @@ export default function AdminDashboardPage() {
     appSettings: {
       siteName: 'PAWON PONDOKREJO',
       adminPhone: '+62895325586281',
+      adminPhone2: '',
       adminPin: '12341',
       defaultShippingFee: 6000,
       courierCommissionAmount: 4000,

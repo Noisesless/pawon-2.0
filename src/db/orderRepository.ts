@@ -862,13 +862,29 @@ export async function fetchOrderOwnerById(
 
 export async function fetchOrderPaymentStatus(
   orderNumber: string
-): Promise<{ status: string; paymentStatus: string } | null> {
+): Promise<{
+  status: string
+  paymentStatus: string
+  qrisClaimedAt: string | null
+  qrisClaimCount: number
+} | null> {
   const [row] = await db
-    .select({ status: orders.status, paymentStatus: orders.paymentStatus })
+    .select({
+      status: orders.status,
+      paymentStatus: orders.paymentStatus,
+      qrisClaimedAt: orders.qrisClaimedAt,
+      qrisClaimCount: orders.qrisClaimCount,
+    })
     .from(orders)
     .where(eq(orders.orderNumber, orderNumber))
     .limit(1)
-  return row ?? null
+  if (!row) return null
+  return {
+    status: row.status,
+    paymentStatus: row.paymentStatus,
+    qrisClaimedAt: iso(row.qrisClaimedAt),
+    qrisClaimCount: Number(row.qrisClaimCount ?? 0),
+  }
 }
 
 export interface PickupOrderView {
@@ -1596,6 +1612,9 @@ export interface SopOrderRow {
   paymentStatus: string
   totalAmount: number
   status: string
+  qrisClaimedAt?: string | null
+  qrisClaimCount?: number
+  qrisReminder10SentAt?: string | null
   _createdAt: string
   _updatedAt: string
 }
@@ -1610,6 +1629,9 @@ function mapSopOrderRow(r: {
   paymentStatus: string
   totalAmount: string | null
   status: string
+  qrisClaimedAt?: Date | null
+  qrisClaimCount?: number | null
+  qrisReminder10SentAt?: Date | null
   createdAt: Date | null
   updatedAt: Date | null
 }): SopOrderRow {
@@ -1623,6 +1645,9 @@ function mapSopOrderRow(r: {
     paymentStatus: r.paymentStatus,
     totalAmount: n(r.totalAmount) ?? 0,
     status: r.status,
+    qrisClaimedAt: iso(r.qrisClaimedAt ?? null),
+    qrisClaimCount: Number(r.qrisClaimCount ?? 0),
+    qrisReminder10SentAt: iso(r.qrisReminder10SentAt ?? null),
     _createdAt: iso(r.createdAt) ?? new Date().toISOString(),
     _updatedAt: iso(r.updatedAt) ?? iso(r.createdAt) ?? new Date().toISOString(),
   }
@@ -1638,6 +1663,9 @@ const SOP_ORDER_COLUMNS = {
   paymentStatus: orders.paymentStatus,
   totalAmount: orders.totalAmount,
   status: orders.status,
+  qrisClaimedAt: orders.qrisClaimedAt,
+  qrisClaimCount: orders.qrisClaimCount,
+  qrisReminder10SentAt: orders.qrisReminder10SentAt,
   createdAt: orders.createdAt,
   updatedAt: orders.updatedAt,
 }
@@ -1982,6 +2010,128 @@ export async function cancelPendingQrisOrder(
   const affected = result?.affectedRows ?? result?.[0]?.affectedRows ?? 0
   if (affected === 0) return { ok: false, conflict: true }
   return { ok: true }
+}
+
+/** Klaim darurat pembeli "Saya Sudah Transfer QRIS" dengan guard maks 3x & cooldown 5 menit. */
+export async function claimQrisPaymentTx(
+  orderNumber: string,
+  options: { maxClaims?: number; cooldownMs?: number; now?: Date } = {}
+): Promise<
+  | {
+      ok: true
+      order: {
+        id: number
+        orderNumber: string
+        customerName: string
+        totalAmount: number
+        createdAt: string | null
+        qrisClaimedAt: string
+        qrisClaimCount: number
+      }
+    }
+  | { ok: false; error: string; retryAfterSeconds?: number; maxReached?: boolean }
+> {
+  const maxClaims = options.maxClaims ?? 3
+  const cooldownMs = options.cooldownMs ?? 5 * 60 * 1000
+  const now = options.now ?? new Date()
+
+  const [row] = await db
+    .select({
+      id: orders.id,
+      orderNumber: orders.orderNumber,
+      customerName: orders.customerName,
+      totalAmount: orders.totalAmount,
+      paymentMethod: orders.paymentMethod,
+      paymentStatus: orders.paymentStatus,
+      status: orders.status,
+      qrisClaimedAt: orders.qrisClaimedAt,
+      qrisClaimCount: orders.qrisClaimCount,
+      createdAt: orders.createdAt,
+    })
+    .from(orders)
+    .where(eq(orders.orderNumber, orderNumber))
+    .limit(1)
+
+  if (!row) return { ok: false, error: 'Pesanan tidak ditemukan.' }
+  if (row.paymentMethod !== 'qris') return { ok: false, error: 'Pesanan ini bukan pembayaran QRIS.' }
+  if (row.paymentStatus === 'paid') return { ok: false, error: 'Pembayaran QRIS sudah diverifikasi lunas.' }
+  if (row.status !== 'pending') return { ok: false, error: 'Pesanan sudah tidak dalam status menunggu pembayaran.' }
+
+  const currentCount = Number(row.qrisClaimCount ?? 0)
+  if (currentCount >= maxClaims) {
+    return {
+      ok: false,
+      maxReached: true,
+      error: `Batas pengingat darurat (${maxClaims}x) sudah tercapai. Silakan gunakan tombol Chat WA Admin.`,
+    }
+  }
+
+  if (row.qrisClaimedAt) {
+    const elapsedMs = now.getTime() - new Date(row.qrisClaimedAt).getTime()
+    if (elapsedMs < cooldownMs) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((cooldownMs - elapsedMs) / 1000))
+      const mins = Math.ceil(retryAfterSeconds / 60)
+      return {
+        ok: false,
+        retryAfterSeconds,
+        error: `Pengingat baru saja dikirim. Silakan coba lagi dalam ${mins} menit atau gunakan tombol Chat WA Admin.`,
+      }
+    }
+  }
+
+  const nextCount = currentCount + 1
+  const cutoffDate = new Date(now.getTime() - cooldownMs)
+  const result: any = await db.execute(
+    sql`UPDATE orders SET
+      qris_claimed_at = ${now},
+      qris_claim_count = qris_claim_count + 1,
+      updated_at = ${now}
+      WHERE id = ${row.id}
+        AND status = 'pending'
+        AND payment_method = 'qris'
+        AND payment_status != 'paid'
+        AND qris_claim_count < ${maxClaims}
+        AND (qris_claimed_at IS NULL OR qris_claimed_at <= ${cutoffDate})`
+  )
+  const affected = result?.affectedRows ?? result?.[0]?.affectedRows ?? 0
+  if (affected === 0) {
+    return {
+      ok: false,
+      error: 'Status pesanan baru saja berubah atau pengingat baru dikirim. Silakan segarkan halaman.',
+    }
+  }
+
+  return {
+    ok: true,
+    order: {
+      id: row.id,
+      orderNumber: row.orderNumber,
+      customerName: row.customerName,
+      totalAmount: n(row.totalAmount) ?? 0,
+      createdAt: iso(row.createdAt),
+      qrisClaimedAt: now.toISOString(),
+      qrisClaimCount: nextCount,
+    },
+  }
+}
+
+/** Klaim atomik pengiriman 1x pengingat otomatis QRIS menit ke-10. */
+export async function markQrisReminder10SentTx(orderId: string | number): Promise<boolean> {
+  const id = Number(cleanId(String(orderId)))
+  if (!Number.isFinite(id)) return false
+  const now = new Date()
+  const result: any = await db.execute(
+    sql`UPDATE orders SET
+      qris_reminder_10_sent_at = ${now},
+      updated_at = ${now}
+      WHERE id = ${id}
+        AND status = 'pending'
+        AND payment_method = 'qris'
+        AND payment_status != 'paid'
+        AND qris_reminder_10_sent_at IS NULL`
+  )
+  const affected = result?.affectedRows ?? result?.[0]?.affectedRows ?? 0
+  return affected > 0
 }
 
 /** Inkrementasi rekor transaksi pembeli (auto-complete SOP). */

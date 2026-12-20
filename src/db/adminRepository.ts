@@ -180,6 +180,8 @@ export interface AdminOrderView {
   isDistanceBasedShipping: boolean
   paymentMethod: string
   paymentStatus: string
+  qrisClaimedAt: string | null
+  qrisClaimCount: number
   status: string
   courierOfferedAt: string | null
   courierNotes: string | null
@@ -277,6 +279,8 @@ export async function mapAdminOrderRows(orderRows: AdminOrderRow[]): Promise<Adm
     isDistanceBasedShipping: b(o.isDistanceBasedShipping),
     paymentMethod: o.paymentMethod,
     paymentStatus: o.paymentStatus,
+    qrisClaimedAt: iso(o.qrisClaimedAt),
+    qrisClaimCount: Number(o.qrisClaimCount ?? 0),
     status: o.status,
     courierOfferedAt: iso(o.courierOfferedAt),
     courierNotes: o.courierNotes,
@@ -595,6 +599,8 @@ export interface AdminOrderForAction {
   refundAmount: number | null
   paymentMethod: string
   paymentStatus: string
+  qrisClaimedAt: string | null
+  qrisClaimCount: number
   status: string
   statusGuard: string
   processingAt: string | null
@@ -682,6 +688,8 @@ export async function fetchAdminOrderForAction(
     refundAmount: n(o.refundAmount),
     paymentMethod: o.paymentMethod,
     paymentStatus: o.paymentStatus,
+    qrisClaimedAt: iso(o.qrisClaimedAt),
+    qrisClaimCount: Number(o.qrisClaimCount ?? 0),
     status: o.status,
     statusGuard: o.status,
     processingAt: iso(o.processingAt),

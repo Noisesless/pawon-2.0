@@ -247,6 +247,12 @@ export const orders = mysqlTable(
     refundNote: text('refund_note'),
     /** Nominal refund proporsional saat penjual membatalkan sebagian item. */
     refundAmount: decimal('refund_amount', { precision: 12, scale: 2 }),
+    /** Waktu terakhir pembeli menekan konfirmasi "Saya Sudah Transfer QRIS". */
+    qrisClaimedAt: datetime('qris_claimed_at'),
+    /** Jumlah klaim/pengingat QRIS darurat oleh pembeli (maks 3). */
+    qrisClaimCount: int('qris_claim_count').notNull().default(0),
+    /** Penanda pengingat otomatis 1x menit ke-10 sudah dikirim. */
+    qrisReminder10SentAt: datetime('qris_reminder_10_sent_at'),
     createdAt: datetime('created_at'),
     updatedAt: datetime('updated_at'),
   },
@@ -421,6 +427,7 @@ export const incubatorSettings = mysqlTable('incubator_settings', {
 export const appSettings = mysqlTable('app_settings', {
   id: int('id').primaryKey(),
   adminPhone: varchar('admin_phone', { length: 32 }),
+  adminPhone2: varchar('admin_phone_2', { length: 32 }),
   adminPin: varchar('admin_pin', { length: 16 }),
   siteName: varchar('site_name', { length: 191 }),
   defaultShippingFee: decimal('default_shipping_fee', { precision: 12, scale: 2 }).default('6000'),

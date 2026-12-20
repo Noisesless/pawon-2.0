@@ -185,6 +185,9 @@ CREATE TABLE IF NOT EXISTS orders (
   refunded_at DATETIME,
   refund_note TEXT,
   refund_amount DECIMAL(12,2),
+  qris_claimed_at DATETIME NULL,
+  qris_claim_count INT NOT NULL DEFAULT 0,
+  qris_reminder_10_sent_at DATETIME NULL,
   created_at DATETIME,
   updated_at DATETIME,
   UNIQUE KEY orders_number_idx (order_number),
@@ -316,6 +319,7 @@ CREATE TABLE IF NOT EXISTS incubator_settings (
 CREATE TABLE IF NOT EXISTS app_settings (
   id INT PRIMARY KEY,
   admin_phone VARCHAR(32),
+  admin_phone_2 VARCHAR(32),
   admin_pin VARCHAR(16),
   site_name VARCHAR(191),
   default_shipping_fee DECIMAL(12,2) DEFAULT 6000,

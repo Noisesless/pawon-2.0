@@ -552,6 +552,7 @@ export async function getIncubatorSettings(): Promise<{ image: string; heroTitle
 // ---------------------------------------------------------------------------
 export interface AppSettingsData {
   adminPhone: string | null
+  adminPhone2: string | null
   adminPin: string | null
   siteName: string | null
   defaultShippingFee: number
@@ -596,6 +597,7 @@ export async function getAppSettings(): Promise<AppSettingsData> {
   }
   return {
     adminPhone: s.adminPhone,
+    adminPhone2: s.adminPhone2 ?? null,
     adminPin: s.adminPin,
     siteName: s.siteName,
     defaultShippingFee: Number(s.defaultShippingFee ?? 6000),
@@ -787,6 +789,8 @@ export interface TrackOrderView {
   isDistanceBasedShipping: boolean
   paymentMethod: string
   paymentStatus: string
+  qrisClaimedAt: string | null
+  qrisClaimCount: number
   deliveryAddress: string
   courierOfferedAt: string | null
   autoResolutionReason: string | null
@@ -869,6 +873,8 @@ export async function getOrderForTrack(orderNumber: string): Promise<TrackOrderV
     isDistanceBasedShipping: b(o.isDistanceBasedShipping),
     paymentMethod: o.paymentMethod,
     paymentStatus: o.paymentStatus,
+    qrisClaimedAt: o.qrisClaimedAt ? new Date(o.qrisClaimedAt).toISOString() : null,
+    qrisClaimCount: Number(o.qrisClaimCount ?? 0),
     deliveryAddress: o.deliveryAddress,
     courierOfferedAt: o.courierOfferedAt ? new Date(o.courierOfferedAt).toISOString() : null,
     autoResolutionReason: o.autoResolutionReason,

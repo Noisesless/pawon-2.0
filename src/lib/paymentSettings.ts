@@ -15,6 +15,7 @@ export interface PublicPaymentSettings {
   shippingExtraFeePerKm: number
   shippingMaxFee: number
   qrisTimeoutMinutes: number
+  qrisAdminPhone: string
 }
 
 /**
@@ -56,6 +57,7 @@ export async function getPublicPaymentSettings(): Promise<{ success: boolean; da
         shippingExtraFeePerKm: settings.shippingExtraFeePerKm,
         shippingMaxFee: settings.shippingMaxFee,
         qrisTimeoutMinutes: Math.max(1, Number(settings.sopQrisTimeoutMinutes) || 20),
+        qrisAdminPhone: (settings.adminPhone2 || settings.adminPhone || '+62895325586281').trim(),
       },
     }
   } catch (err) {
@@ -75,6 +77,7 @@ export async function getPublicPaymentSettings(): Promise<{ success: boolean; da
         shippingExtraFeePerKm: 2000,
         shippingMaxFee: 15000,
         qrisTimeoutMinutes: 20,
+        qrisAdminPhone: '+62895325586281',
       },
     }
   }

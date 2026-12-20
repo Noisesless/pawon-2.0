@@ -34,6 +34,7 @@ import {
   patchOrder,
   finalizeCompletedOrderTx,
   fetchOrderPaymentStatus,
+  claimQrisPaymentTx,
   fetchOrderForPickup,
   fetchLockingCourierOrders,
   markOrderItemsPickedUpTx,
@@ -108,6 +109,7 @@ export async function getPublicPaymentSettings() {
         shippingExtraFeePerKm: settings?.shippingExtraFeePerKm ?? 1500,
         shippingMaxFee: settings?.shippingMaxFee ?? 20000,
         qrisTimeoutMinutes: Math.max(1, Number(settings?.sopQrisTimeoutMinutes) || 20),
+        qrisAdminPhone: (settings?.adminPhone2 || settings?.adminPhone || '+62895325586281').trim(),
       },
     }
   } catch (err) {
@@ -127,6 +129,7 @@ export async function getPublicPaymentSettings() {
         shippingExtraFeePerKm: 1500,
         shippingMaxFee: 20000,
         qrisTimeoutMinutes: 20,
+        qrisAdminPhone: '+62895325586281',
       },
     }
   }
@@ -447,7 +450,8 @@ export async function createOrder(
           baseMessage: baseOrderMessage,
           totalAmount: effectiveTotalAmount,
         })
-        await sendWhatsAppNotification(adminPhone, adminQrisMsg)
+        const qrisAdminPhone = settings?.adminPhone2?.trim() || adminPhone
+        await sendWhatsAppNotification(qrisAdminPhone, adminQrisMsg)
 
         const buyerQrisMsg = buildBuyerStatusMessage({
           baseUrl,
@@ -1354,6 +1358,86 @@ export async function getOrderPaymentStatus(orderNumber: string) {
     return { success: true, data: order }
   } catch {
     return { success: false }
+  }
+}
+
+/**
+ * Konfirmasi darurat pembeli ("Saya Sudah Transfer QRIS").
+ * - Tidak memperpanjang batas auto-cancel 20 menit.
+ * - Anti-spam: maks 3x, cooldown 5 menit.
+ * - Mengirim WA prioritas ke Admin 2 (atau Admin Pusat jika Admin 2 kosong).
+ */
+export async function claimQrisPayment(orderNumber: string) {
+  try {
+    const cleanOrderNumber = (orderNumber || '').trim()
+    if (!cleanOrderNumber) {
+      return { success: false, error: 'Nomor pesanan tidak valid.' }
+    }
+
+    const res = await claimQrisPaymentTx(cleanOrderNumber)
+    if (!res.ok) {
+      return {
+        success: false,
+        error: res.error,
+        retryAfterSeconds: res.retryAfterSeconds,
+        maxReached: res.maxReached,
+      }
+    }
+
+    const settings = await getAppSettings()
+    const targetAdminPhone = (settings?.adminPhone2 || settings?.adminPhone || '+62895325586281').trim()
+    const timeoutMinutes = Math.max(1, Number(settings?.sopQrisTimeoutMinutes) || 20)
+    const remainingMinutes = res.order.createdAt
+      ? Math.max(
+          0,
+          Math.ceil(
+            (new Date(res.order.createdAt).getTime() + timeoutMinutes * 60000 - Date.now()) / 60000
+          )
+        )
+      : timeoutMinutes
+
+    const baseUrl = await resolveRuntimeBaseUrl()
+    const urgentMsg = buildAdminQrisVerifyMessage({
+      baseUrl,
+      orderNumber: res.order.orderNumber,
+      baseMessage: [
+        `*PENGINGAT DARURAT QRIS (${res.order.qrisClaimCount}/3)*`,
+        `Pembeli *${res.order.customerName}* menekan tombol *Saya Sudah Transfer QRIS*.`,
+        `No. Order: *${res.order.orderNumber}*`,
+        `Nominal: *Rp${Number(res.order.totalAmount).toLocaleString('id-ID')}*`,
+        `Sisa waktu sebelum batal otomatis (${timeoutMinutes} mnt): *${remainingMinutes} menit*`,
+      ].join('\n'),
+      totalAmount: res.order.totalAmount,
+    })
+
+    await sendWhatsAppNotification(targetAdminPhone, urgentMsg)
+
+    const { logActivity } = await import('@/lib/activityLogger')
+    await logActivity({
+      actorRole: 'buyer',
+      actorName: res.order.customerName,
+      action: 'order.qris_claim',
+      entityType: 'order',
+      entityId: res.order.orderNumber,
+      summary: `Pembeli klaim sudah transfer QRIS (${res.order.qrisClaimCount}/3)`,
+      metadata: {
+        qrisClaimCount: res.order.qrisClaimCount,
+        targetAdminPhone,
+        remainingMinutes,
+      },
+    })
+
+    return {
+      success: true,
+      data: {
+        qrisClaimedAt: res.order.qrisClaimedAt,
+        qrisClaimCount: res.order.qrisClaimCount,
+        adminPhone: targetAdminPhone,
+      },
+    }
+  } catch (err) {
+    console.error('claimQrisPayment error:', err)
+    return { success: false, error: 'Gagal mengirim konfirmasi ke Admin. Gunakan tombol Chat WA Admin.' }
   }
 }
 

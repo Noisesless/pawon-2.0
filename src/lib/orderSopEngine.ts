@@ -2,6 +2,7 @@ import {
   sendWhatsAppNotification,
   sendAdminLogNotification,
   buildAdminProgressLogMessage,
+  buildAdminQrisVerifyMessage,
   buildAdminRefundAlertMessage,
   buildCourierOfferMessage,
   buildBuyerStatusMessage,
@@ -14,6 +15,7 @@ import {
   fetchSopOpenOrders,
   claimCourierTimeoutSkip,
   cancelPendingQrisOrder,
+  markQrisReminder10SentTx,
   incrementCustomerSuccessfulOrders,
   updateSopLastRunAt,
   pickNextRoundRobinCourierSql,
@@ -303,6 +305,8 @@ export async function runQrisTimeoutCheck(options: {
     1,
     Number(rawSettings.sopQrisTimeoutMinutes) || DEFAULT_SOP.sopQrisTimeoutMinutes || 20
   )
+  const qrisAdminPhone = (rawSettings.adminPhone2 || rawSettings.adminPhone || '+62895325586281').trim()
+  const reminderThresholdMs = Math.min(10, Math.max(1, qrisTimeoutMinutes - 1)) * 60000
 
   const pendingQrisOrders = await fetchPendingQrisOrders()
 
@@ -314,7 +318,50 @@ export async function runQrisTimeoutCheck(options: {
 
   for (const ord of pendingQrisOrders) {
     const candidate = classifyOrderForSop(ord, checkConfig, nowMs)
-    if (!candidate) continue
+    if (!candidate) {
+      // 1x pengingat otomatis di menit ke-10 (tanpa mengubah batas batal 20 menit)
+      if (!dryRun && !ord.qrisReminder10SentAt && qrisTimeoutMinutes >= 12) {
+        const createdMs = new Date(ord._createdAt).getTime()
+        const ageMs = nowMs - createdMs
+        if (Number.isFinite(createdMs) && ageMs >= reminderThresholdMs && ageMs < qrisTimeoutMinutes * 60000) {
+          const claimed = await markQrisReminder10SentTx(ord._id)
+          if (claimed) {
+            const remainingMinutes = Math.max(
+              1,
+              Math.ceil((createdMs + qrisTimeoutMinutes * 60000 - nowMs) / 60000)
+            )
+            await sendWhatsAppNotification(
+              qrisAdminPhone,
+              buildAdminQrisVerifyMessage({
+                baseUrl,
+                orderNumber: ord.orderNumber,
+                baseMessage: [
+                  `*PENGINGAT QRIS MENIT KE-10*`,
+                  `Pesanan *${ord.orderNumber}* (${ord.customerName || 'Warga'}) belum diverifikasi lunas.`,
+                  `Nominal: *Rp${Number(ord.totalAmount || 0).toLocaleString('id-ID')}*`,
+                  `Status klaim pembeli: ${ord.qrisClaimedAt ? `SUDAH KLAIM TRANSFER (${ord.qrisClaimCount || 1}x)` : 'Belum klik konfirmasi'}`,
+                  `Sisa waktu sebelum batal otomatis: *${remainingMinutes} menit*`,
+                ].join('\n'),
+                totalAmount: Number(ord.totalAmount || 0),
+              })
+            )
+            if (ord.customerPhone) {
+              await sendWhatsAppNotification(
+                ord.customerPhone,
+                buildBuyerStatusMessage({
+                  baseUrl,
+                  orderNumber: ord.orderNumber,
+                  customerName: ord.customerName || 'Warga',
+                  headline: 'PENGINGAT PEMBAYARAN QRIS',
+                  body: `Pesanan QRIS Anda (${ord.orderNumber}) masih menunggu verifikasi Admin dan tersisa sekitar ${remainingMinutes} menit sebelum dibatalkan otomatis. Jika Anda sudah transfer, buka tautan lacak untuk menekan tombol "Saya Sudah Transfer QRIS" atau Chat WA Admin.`,
+                })
+              )
+            }
+          }
+        }
+      }
+      continue
+    }
 
     if (dryRun) {
       cancelledCount++

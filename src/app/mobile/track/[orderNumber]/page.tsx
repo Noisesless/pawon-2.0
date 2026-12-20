@@ -167,6 +167,9 @@ export default async function MobileOrderDetailPage({ params }: Props) {
             merchantName={qrisConfig.qrisMerchantName}
             nmid={qrisConfig.qrisNmid}
             staticPayload={qrisConfig.qrisStaticPayload}
+            adminPhone={qrisConfig.qrisAdminPhone}
+            initialClaimedAt={order.qrisClaimedAt ?? null}
+            initialClaimCount={order.qrisClaimCount ?? 0}
           />
         )}
 
