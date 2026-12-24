@@ -4,10 +4,17 @@ import {
   getPhoneLookupVariants,
   createPortalSessionToken,
   verifyPortalSessionToken,
+  createOrderActionToken,
 } from '@/lib/actionToken'
+import { evaluateProductOrderTransition } from '@/lib/orderStatus'
 import { updateOrderStatus, resolveRuntimeBaseUrl } from './order'
 import { getWibParts, wibDateHourToIso } from '@/lib/courierFinanceEngine'
-import { cancelVendorItemsTx, markVendorItemsReadyTx } from '@/db/orderRepository'
+import {
+  cancelVendorItemsTx,
+  markVendorItemsReadyTx,
+  fetchLifecycleOrder,
+  verifyVendorOwnsOrder,
+} from '@/db/orderRepository'
 import { getAppSettings } from '@/db/queries'
 import {
   sendWhatsAppNotification,
@@ -250,7 +257,32 @@ export async function vendorOrderTransition(
   ) {
     return { success: false, error: 'Sesi penjual tidak valid. Silakan login kembali.' }
   }
-  return await updateOrderStatus(orderNumber, nextStatus, note)
+  const owns = await verifyVendorOwnsOrder(orderNumber, vendorIdClean)
+  if (!owns) {
+    return { success: false, error: 'Anda tidak memiliki akses pada pesanan ini.' }
+  }
+  const currentOrd = await fetchLifecycleOrder(orderNumber)
+  if (!currentOrd) {
+    return { success: false, error: 'Pesanan tidak ditemukan.' }
+  }
+  const transition = evaluateProductOrderTransition({
+    currentStatus: currentOrd.status,
+    nextStatus,
+    role: 'seller',
+    courierOfferedAt: currentOrd.courierOfferedAt,
+    orderCategory: currentOrd.orderCategory,
+  })
+  if (!transition.allowed) {
+    return {
+      success: false,
+      error: transition.reason || 'Transisi status tidak diizinkan untuk penjual.',
+    }
+  }
+  const sellerToken = createOrderActionToken(orderNumber, 'seller', nextStatus)
+  return await updateOrderStatus(orderNumber, nextStatus, note, undefined, undefined, {
+    role: 'seller',
+    token: sellerToken,
+  })
 }
 
 /**

@@ -1642,6 +1642,7 @@ export interface SopOrderRow {
   customerName: string
   customerPhone: string | null
   customerId: string | null
+  courierId?: string | null
   paymentMethod: string
   paymentStatus: string
   orderCategory?: string
@@ -1665,6 +1666,7 @@ function mapSopOrderRow(r: {
   customerName: string
   customerPhone: string | null
   customerId: number | null
+  courierId?: number | null
   paymentMethod: string
   paymentStatus: string
   orderCategory?: string | null
@@ -1687,6 +1689,7 @@ function mapSopOrderRow(r: {
     customerName: r.customerName,
     customerPhone: r.customerPhone,
     customerId: r.customerId != null ? String(r.customerId) : null,
+    courierId: r.courierId != null ? String(r.courierId) : null,
     paymentMethod: r.paymentMethod,
     paymentStatus: r.paymentStatus,
     orderCategory: r.orderCategory ?? 'product',
@@ -1711,6 +1714,7 @@ const SOP_ORDER_COLUMNS = {
   customerName: orders.customerName,
   customerPhone: orders.customerPhone,
   customerId: orders.customerId,
+  courierId: orders.courierId,
   paymentMethod: orders.paymentMethod,
   paymentStatus: orders.paymentStatus,
   orderCategory: orders.orderCategory,
@@ -1726,6 +1730,53 @@ const SOP_ORDER_COLUMNS = {
   qrisReminder10SentAt: orders.qrisReminder10SentAt,
   createdAt: orders.createdAt,
   updatedAt: orders.updatedAt,
+}
+
+/** Verifikasi kepemilikan order (item produk atau layanan jasa) oleh seorang vendor. */
+export async function verifyVendorOwnsOrder(
+  orderNumber: string,
+  vendorId: string | number
+): Promise<boolean> {
+  const vendorIdNum = Number(cleanId(String(vendorId)))
+  if (!Number.isFinite(vendorIdNum)) return false
+  const [ord] = await db
+    .select({ id: orders.id, orderCategory: orders.orderCategory, serviceId: orders.serviceId })
+    .from(orders)
+    .where(eq(orders.orderNumber, orderNumber))
+    .limit(1)
+  if (!ord) return false
+
+  if (ord.orderCategory === 'service') {
+    if (!ord.serviceId) return false
+    const [svc] = await db
+      .select({ vendorId: services.vendorId })
+      .from(services)
+      .where(eq(services.id, ord.serviceId))
+      .limit(1)
+    return svc?.vendorId === vendorIdNum
+  }
+
+  const rows = await db
+    .select({ itemVendorId: orderItems.vendorId, prodVendorId: products.vendorId })
+    .from(orderItems)
+    .leftJoin(products, eq(orderItems.productId, products.id))
+    .where(eq(orderItems.orderId, ord.id))
+  return rows.some((r) => (r.itemVendorId ?? r.prodVendorId) === vendorIdNum)
+}
+
+/** Membaca kas awal khusus kurir (bila disetel) untuk perhitungan flag talangan SOP. */
+export async function fetchCourierFloatCash(
+  courierId?: string | number | null
+): Promise<number | undefined> {
+  const id = Number(cleanId(String(courierId ?? '')))
+  if (!Number.isFinite(id) || id <= 0) return undefined
+  const [row] = await db
+    .select({ customFloatCash: couriers.customFloatCash })
+    .from(couriers)
+    .where(eq(couriers.id, id))
+    .limit(1)
+  const val = n(row?.customFloatCash ?? null)
+  return typeof val === 'number' ? val : undefined
 }
 
 /** Item aktif (belum dibatalkan penjual) untuk pengurangan stok saat auto-complete SOP. */

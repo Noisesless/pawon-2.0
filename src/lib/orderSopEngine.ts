@@ -14,6 +14,7 @@ import {
   fetchPendingQrisOrders,
   fetchSopOpenOrders,
   fetchActiveOrderStockItems,
+  fetchCourierFloatCash,
   finalizeCompletedOrderTx,
   claimCourierTimeoutSkip,
   cancelPendingQrisOrder,
@@ -509,6 +510,7 @@ export async function runOrderSopEvaluation(options: {
     for (const item of candidates) {
       const fullOrd = openOrderById.get(item._id)
       if (item.action === 'auto_complete_delivered') {
+        const courierFloat = await fetchCourierFloatCash(fullOrd?.courierId)
         const finSnap = computeOrderFinanceSnapshot(
           {
             orderCategory: fullOrd?.orderCategory,
@@ -518,7 +520,8 @@ export async function runOrderSopEvaluation(options: {
             courierCommissionAmount: fullOrd?.courierCommissionAmount,
             kalurahanFeeAmount: fullOrd?.kalurahanFeeAmount,
           },
-          finConfig
+          finConfig,
+          courierFloat
         )
         const updates: Record<string, unknown> = {
           status: 'completed',

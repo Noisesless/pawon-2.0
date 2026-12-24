@@ -113,6 +113,11 @@ export default function MobileCheckoutPage() {
       setEstimatedDistanceKm(null)
       return
     }
+    if (selectedDusun === 'LUAR_PONDOKREJO' && !destinationPoint) {
+      setEstimatedShippingFee(null)
+      setEstimatedDistanceKm(null)
+      return
+    }
     estimateOrderShipping(
       items.map((i) => i._id),
       destinationPoint
@@ -122,7 +127,7 @@ export default function MobileCheckoutPage() {
         setEstimatedDistanceKm(res.data.distanceKm)
       }
     })
-  }, [isDistanceShippingEnabled, destinationPoint, items])
+  }, [isDistanceShippingEnabled, selectedDusun, destinationPoint, items])
 
   const handleUseGps = () => {
     setGpsNotice(null)
@@ -491,7 +496,11 @@ export default function MobileCheckoutPage() {
                 </div>
                 <div className="flex justify-between items-center text-xs font-bold text-slate-400">
                   <span>Ongkos Kirim{estimatedDistanceKm !== null ? ` (${estimatedDistanceKm} km)` : ''}</span>
-                  <span>Rp{effectiveShippingFee.toLocaleString('id-ID')}</span>
+                  <span>
+                    {selectedDusun === 'LUAR_PONDOKREJO' && !destinationPoint
+                      ? 'Menunggu GPS'
+                      : `Rp${effectiveShippingFee.toLocaleString('id-ID')}`}
+                  </span>
                 </div>
               </div>
               <div className="border-t border-slate-200 pt-4 flex justify-between items-center">

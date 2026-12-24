@@ -1209,11 +1209,15 @@ export async function adminMarkOrderRefunded(params: {
     if (order.paymentStatus === 'refunded') {
       return { success: false, error: 'Refund pesanan ini sudah ditandai selesai sebelumnya.' }
     }
-    if (order.status !== 'cancelled' && order.paymentStatus !== 'refund_pending') {
+    if (
+      order.status !== 'cancelled' &&
+      order.paymentStatus !== 'refund_pending' &&
+      !(Number(order.refundAmount || 0) > 0)
+    ) {
       return {
         success: false,
         error:
-          'Hanya pesanan yang sudah dibatalkan atau berstatus Perlu Refund yang dapat ditandai selesai refund.',
+          'Hanya pesanan yang sudah dibatalkan, berstatus Perlu Refund, atau memiliki refund sebagian yang dapat ditandai selesai refund.',
       }
     }
 
