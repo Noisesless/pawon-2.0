@@ -1,6 +1,6 @@
 'use server'
 
-import { resolveLocationPoint } from '@/lib/shippingCalculator'
+import { resolveDusunName, resolveLocationPoint } from '@/lib/shippingCalculator'
 import { insertCourierRegistration } from '@/db/orderRepository'
 import { getAppSettings } from '@/db/queries'
 
@@ -13,15 +13,17 @@ export async function registerCourier(formData: {
   try {
     const cleanDusun = formData.dusun?.trim() || ''
     const cleanAddress = formData.address?.trim() || ''
+    const normalizedDusun =
+      resolveDusunName({ dusun: cleanDusun, address: cleanAddress }) || cleanDusun
     const defaultPoint = resolveLocationPoint({
-      dusun: cleanDusun,
+      dusun: normalizedDusun,
       address: cleanAddress,
     })
 
     const courierId = await insertCourierRegistration({
       name: formData.name.trim(),
       phone: formData.phone.trim(),
-      dusun: cleanDusun || null,
+      dusun: normalizedDusun || null,
       address: cleanAddress || null,
       latitude: defaultPoint ? defaultPoint.lat : null,
       longitude: defaultPoint ? defaultPoint.lng : null,

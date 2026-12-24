@@ -940,7 +940,8 @@ export async function updateOrderStatus(
           : `${prevCourierName} menolak tugas dan seluruh kurir aktif sudah mendapat penawaran. Silakan atur kurir melalui Pusat Kendali Admin.`,
         itemsSummary: itemsText,
       })
-      await sendWhatsAppNotification(adminPhone, adminAlert)
+      const qrisRejectAlertPhone = (settings?.adminPhone2 || adminPhone).trim()
+      await sendWhatsAppNotification(isPaidQrisReject ? qrisRejectAlertPhone : adminPhone, adminAlert)
 
       return {
         success: true,
@@ -1259,6 +1260,10 @@ export async function updateOrderStatus(
       newStatus === 'cancelled' &&
       order.paymentMethod === 'qris' &&
       order.paymentStatus === 'paid'
+    const cumulativeRefundAmount = isPaidQrisRefund
+      ? Math.round(((Number(order.refundAmount) || 0) + (Number(order.totalAmount) || 0)) * 100) /
+        100
+      : 0
     const patchUpdates: Record<string, any> = {
       status: newStatus,
       courierOfferedAt: null,
@@ -1268,6 +1273,7 @@ export async function updateOrderStatus(
       if (isPaidQrisRefund) {
         patchUpdates.paymentStatus = 'refund_pending'
         patchUpdates.refundRequestedAt = new Date().toISOString()
+        patchUpdates.refundAmount = cumulativeRefundAmount
       }
     }
     if (newStatus === 'completed') {
@@ -1338,7 +1344,7 @@ export async function updateOrderStatus(
           customerName: order.customerName,
           headline: 'PESANAN DIBATALKAN',
           body: isPaidQrisRefund
-            ? `Mohon maaf, pesanan QRIS Anda dibatalkan${note ? ` (${note})` : ''}. Dana pembayaran QRIS sebesar Rp${Math.round(order.totalAmount || 0).toLocaleString('id-ID')} masuk antrean refund dan akan segera dikembalikan oleh Admin PAWON Pondokrejo.`
+            ? `Mohon maaf, pesanan QRIS Anda dibatalkan${note ? ` (${note})` : ''}. Dana pembayaran QRIS sebesar Rp${Math.round(cumulativeRefundAmount).toLocaleString('id-ID')} masuk antrean refund dan akan segera dikembalikan oleh Admin PAWON Pondokrejo.`
             : `Mohon maaf, pesanan Anda dibatalkan${note ? ` (${note})` : ''}. Anda dapat memilih produk serupa di etalase PAWON.`,
         })
       )
@@ -1349,13 +1355,14 @@ export async function updateOrderStatus(
         )
       }
       if (isPaidQrisRefund) {
+        const qrisRefundPhone = (settings?.adminPhone2 || adminPhone).trim()
         await sendWhatsAppNotification(
-          adminPhone,
+          qrisRefundPhone,
           buildAdminRefundAlertMessage({
             baseUrl,
             orderNumber,
             customerName: order.customerName,
-            totalAmount: order.totalAmount || 0,
+            totalAmount: cumulativeRefundAmount,
             reason: note || 'Pesanan QRIS dibatalkan setelah pembayaran diterima.',
           })
         )

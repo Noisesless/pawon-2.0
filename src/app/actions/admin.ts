@@ -1015,6 +1015,13 @@ export async function adminRecoverCancelledQrisOrder(params: {
     }
 
     // mode === 'proceed'
+    if (order.orderCategory !== 'service' && (!order.items || order.items.length === 0)) {
+      return {
+        success: false,
+        error:
+          'Seluruh item pada pesanan ini sudah dibatalkan oleh penjual sehingga tidak dapat dipulihkan. Gunakan mode Refund.',
+      }
+    }
     const vendorOrigins = (order.items || [])
       .map((i: any) => i.product?.vendor)
       .filter(Boolean)
@@ -1201,6 +1208,13 @@ export async function adminMarkOrderRefunded(params: {
     }
     if (order.paymentStatus === 'refunded') {
       return { success: false, error: 'Refund pesanan ini sudah ditandai selesai sebelumnya.' }
+    }
+    if (order.status !== 'cancelled' && order.paymentStatus !== 'refund_pending') {
+      return {
+        success: false,
+        error:
+          'Hanya pesanan yang sudah dibatalkan atau berstatus Perlu Refund yang dapat ditandai selesai refund.',
+      }
     }
 
     const nowIso = new Date().toISOString()

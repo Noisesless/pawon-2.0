@@ -742,6 +742,7 @@ export interface LifecycleOrder {
   exceededFloatCash: boolean
   paymentMethod: string
   paymentStatus: string
+  refundAmount: number | null
   status: string
   courierOfferedAt: string | null
   rejectedCourierIds: string[]
@@ -787,7 +788,7 @@ export async function fetchLifecycleOrder(
     .from(orderItems)
     .leftJoin(products, eq(orderItems.productId, products.id))
     .leftJoin(vendors, eq(products.vendorId, vendors.id))
-    .where(eq(orderItems.orderId, order.id))
+    .where(and(eq(orderItems.orderId, order.id), isNull(orderItems.cancelledAt)))
 
   let courier = null
   if (order.courierId) {
@@ -838,6 +839,7 @@ export async function fetchLifecycleOrder(
     exceededFloatCash: b(order.exceededFloatCash),
     paymentMethod: order.paymentMethod,
     paymentStatus: order.paymentStatus,
+    refundAmount: n(order.refundAmount),
     status: order.status,
     courierOfferedAt: iso(order.courierOfferedAt),
     rejectedCourierIds: rejected,
@@ -970,7 +972,7 @@ export async function fetchOrderForPickup(
     .from(orderItems)
     .leftJoin(products, eq(orderItems.productId, products.id))
     .leftJoin(vendors, eq(products.vendorId, vendors.id))
-    .where(eq(orderItems.orderId, order.id))
+    .where(and(eq(orderItems.orderId, order.id), isNull(orderItems.cancelledAt)))
 
   return {
     orderNumber: order.orderNumber,
@@ -1641,7 +1643,13 @@ export interface SopOrderRow {
   customerId: string | null
   paymentMethod: string
   paymentStatus: string
+  orderCategory?: string
   totalAmount: number
+  shippingFee?: number | null
+  productSubtotal?: number | null
+  courierCommissionAmount?: number | null
+  kalurahanFeeAmount?: number | null
+  refundAmount?: number | null
   status: string
   qrisClaimedAt?: string | null
   qrisClaimCount?: number
@@ -1658,7 +1666,13 @@ function mapSopOrderRow(r: {
   customerId: number | null
   paymentMethod: string
   paymentStatus: string
+  orderCategory?: string | null
   totalAmount: string | null
+  shippingFee?: string | null
+  productSubtotal?: string | null
+  courierCommissionAmount?: string | null
+  kalurahanFeeAmount?: string | null
+  refundAmount?: string | null
   status: string
   qrisClaimedAt?: Date | null
   qrisClaimCount?: number | null
@@ -1674,7 +1688,13 @@ function mapSopOrderRow(r: {
     customerId: r.customerId != null ? String(r.customerId) : null,
     paymentMethod: r.paymentMethod,
     paymentStatus: r.paymentStatus,
+    orderCategory: r.orderCategory ?? 'product',
     totalAmount: n(r.totalAmount) ?? 0,
+    shippingFee: n(r.shippingFee ?? null),
+    productSubtotal: n(r.productSubtotal ?? null),
+    courierCommissionAmount: n(r.courierCommissionAmount ?? null),
+    kalurahanFeeAmount: n(r.kalurahanFeeAmount ?? null),
+    refundAmount: n(r.refundAmount ?? null),
     status: r.status,
     qrisClaimedAt: iso(r.qrisClaimedAt ?? null),
     qrisClaimCount: Number(r.qrisClaimCount ?? 0),
@@ -1692,13 +1712,38 @@ const SOP_ORDER_COLUMNS = {
   customerId: orders.customerId,
   paymentMethod: orders.paymentMethod,
   paymentStatus: orders.paymentStatus,
+  orderCategory: orders.orderCategory,
   totalAmount: orders.totalAmount,
+  shippingFee: orders.shippingFee,
+  productSubtotal: orders.productSubtotal,
+  courierCommissionAmount: orders.courierCommissionAmount,
+  kalurahanFeeAmount: orders.kalurahanFeeAmount,
+  refundAmount: orders.refundAmount,
   status: orders.status,
   qrisClaimedAt: orders.qrisClaimedAt,
   qrisClaimCount: orders.qrisClaimCount,
   qrisReminder10SentAt: orders.qrisReminder10SentAt,
   createdAt: orders.createdAt,
   updatedAt: orders.updatedAt,
+}
+
+/** Item aktif (belum dibatalkan penjual) untuk pengurangan stok saat auto-complete SOP. */
+export async function fetchActiveOrderStockItems(
+  orderId: string | number
+): Promise<Array<{ productId: number | null; quantity: number }>> {
+  const id = Number(cleanId(String(orderId)))
+  if (!Number.isFinite(id)) return []
+  const rows = await db
+    .select({
+      productId: orderItems.productId,
+      quantity: orderItems.quantity,
+    })
+    .from(orderItems)
+    .where(and(eq(orderItems.orderId, id), isNull(orderItems.cancelledAt)))
+  return rows.map((r) => ({
+    productId: r.productId ?? null,
+    quantity: Number(r.quantity) || 0,
+  }))
 }
 
 /** Pesanan berstatus terbuka untuk evaluasi SLA SOP. */
@@ -1802,7 +1847,7 @@ export async function fetchOfferedCourierOrders(): Promise<OfferedCourierOrder[]
     .from(orderItems)
     .leftJoin(products, eq(orderItems.productId, products.id))
     .leftJoin(vendors, eq(products.vendorId, vendors.id))
-    .where(inArray(orderItems.orderId, orderRows.map((r) => r.id)))
+    .where(and(inArray(orderItems.orderId, orderRows.map((r) => r.id)), isNull(orderItems.cancelledAt)))
 
   const itemsByOrder = new Map<number, OfferedCourierOrder['items']>()
   for (const it of itemRows) {
@@ -1938,7 +1983,7 @@ export async function fetchUnassignedCourierOrders(): Promise<UnassignedCourierO
     .from(orderItems)
     .leftJoin(products, eq(orderItems.productId, products.id))
     .leftJoin(vendors, eq(products.vendorId, vendors.id))
-    .where(inArray(orderItems.orderId, orderRows.map((r) => r.id)))
+    .where(and(inArray(orderItems.orderId, orderRows.map((r) => r.id)), isNull(orderItems.cancelledAt)))
 
   const itemsByOrder = new Map<number, UnassignedCourierOrder['items']>()
   for (const it of itemRows) {
@@ -2317,7 +2362,7 @@ export async function fetchUnsettledCompletedOrders(): Promise<UnsettledComplete
       quantity: orderItems.quantity,
     })
     .from(orderItems)
-    .where(inArray(orderItems.orderId, orderRows.map((r) => r.id)))
+    .where(and(inArray(orderItems.orderId, orderRows.map((r) => r.id)), isNull(orderItems.cancelledAt)))
 
   const itemsByOrder = new Map<number, UnsettledCompletedOrder['items']>()
   for (const it of itemRows) {

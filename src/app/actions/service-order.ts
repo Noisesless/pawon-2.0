@@ -5,6 +5,7 @@ import { buildOrderActionUrl } from '@/lib/actionToken'
 import { formatWibDateTime } from '@/lib/formatDisplay'
 import { fetchServiceForOrder, createProductOrderTx } from '@/db/orderRepository'
 import { getAppSettings } from '@/db/queries'
+import { getStoreOperatingStatus } from '@/lib/operatingHours'
 
 async function resolveBaseUrl(): Promise<string> {
   const configured = (process.env.NEXT_PUBLIC_BASE_URL || '').trim()
@@ -32,6 +33,15 @@ export async function createServiceOrder(data: {
   customerId: string
 }) {
   try {
+    const settings = await getAppSettings()
+    const opStatus = getStoreOperatingStatus(settings)
+    if (!opStatus.isOpen) {
+      return {
+        success: false,
+        error: opStatus.reason || 'PAWON sedang tutup sementara.',
+      }
+    }
+
     const service = await fetchServiceForOrder(data.serviceId)
 
     if (!service) {

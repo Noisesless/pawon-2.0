@@ -13,15 +13,17 @@ import {
   fetchUnassignedCourierOrders,
   fetchPendingQrisOrders,
   fetchSopOpenOrders,
+  fetchActiveOrderStockItems,
+  finalizeCompletedOrderTx,
   claimCourierTimeoutSkip,
   cancelPendingQrisOrder,
   markQrisReminder10SentTx,
-  incrementCustomerSuccessfulOrders,
   updateSopLastRunAt,
   pickNextRoundRobinCourierSql,
   patchOrder,
 } from '@/db/orderRepository'
 import { syncDailyCourierSettlements } from '@/lib/courierSettlementSync'
+import { computeOrderFinanceSnapshot, resolveFinanceConfig } from '@/lib/courierFinanceEngine'
 import {
   classifyOrderForSop,
   getHumanActionSummary,
@@ -56,6 +58,7 @@ export async function runCourierTimeoutCheck(options: {
     Number(rawSettings.sopCourierTimeoutMinutes) || DEFAULT_SOP.sopCourierTimeoutMinutes
   )
   const adminPhone = rawSettings.adminPhone || '+62895325586281'
+  const qrisAdminPhone = (rawSettings.adminPhone2 || adminPhone).trim()
 
   const offeredOrders = await fetchOfferedCourierOrders()
 
@@ -163,7 +166,7 @@ export async function runCourierTimeoutCheck(options: {
         : `${currentCourierName} tidak merespons dan seluruh kurir aktif sudah melewati antrean. Mohon tugaskan lewat Pusat Kendali Admin.`
       alerts.push(`${ord.orderNumber}: ${noteText}`)
       await sendWhatsAppNotification(
-        adminPhone,
+        isPaidQris ? qrisAdminPhone : adminPhone,
         buildAdminProgressLogMessage({
           orderNumber: ord.orderNumber,
           customerName: ord.customerName,
@@ -196,6 +199,7 @@ export async function runCourierReassignSweep(options: {
   if (rawSettings.isSopAutoEnabled === false) return { assignedCount: 0 }
 
   const adminPhone = rawSettings.adminPhone || '+62895325586281'
+  const qrisAdminPhone = (rawSettings.adminPhone2 || adminPhone).trim()
 
   const unassignedOrders = await fetchUnassignedCourierOrders()
   let assignedCount = 0
@@ -488,6 +492,9 @@ export async function runOrderSopEvaluation(options: {
 
   // 2. Cek pesanan yang melewati batas waktu jam penyelesaian/pembatalan
   const openOrders = await fetchSopOpenOrders()
+  const openOrderById = new Map(openOrders.map((o) => [o._id, o]))
+  const qrisAlertPhone = (rawSettings.adminPhone2 || config.adminPhone || '+62895325586281').trim()
+  const finConfig = resolveFinanceConfig(rawSettings)
 
   const candidates: SopCandidate[] = []
   for (const ord of openOrders) {
@@ -500,22 +507,44 @@ export async function runOrderSopEvaluation(options: {
     await updateSopLastRunAt(new Date(evaluatedAt)).catch(() => {})
 
     for (const item of candidates) {
+      const fullOrd = openOrderById.get(item._id)
       if (item.action === 'auto_complete_delivered') {
+        const finSnap = computeOrderFinanceSnapshot(
+          {
+            orderCategory: fullOrd?.orderCategory,
+            totalAmount: fullOrd?.totalAmount ?? item.totalAmount,
+            shippingFee: fullOrd?.shippingFee,
+            productSubtotal: fullOrd?.productSubtotal,
+            courierCommissionAmount: fullOrd?.courierCommissionAmount,
+            kalurahanFeeAmount: fullOrd?.kalurahanFeeAmount,
+          },
+          finConfig
+        )
         const updates: Record<string, unknown> = {
           status: 'completed',
           completedAt: evaluatedAt,
           autoResolutionReason: item.reason,
           courierOfferedAt: null,
+          productSubtotal: finSnap.productSubtotal,
+          courierCommissionAmount: finSnap.courierCommissionAmount,
+          kalurahanFeeAmount: finSnap.kalurahanFeeAmount,
+          exceededFloatCash: finSnap.exceededFloatCash,
         }
         if (item.paymentMethod !== 'qris') {
           updates.paymentStatus = 'paid'
         }
-        const res = await patchOrder(item._id, updates, item.status)
+        const stockItems =
+          fullOrd?.orderCategory === 'service'
+            ? []
+            : await fetchActiveOrderStockItems(item._id)
+        const res = await finalizeCompletedOrderTx(
+          item._id,
+          updates,
+          item.customerId ?? null,
+          stockItems,
+          item.status
+        )
         if (!res.ok) continue
-
-        if (item.customerId) {
-          await incrementCustomerSuccessfulOrders(item.customerId).catch(() => {})
-        }
 
         if (sendWaForRecent && !item.isLegacySilent && item.customerPhone) {
           await sendWhatsAppNotification(
@@ -533,6 +562,9 @@ export async function runOrderSopEvaluation(options: {
       } else {
         const isPaidQrisRefund =
           item.paymentMethod === 'qris' && item.paymentStatus === 'paid'
+        const prevRefund = Number(fullOrd?.refundAmount) || 0
+        const cumulativeRefund =
+          Math.round((prevRefund + (Number(item.totalAmount) || 0)) * 100) / 100
         const cancelUpdates: Record<string, any> = {
           status: 'cancelled',
           autoResolutionReason: item.reason,
@@ -542,6 +574,7 @@ export async function runOrderSopEvaluation(options: {
         if (isPaidQrisRefund) {
           cancelUpdates.paymentStatus = 'refund_pending'
           cancelUpdates.refundRequestedAt = evaluatedAt
+          cancelUpdates.refundAmount = cumulativeRefund
         }
 
         const res = await patchOrder(item._id, cancelUpdates, item.status)
@@ -556,21 +589,21 @@ export async function runOrderSopEvaluation(options: {
               customerName: item.customerName,
               headline: 'PESANAN DIBATALKAN OTOMATIS',
               body: isPaidQrisRefund
-                ? `Pesanan QRIS Anda dibatalkan otomatis (${item.reason}). Dana pembayaran QRIS sebesar Rp${Math.round(Number(item.totalAmount) || 0).toLocaleString('id-ID')} masuk antrean refund Admin PAWON Pondokrejo.`
+                ? `Pesanan QRIS Anda dibatalkan otomatis (${item.reason}). Dana pembayaran QRIS sebesar Rp${Math.round(cumulativeRefund).toLocaleString('id-ID')} masuk antrean refund Admin PAWON Pondokrejo.`
                 : `Pesanan Anda dibatalkan otomatis (${item.reason}). Silakan pesan kembali bila Anda masih membutuhkannya.`,
             })
           )
           waSent++
         }
 
-        if (isPaidQrisRefund && config.adminPhone) {
+        if (isPaidQrisRefund && qrisAlertPhone) {
           await sendWhatsAppNotification(
-            config.adminPhone,
+            qrisAlertPhone,
             buildAdminRefundAlertMessage({
               baseUrl,
               orderNumber: item.orderNumber,
               customerName: item.customerName,
-              totalAmount: Number(item.totalAmount) || 0,
+              totalAmount: cumulativeRefund,
               reason: item.reason,
             })
           )

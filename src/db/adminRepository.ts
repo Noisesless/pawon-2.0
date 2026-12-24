@@ -3,7 +3,7 @@
  * di src/app/actions/admin.ts. Bentuk data dikembalikan identik dengan proyeksi
  * GROQ lama agar komponen UI tidak perlu diubah.
  */
-import { desc, eq, inArray, isNotNull, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 import { db } from '@/db'
 import {
   appSettings,
@@ -658,7 +658,7 @@ export async function fetchAdminOrderForAction(
     .from(orderItems)
     .leftJoin(products, eq(orderItems.productId, products.id))
     .leftJoin(vendors, eq(products.vendorId, vendors.id))
-    .where(eq(orderItems.orderId, o.id))
+    .where(and(eq(orderItems.orderId, o.id), isNull(orderItems.cancelledAt)))
 
   let rejected: number[] = []
   if (Array.isArray(o.rejectedCourierIds)) {
