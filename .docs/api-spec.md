@@ -1,7 +1,7 @@
 # Spesifikasi API & Server Actions PAWON
 
 **Pasar Warga Pondokrejo — Integrasi Endpoint, Engine, & Logika Server**
-*Terakhir disinkronkan: 2026-12-24 (`721c131` — jarak pembeli + `shipping_road_factor`, guard `LUAR_PONDOKREJO`, pengerasan inti Batch 1–3, HMAC portal Batch 2 & 4, & 4 fix regresi)*
+*Terakhir disinkronkan: 2026-12-24 (`0487b4b` — tambah `incompletePartners.ts` & proteksi `/manual/admin`; tanpa perubahan endpoint API)*
 
 Aplikasi PAWON mengombinasikan **REST Route Handlers** (diagnostik & cron worker), **Core Library Engines** (`src/lib/*`), dan **Next.js Server Actions** (`'use server'`).
 
@@ -41,6 +41,7 @@ Aplikasi PAWON mengombinasikan **REST Route Handlers** (diagnostik & cron worker
 | `src/lib/financeReport.ts` | `buildFinanceCashReport`, `getDefaultReportSelectors` | Menyusun laporan rekapitulasi kas formal Harian, Bulanan, & Tahunan untuk cetak kertas A4/F4. |
 | `src/lib/categories.ts` | `resolveCategoryTargetType`, `filterCategoriesForForm`, `getActiveStorefrontCategories`, `getActiveProductFilterCategories`, `getActiveServiceFilterCategories`, `getCategoryStorefrontHref` | Klasifikasi `targetType`, penyaringan kategori aktif etalase/filter, & pembentuk tautan aman kategori. |
 | `src/lib/pwaInstall.ts` | `detectPwaInstallPlatform`, `shouldHidePwaToast` | Deteksi platform instalasi PWA (iOS/iPadOS/WebView/Android/desktop) & pengecualian rute transaksi/detail/portal. |
+| `src/lib/incompletePartners.ts` | `findIncompletePartners` | Helper murni pendeteksi field wajib kosong (`No. WA`, `Padukuhan`, `Alamat`, `Titik GPS`) pada kurir dan toko untuk modal peringatan `/admin`. |
 | `src/lib/slug.ts` | `sanitizeSlug`, `normalizeSlugSegments` | Normalisasi slug unik (opsi random suffix pada `registerVendor`) & segmen URL aman. |
 | `src/lib/dbRetry.ts` | `isTransientDbError`, `withDbRetry` | Deteksi error soket SQL transien (`ECONNRESET`, `PROTOCOL_CONNECTION_LOST`, dkk.) & retry 1x otomatis pada `src/db/queries.ts`. |
 | `src/lib/chunkRecovery.ts` | `isChunkLoadError`, `tryAutoRecoverChunkError` | Deteksi `ChunkLoadError` / mismatch Server Action pasca-deploy & trigger 1x reload aman dengan cooldown `sessionStorage` 15 detik. |

@@ -1,7 +1,7 @@
 # Graf Dependensi & Analisis Dampak
 
 **Pasar Warga Pondokrejo — Peta Ketergantungan Modul & Komponen**
-*Terakhir disinkronkan: 2026-12-24 (`721c131` — jarak pembeli + `shipping_road_factor`, `LUAR_PONDOKREJO`, HMAC portal Batch 2 & 4, hardening Batch 1–3, & 4 fix regresi; 23 berkas / 124 unit test)*
+*Terakhir disinkronkan: 2026-12-24 (`0487b4b` — panduan `/manual/*`, proteksi `/manual/admin`, `incompletePartners.ts` + modal mitra, fix `dusun`, & SEO; 24 berkas / 126 unit test)*
 
 ---
 
@@ -43,6 +43,7 @@
 | `src/components/OutOfServiceBanner.tsx` | `order.ts` (`getPublicPaymentSettings`) | `src/app/layout.tsx` | **Sedang** | Banner & toast *Out of Service* saat `isMaintenance` aktif / di luar jam operasional. |
 | `src/app/actions/reviews.ts` & `OrderReviewForm.tsx` | `orderRepository.ts`, `admin.ts` | `/track/[orderNumber]`, `/vendor/[slug]`, `/admin` | **Sedang** | Simpan & moderasi bintang 1–5 + ulasan toko/kurir serta agregasi cache `ratingAvg`. |
 | `src/lib/partialCancel.ts` | `shippingCalculator.ts` (pure TS, tanpa DB) | `orderRepository.ts`, `admin.ts`, `vendor-portal.ts`, `AdminOrdersTab.tsx`, test | **Tinggi** | `computePartialCancel` (menjaga tarif luar kalurahan, refund pembeli dari `price` + selisih ongkir, sisa `newProductSubtotal` dari `sellerPrice`, sisa `newKalurahanFeeAmount`) & `resolveRefundDue` (satu-satunya sumber nominal refund). Client-safe — tidak menarik mysql2. |
+| `src/lib/incompletePartners.ts` | Pure TS | `admin/page.tsx`, `AdminIncompletePartnersModal.tsx`, `incompletePartners.test.ts` | **Rendah** | Deteksi `No. WA`, `Padukuhan`, `Alamat`, dan `Titik GPS` kosong pada kurir & toko untuk peringatan modal `/admin`. |
 | `src/lib/slug.ts` | Pure TS | `actions/vendor.ts` | **Rendah** | `sanitizeSlug` (dengan suffix acak untuk mencegah benturan slug `registerVendor`) & `normalizeSlugSegments`. |
 | `src/lib/orderEta.ts` & `OrderEtaBanner.tsx` | Pure TS (`Asia/Jakarta`) | `order.ts`, `/track/[orderNumber]`, `/mobile/track/[orderNumber]` | **Rendah** | Hitung & tampilkan estimasi waktu selesai penyiapan/pengiriman (WIB). |
 | `src/lib/financeReport.ts` & `AdminFinancePrintReport.tsx` | `courierFinanceEngine.ts`, `formatDisplay.ts` | `AdminFinanceTab.tsx`, `admin/page.tsx` | **Sedang** | Pratinjau & cetak laporan kas formal ukuran kertas A4/F4 (Harian, Bulanan, Tahunan). |
@@ -65,5 +66,5 @@
 - `src/lib/dbRetry.ts` (pure TS helper retry koneksi SQL transien `ECONNRESET`/`PROTOCOL_CONNECTION_LOST`)
 - `src/lib/chunkRecovery.ts`, `src/components/AppErrorFallback.tsx`, `src/app/{error,global-error}.tsx` (pemulihan chunk skew pasca-deploy)
 - `src/components/CatalogSkeleton.tsx`, `src/app/{products,categories}/loading.tsx`, `src/app/mobile/{products,categories}/loading.tsx`
-- `src/__tests__/*.test.ts`, `src/app/actions/order.test.ts`, `src/components/Cart/AddToCartButton.test.tsx`, `src/components/PwaInstallToast.test.tsx`, `src/components/InstallGuideDialog.test.tsx`, `src/components/DynamicQrisCard.test.tsx` (23 berkas unit / 124 test Vitest)
+- `src/__tests__/*.test.ts`, `src/app/actions/order.test.ts`, `src/components/Cart/AddToCartButton.test.tsx`, `src/components/PwaInstallToast.test.tsx`, `src/components/InstallGuideDialog.test.tsx`, `src/components/DynamicQrisCard.test.tsx` (24 berkas unit / 126 test Vitest)
 - `src/__tests__/*.e2e.ts` (2 berkas / 21 test, dijalankan terpisah via `npm run test:e2e`)

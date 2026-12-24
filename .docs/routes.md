@@ -1,7 +1,7 @@
 # Peta Rute & Middleware PAWON
 
 **Pasar Warga Pondokrejo — Navigasi Halaman, API, & Device Routing**
-*Terakhir disinkronkan: 2026-12-24 (`721c131` — jarak pembeli + `shipping_road_factor`, `LUAR_PONDOKREJO` wajib GPS, HMAC portal `/lapak` `/kurir` `/track`, & cron fail-closed)*
+*Terakhir disinkronkan: 2026-12-24 (`0487b4b` — proteksi `/manual/admin` + `Disallow: /manual/admin`, 4 panduan terbaru, & metadata SEO halaman daftar utama)*
 
 ---
 
@@ -19,7 +19,8 @@
 | `/inkubator`, `/inkubator/[slug]` | `src/app/inkubator/...` | Layanan pendampingan Inkubator Bisnis UMKM | Publik | STABLE |
 | `/kurir` | `src/app/kurir/page.tsx` | Portal Kurir: Latar login `/hero.jpg`, tugas aktif (lokasi jemput, `Bayar ke Penjual` pakai `seller_price ?? price`, WA pembeli terformat `628...`), riwayat transaksi hari ini (tanpa item batal), kas awal & upah `Rp4.000`/padukuhan (`Rp2.000` kas Kalurahan), tombol **Beranda** | Kurir WA + PIN (HMAC 14 hari) | STABLE |
 | `/lapak` | `src/app/lapak/page.tsx` | Portal Penjual: Latar login `/hero.jpg`, pesanan masuk (nominal bersih penjual `seller_price`, catatan per item, **tombol "Batalkan Item Saya"** untuk order multi-toko), riwayat transaksi hari ini (tanpa item batal), manajemen produk/jasa (`ImageCropModal` `1:1`, petunjuk harga bersih, Force Delete snapshot), GPS lapak, tombol **Beranda** | Penjual WA + PIN (HMAC 14 hari) | STABLE |
-| `/manual/admin`, `/manual/kurir`, `/manual/pembeli`, `/manual/penjual` | `src/app/manual/*/page.tsx` | Buku panduan operasional responsif mobile (`360px`+) & desktop (sinkron ongkir `Rp6.000` = `Rp4.000` kurir + `Rp2.000` kas Kalurahan) | Sesuai peran | STABLE |
+| `/manual/admin` | `src/app/manual/admin/page.tsx` + `AdminManualClient.tsx` | Panduan operasional internal 8-tab `/admin` (hanya diakses dari header internal setelah login; `noindex, nofollow` & `Disallow` di `robots.txt`) | Sesi Admin | STABLE |
+| `/manual/kurir`, `/manual/pembeli`, `/manual/penjual` | `src/app/manual/*/page.tsx` | Buku panduan operasional responsif mobile (`360px`+) & desktop (sinkron ongkir jarak, QRIS 20m + klaim darurat, crop `1:1`, & `Siap Diambil Kurir` per toko) | Sesuai peran | STABLE |
 | `/order/[orderNumber]/action` | `src/app/order/[orderNumber]/action/page.tsx` | Eksekusi Magic Link aksi pesanan via WhatsApp (token `?k=`) | HMAC Token | STABLE |
 | `/products`, `/product/[slug]` | `src/app/product...` | Katalog (`stock > 0`, harga inklusif `kalurahanItemFee`, `force-dynamic`, `loading.tsx` skeleton, pencarian contains `%keyword%`, filter kategori `prefetch={false}`) & detail produk UMKM + tombol `Stok Habis` nonaktif saat `stock <= 0` + marquee **Produk Sejenis & Terlaris** (`RelatedProductsMarquee`, `PwaInstallToast` tersembunyi) | Publik | STABLE |
 | `/register-courier`, `/register-vendor` | `src/app/register-...` | Registrasi mitra kurir & lapak UMKM baru | Publik | STABLE |
@@ -48,7 +49,7 @@
 
 | Method / Hook | Route / File | Auth | Fungsi |
 |---|---|---|---|
-| `GET` | `/robots.txt` (`src/app/robots.ts`) | Publik | Blokir indeks mesin pencari pada `/admin`, `/studio`, `/api/`, `/kurir`, `/lapak`, `/cart`, `/checkout`, `/track`, `/order/`, `/mobile/` |
+| `GET` | `/robots.txt` (`src/app/robots.ts`) | Publik | Blokir indeks mesin pencari pada `/admin`, `/manual/admin`, `/api/`, `/kurir`, `/lapak`, `/cart`, `/checkout`, `/track`, `/order/`, `/mobile/` |
 | `GET` | `/sitemap.xml` (`src/app/sitemap.ts`) | Publik | Peta URL dinamis produk, jasa, UMKM, kabar, & inkubator |
 | `GET` | `/uploads/[filename]` (`src/app/uploads/[filename]/route.ts`) | Publik (validasi ekstensi & anti path-traversal) | Menyajikan file `public/uploads/*` secara dinamis di runtime agar upload baru langsung tampil tanpa restart PM2 |
 | `GET` | `/api/version` (`src/app/api/version/route.ts`) | Publik | Versi runtime & timestamp server |

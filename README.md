@@ -20,7 +20,7 @@
 - **Tampilan Publik Terstandar (`formatDisplay.ts`)**: Nama toko/produk, alamat RT/RW desa, dan tautan `wa.me` otomatis dirapikan dan dibersihkan dari ikon emoji mentah tanpa merusak data CMS.
 
 ### Pusat Kendali Admin Zero-Draft (`/admin`)
-- **Kontrol Cepat & 8-Tab Manajemen Langsung**: Tombol 1-klik **Tutup Serentak PAWON** (*Out of Service* banner/toast & blokir checkout baru) di header Admin; kelola **Pesanan**, **Keuangan Kurir** (kas awal `Rp100.000`, ongkir `Rp6.000` split `Rp4.000` upah kurir + `Rp2.000` kas Kalurahan, opsi `kalurahanItemFee` default `Rp0`, cutoff `16:00 WIB`, dana talangan, & blokir `> 48 jam`), **Mitra, Data Warga & Moderasi Ulasan** (tabel + ekspor CSV), **Peta UMKM** (Leaflet + GeoJSON batas Pondokrejo), **Katalog & Kategori**, **Konten & Banner**, **Inkubator UMKM**, dan **Pengaturan & QRIS** (`Timeout QRIS`, `Respons Kurir`, `Estimasi Penyiapan/Pengiriman`, `kalurahanItemFee`).
+- **Kontrol Cepat & 8-Tab Manajemen Langsung**: Tombol 1-klik **Tutup Serentak PAWON** (*Out of Service* banner/toast & blokir checkout baru) di header Admin; kelola **Pesanan**, **Keuangan Kurir** (kas awal `Rp100.000`, ongkir `Rp6.000` split `Rp4.000` upah kurir + `Rp2.000` kas Kalurahan, opsi `kalurahanItemFee` default `Rp0`, cutoff `16:00 WIB`, dana talangan, & blokir `> 48 jam`), **Mitra, Data Warga & Moderasi Ulasan** (tabel + ekspor CSV + **pop-up peringatan data mitra belum lengkap** otomatis sekali per sesi dengan tombol **Lengkapi**), **Peta UMKM** (Leaflet + GeoJSON batas Pondokrejo), **Katalog & Kategori**, **Konten & Banner**, **Inkubator UMKM**, dan **Pengaturan & QRIS** (`Timeout QRIS`, `Respons Kurir`, `Estimasi Penyiapan/Pengiriman`, `kalurahanItemFee`). Panduan internal `/manual/admin` disembunyikan dari halaman publik, diblokir di `robots.txt`, dan dikunci sesi Admin.
 - **Antrean Kurir Zona Terdekat (`1.5 km`), Kunci 1 Order, & Tunjuk Langsung**: Pemilihan kurir mempertimbangkan alamat/koordinat rumah kurir vs lapak penjual dengan pemerataan order harian serta penguncian 1 tugas aktif hingga `delivered`; Admin dapat menunjuk langsung kurir kapan saja (`adminDirectAssignCourier`).
 - **Force Delete History-Preserving**: Penghapusan katalog/mitra tetap menjaga histori pesanan melalui snapshot nama arsip (`*NameSnapshot`).
 
@@ -39,7 +39,7 @@
 - **Database**: MariaDB/MySQL + [Drizzle ORM](https://orm.drizzle.team/) + `mysql2` (`src/db/schema.ts`, **18 tabel** termasuk `activity_logs`) — migrasi dari Sanity selesai penuh Fase 0–4 (ADR-008): katalog, checkout, worker SOP & keuangan, Admin Center, portal kurir/vendor, sitemap
 - **Styling**: [Tailwind CSS v4](https://tailwindcss.com/) (`--vibe-*` tokens & Android 3M `--bp-android-*`)
 - **UI, Peta & QR**: [Lucide React](https://lucide.dev/) (0 raw emoji UI), [Leaflet](https://leafletjs.com/), [`qrcode.react`](https://www.npmjs.com/package/qrcode.react)
-- **Testing**: [Vitest v4](https://vitest.dev/) & React Testing Library (**124 uji unit pada 23 berkas** + harness E2E live `npm run test:e2e` yang menguji DB & gateway WA nyata)
+- **Testing**: [Vitest v4](https://vitest.dev/) & React Testing Library (**126 uji unit pada 24 berkas** + harness E2E live `npm run test:e2e` yang menguji DB & gateway WA nyata)
 - **WhatsApp Gateway**: Fonnte API (teks bersih tanpa emoji UI, jeda acak `delay: '2-5'` detik anti-ban; pesan order menyertakan titik GPS tujuan sebagai tautan maps bila koordinat tersedia, atau keterangan jujur `Belum pakai GPS` bila kosong; log progres admin di-gate `is_admin_wa_log_enabled` untuk menghemat kuota — default nonaktif; alert kritis QRIS/refund ikut dikirim ke `admin_phone_2` bila terisi)
 - **Deployment**: Ubuntu VPS (CloudPanel + Nginx Reverse Proxy + PM2)
 
@@ -52,7 +52,7 @@
 3. [Spesifikasi API & Server Actions](.docs/api-spec.md) — Endpoint `/api/*`, library engines, & seluruh Server Actions.
 4. [Skema Database](.docs/database.md) — Skema MySQL/Drizzle (**18 tabel**) & ERD dokumen Sanity legacy.
 5. [Peta Rute & Middleware](.docs/routes.md) — Rute desktop, subpath `/mobile/*`, cron endpoint, & `instrumentation.ts`.
-6. [Tinjauan Kualitas Kode](.docs/quality_review.md) — Hasil `tsc`, Vitest (**23 berkas / 124 uji unit** + 21 uji E2E), pengamanan HMAC endpoint & action, serta catatan modernisasi Next.js 16.
+6. [Tinjauan Kualitas Kode](.docs/quality_review.md) — Hasil `tsc`, Vitest (**24 berkas / 126 uji unit** + 21 uji E2E), pengamanan HMAC endpoint & action, serta catatan modernisasi Next.js 16.
 7. [Graf Dependensi](.docs/dependency-graph.md) — Modul inti dan peta keterikatan komponen.
 8. [Panduan Deployment](.docs/deployment.md) — Mapping env public-safe, worker SOP produksi, & prosedur rollback.
 9. [Pelacak Isu Teknis](.docs/issues.md) — Isu terbuka (`ISS-*`) & riwayat penyelesaian terkini.
@@ -124,7 +124,8 @@ git tag -a v2.1 -m "..." && git push origin v2.1
 
 ## Verifikasi & Pengetesan (2026-12-24)
 
-- **Unit test, audit keamanan & build produksi terkini (`721c131`, 2026-12-24)**: `npx tsc --noEmit` (0 error), **124/124 unit test lulus** (**23 berkas**, `./node_modules/.bin/vitest run --dir src` — mencakup jarak pembeli & faktor jalan dinamis `shipping_road_factor`, guard `LUAR_PONDOKREJO`, `partialCancel` & pembulatan `Rp500`, penegakan token sesi HMAC di `/lapak`, `/kurir`, `/track`, & profil pelanggan, serta 4 fix audit regresi), dan build produksi VPS Nargaroth bersih (`31/31` route, seluruh 8 endpoint utama `HTTP 200`).
+- **Panduan, modal mitra, fix `dusun` & SEO (`0487b4b`, 2026-12-24)**: `tsc --noEmit` (0 error), `eslint` (0 error pada file tersentuh), **126/126 unit test lulus** (**24 berkas**, termasuk `incompletePartners.test.ts`), dan build produksi VPS Nargaroth bersih (`31/31` route, **16/16** endpoint & aset termasuk `/og-image.jpg`, `/robots.txt`, `/sitemap.xml`, & `/manual/*` `HTTP 200`).
+- **Unit test, audit keamanan & build produksi sebelumnya (`721c131`, 2026-12-24)**: `npx tsc --noEmit` (0 error), **124/124 unit test lulus** (**23 berkas**, `./node_modules/.bin/vitest run --dir src` — mencakup jarak pembeli & faktor jalan dinamis `shipping_road_factor`, guard `LUAR_PONDOKREJO`, `partialCancel` & pembulatan `Rp500`, penegakan token sesi HMAC di `/lapak`, `/kurir`, `/track`, & profil pelanggan, serta 4 fix audit regresi), dan build produksi VPS Nargaroth bersih (`31/31` route, seluruh 8 endpoint utama `HTTP 200`).
 - **Pemeriksaan build, go-live & live**: `npx tsc --noEmit` 0 error, `next build` (31/31 route) bersih; verifikasi skenario QRIS dinamis, COD >Rp100.000 (dana talangan), reset buku kas, pemulihan `sopCourierTimeoutMinutes`, guard penyelesaian pembeli, crop foto `1:1`, filter stok `> 0`, hardening Nginx + `.npmrc`, serta cek rute produksi (`/`, `/products`, `/product/siomay-o42i3` desktop & mobile iOS Safari) lulus `HTTP 200`.
 - **E2E live** (DB MariaDB nyata + gateway WA Fonnte nyata, data uji Toko/Kurir/Produk Dev Test + vendor Banjararjo/Dukuh): 21/21 lulus — alur COD lengkap (checkout → antrean kurir → selesai), QRIS (pending → paid → kurir ditugaskan, double-confirm ditolak), batal jual (COD & QRIS `refund_pending`), anti-stale magic link, round-robin kurir, perhitungan jarak ongkir, pembatalan sebagian per toko (IDOR, idempoten, rollback ACID, refund kumulatif), dan rute HTTP dev. Dijalankan dengan:
   ```bash

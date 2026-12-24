@@ -1,7 +1,15 @@
 # Pelacak Isu & Catatan Teknis (Issues Tracker)
 
 **Pasar Warga Pondokrejo — Pelacakan Masalah, Bug, & Riwayat Penyelesaian**
-*Terakhir disinkronkan: 2026-12-24 (`721c131` — jarak pembeli + `shipping_road_factor`, guard `LUAR_PONDOKREJO`, hardening Batch 1–4, & 4 fix regresi — live di Nargaroth)*
+*Terakhir disinkronkan: 2026-12-24 (`0487b4b` — panduan `/manual/*`, proteksi `/manual/admin`, modal mitra, fix `dusun`, & SEO — live di Nargaroth)*
+
+---
+
+### [ISS-059] Pembaruan Panduan, Proteksi `/manual/admin`, Modal Data Mitra, Fix `dusun` Toggle Cepat, & SEO (2026-12-24)
+- **Status**: RESOLVED (`0487b4b`, deployed ke Nargaroth)
+- **Komponen**: `src/app/manual/{admin,pembeli,penjual,kurir}/page.tsx`, `src/app/manual/admin/_components/AdminManualClient.tsx`, `src/app/admin/page.tsx`, `src/app/admin/_components/{AdminIncompletePartnersModal,AdminPartnersTab}.tsx`, `src/lib/incompletePartners.ts`, `src/__tests__/incompletePartners.test.ts`, `src/app/robots.ts`, `public/og-image.jpg`, `src/app/layout.tsx`, `src/app/{products,services,vendors,categories,info,inkubator}/page.tsx`, `src/app/inkubator/[slug]/page.tsx`, `src/app/{register-vendor,register-courier}/layout.tsx`
+- **Deskripsi & Solusi**: (1) Keempat halaman `/manual/*` diperbarui selaras fitur & label UI terbaru (`admin` ditulis ulang dari era Sanity v1.0); (2) `/manual/admin` dihapus dari layar login publik, dipindah ke header internal setelah login, dikunci `verifyAdminSession` (`noindex, nofollow`), dan masuk `Disallow` di `robots.txt`; (3) tambah modal `<dialog>` `AdminIncompletePartnersModal` + banner buka ulang untuk menyorot kurir/toko tanpa `No. WA`, `Padukuhan`, `Alamat`, atau `Titik GPS`; (4) `handleQuickToggleVendor` kini meneruskan `dusun: vendor.dusun || ''` agar tidak tertimpa `null`; (5) tambah `public/og-image.jpg` (`1200×630`), metadata + `canonical` + OG/Twitter di 8 halaman daftar utama, dan `twitter` card di `/inkubator/[slug]`.
+- **Verifikasi**: `tsc --noEmit` 0 error, `eslint` 0 error pada file tersentuh, `vitest` 24/24 file (`126/126` lulus), build VPS Nargaroth (`31/31` route), **16/16** endpoint & aset `HTTP 200`, `robots.txt` memuat `Disallow: /manual/admin`.
 
 ---
 

@@ -11,7 +11,7 @@
 | Styling | `tailwindcss` / `@tailwindcss/postcss` | `^4` (`--vibe-*`, `--bp-android-*`) | `package.json` |
 | UI, Peta, QR, Rich-Text | `lucide-react`, `leaflet`, `qrcode.react`, `@portabletext/react` | `^1.16.0`, `^1.9.4`, `^4.2.0`, `^6.2.0` | `package.json` |
 | PWA | `@ducanh2912/next-pwa` (`public/sw.js` `pawon-v4`) | `^10.2.9` | `package.json` |
-| Testing & Toolchain | `vitest`, `typescript`, `eslint`, `@testing-library/react` | `^4.1.6` (23 berkas / 124 unit), `^5`, `^9`, `^16.3.2` | `package.json` |
+| Testing & Toolchain | `vitest`, `typescript`, `eslint`, `@testing-library/react` | `^4.1.6` (24 berkas / 126 unit), `^5`, `^9`, `^16.3.2` | `package.json` |
 | Manifest Summary | `olshop` | 10 direct deps, 13 devDeps (`ignore-scripts=true` di `.npmrc`) | `package-lock.json` |
 | Lockfile SHA-256 | `package-lock.json` | `52e7474e573450dd9982cce6d55199d90928df1a192120457173da69ec594caa` | `sha256sum` |
 
@@ -20,7 +20,7 @@
 - `src/lib/actionToken.ts` (HMAC `?k=` & sesi portal 14 hari di `/admin`, `/lapak`, `/kurir`, `/track`, `customer.ts`).
 - `src/lib/shippingCalculator.ts` (multi-padukuhan + jarak pembeli, `shipping_road_factor` dinamis `1.30`, `LUAR_PONDOKREJO`, `detectOutsidePondokrejoAddress`, pembulatan `Rp500`).
 - `src/lib/partialCancel.ts` (`computePartialCancel`, `resolveRefundDue`), `src/lib/orderStatus.ts`, `src/lib/orderSopEngine.ts`, `src/lib/sopClassifier.ts`.
-- `src/lib/courierFinanceEngine.ts`, `src/lib/courierSettlementSync.ts`, `src/lib/courierAssigner.ts`, `src/lib/activityLogger.ts`, `src/lib/imageOptimizer.ts`, `src/lib/formatDisplay.ts`, `src/lib/slug.ts`, `src/lib/dbRetry.ts`, `src/lib/chunkRecovery.ts`, `src/lib/pwaInstall.ts`.
+- `src/lib/courierFinanceEngine.ts`, `src/lib/courierSettlementSync.ts`, `src/lib/courierAssigner.ts`, `src/lib/activityLogger.ts`, `src/lib/imageOptimizer.ts`, `src/lib/formatDisplay.ts`, `src/lib/incompletePartners.ts`, `src/lib/slug.ts`, `src/lib/dbRetry.ts`, `src/lib/chunkRecovery.ts`, `src/lib/pwaInstall.ts`.
 
 ## 2. Production Dependencies (`prod` = 1404, `dev` = 366)
 | Scope | Ecosystem | Package | Version | Lockfile |

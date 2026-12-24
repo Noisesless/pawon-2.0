@@ -1,7 +1,7 @@
 # Sistem Desain Visual PAWON (Design System)
 
 **Pasar Warga Pondokrejo — Single Source of Truth Visual & Token Komponen**
-*Terakhir disinkronkan: 2026-12-24 (`721c131` — state `Menunggu GPS` untuk `LUAR_PONDOKREJO` di checkout desktop/mobile, input `shippingRoadFactor` & `adminPhone2` di `/admin`, serta `DynamicQrisCard` iOS/Mobile)*
+*Terakhir disinkronkan: 2026-12-24 (`0487b4b` — `AdminIncompletePartnersModal` `<dialog>` native responsif, banner mitra belum lengkap, & `public/og-image.jpg` `1200×630`)*
 
 ---
 
@@ -66,6 +66,7 @@ PAWON mengusung identitas visual **Merah PAWON (`#dc2626`)** dan **Navy Gelap (`
 - **`RelatedProductsMarquee` (`.animate-pawon-marquee`)**: Strip marquee horizontal kompak di halaman detail produk desktop & mobile (`w-[132px] sm:w-[156px]`, foto `aspect-square`, `sizes="180px"`, `Flame` icon `lucide-react`, jeda otomatis via `.hover-pause-marquee` saat hover/sentuh, dan menghormati `@media (prefers-reduced-motion: reduce)`).
 - **`ImageCropModal`**: Modal pemotong gambar produk `1:1` (`<canvas>` `1000×1000`, geser pointer/sentuh + slider zoom, panduan grid 3×3) berbasis token `var(--vibe-*)` di portal penjual (`/lapak`) dan admin (`/admin`).
 - **`RatingBadge`, `OrderReviewForm`, `VendorReviewsSection`, & `OrderEtaBanner`**: Komponen bintang rating (`Star`), ulasan pembeli, dan info estimasi waktu penyiapan/pengiriman WIB berbasis token `var(--vibe-*)`.
+- **`AdminIncompletePartnersModal` (`<dialog>` native)**: Modal responsif desktop & mobile (`w-[min(94vw,38rem)] max-h-[86dvh]`, token `var(--vibe-*)`, 0 raw emoji) yang menampilkan kurir/toko tanpa `No. WA`, `Padukuhan`, `Alamat`, atau `Titik GPS` lengkap, disertai tombol **Lengkapi** langsung ke tab `Mitra & Warga`.
 - **`ProductCard` (`aspect-square`, `TOKO TUTUP` & `STOK HABIS` Guard)**: Memakai rasio `aspect-square` selaras dengan crop `1:1`, menampilkan bintang toko, dan menonaktifkan tombol keranjang bila toko tutup atau stok `<= 0` diakses langsung.
 - **Android 3M (`360px` / `393px` / `412px`) & Laptop (`1366×768`)**:
   - Memakai `min-h-[100dvh]`, `overflow-x: clip`, `.no-scrollbar`, `viewportFit: 'cover'`, dan `env(safe-area-inset-bottom)`.

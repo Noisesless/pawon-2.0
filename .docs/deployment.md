@@ -1,7 +1,7 @@
 # Panduan & Strategi Deployment PAWON
 
 **Pasar Warga Pondokrejo — Target Server, Environment, Worker SOP & Prosedur Rollback**
-*Terakhir disinkronkan: 2026-12-24 (`721c131` — jarak pembeli + `shipping_road_factor`, guard `LUAR_PONDOKREJO`, hardening Batch 1–4, & 4 fix regresi — live di Nargaroth)*
+*Terakhir disinkronkan: 2026-12-24 (`0487b4b` — panduan `/manual/*`, proteksi `/manual/admin`, modal mitra, fix `dusun`, & SEO `og-image.jpg` — live di Nargaroth)*
 
 ---
 
@@ -97,7 +97,7 @@ Token dibaca dari DB lebih dulu, lalu jatuh ke `FONNTE_TOKEN` env ([`resolveFonn
   Kolom `picked_up_at` dipakai sebagai batas tutup pembatalan penjual; order yang sudah `delivering`/`delivered`/`completed` sebaiknya di-backfill agar pembatalan lama tetap tertutup. Sedangkan `seller_price` aman bernilai `NULL` untuk order historis (fallback otomatis ke `price`).
 - [ ] Hanya 1 instance PM2 (`pawon-app`) aktif agar worker tidak mengirim WA ganda.
 - [ ] `TZ=Asia/Jakarta` terpasang di environment server (PM2 `ecosystem.config.js` / env CloudPanel) agar jam produksi sama dengan jam dev.
-- [x] `npx tsc --noEmit`, `npx vitest run` (**23 berkas / 124 uji unit**), dan `npm run build` (31/31 route) lulus 100% secara lokal serta build produksi Nargaroth (`721c131`).
+- [x] `npx tsc --noEmit`, `npx vitest run` (**24 berkas / 126 uji unit**), dan `npm run build` (31/31 route) lulus 100% secara lokal serta build produksi Nargaroth (`0487b4b`, **16/16** endpoint & aset termasuk `/og-image.jpg`, `/robots.txt`, `/sitemap.xml`, & `/manual/*` `HTTP 200`).
 - [x] `CRON_SECRET` wajib terisi di lingkungan produksi (`/api/cron/order-sop` *fail-closed* `HTTP 500` bila kosong).
 - [x] Hardening server produksi: `.npmrc` (`ignore-scripts=true`), backup `.env.local.bak-*` dipindah ke `/home/pondokrejo-pawon/env-backups/` (`chmod 600`/`700`), & Nginx memakai `proxy_hide_header` untuk mencegah duplikasi header `X-Frame-Options` / `X-Content-Type-Options` / `Referrer-Policy`.
 - [x] Pengujian go-live selesai (skenario QRIS dinamis, COD >Rp100.000 / dana talangan, reset buku kas, & pemulihan `sopCourierTimeoutMinutes`). Jangan pernah menimpa, me-reset, atau menghapus tabel database MariaDB produksi yang sedang berjalan.

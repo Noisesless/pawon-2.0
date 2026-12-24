@@ -1,7 +1,7 @@
 # Skema Database: MySQL/Drizzle (SSOT) & Dokumen Sanity (Legacy)
 
 **Pasar Warga Pondokrejo — Desain Skema Relasional & Dokumen**
-*Terakhir disinkronkan: 2026-12-24 (`721c131` — tambah `app_settings.shipping_road_factor`, filter `cancelled_at IS NULL` lintas query, `markOrderReviewed` CAS, `verifyVendorOwnsOrder`, & `fetchCourierFloatCash`)*
+*Terakhir disinkronkan: 2026-12-24 (`0487b4b` — tanpa perubahan skema DB; hanya panduan, proteksi `/manual/admin`, modal mitra, fix `dusun` toggle cepat, & SEO)*
 
 Mulai Fase 0 (ADR-008), **MariaDB/MySQL + Drizzle ORM** adalah sumber kebenaran untuk order, keuangan, kurir, katalog publik, dan pengaturan aplikasi. Skema didefinisikan di `src/db/schema.ts` (18 tabel), inisialisasi via `db/init.sql`, dan data awal dari snapshot `published.ndjson` (`scripts/import-published.mjs`). **Sanity.io telah dicabut sepenuhnya di Fase 4** — seluruh read/write aplikasi berjalan via Drizzle; dokumen Sanity legacy hanya menjadi arsip snapshot `published.ndjson`.
 
