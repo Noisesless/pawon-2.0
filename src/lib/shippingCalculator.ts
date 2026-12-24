@@ -47,6 +47,7 @@ export interface DistanceShippingResult {
 }
 
 const VILLAGE_ROAD_FACTOR = 1.3
+const FEE_ROUNDING_STEP = 500
 
 function resolveRoadFactor(raw?: number | null): number {
   const n = Number(raw)
@@ -123,12 +124,16 @@ export function calculateDistanceShipping(params: {
   }
 
   const roundedKm = Math.round(maxRoadKm * 10) / 10
-  const baseKm = Math.max(0.5, Number(cfg.shippingBaseKm ?? 2))
+  const baseKm = Math.max(0.1, Number(cfg.shippingBaseKm ?? 1.5))
   const extraPerKm = Math.max(0, Number(cfg.shippingExtraFeePerKm ?? 2000))
-  const maxFee = Math.max(baseFee, Number(cfg.shippingMaxFee ?? 15000))
+  const maxFee = Math.max(baseFee, Number(cfg.shippingMaxFee ?? 20000))
 
-  const extraSteps = Math.max(0, Math.ceil(roundedKm - baseKm))
-  const computedFee = Math.min(maxFee, baseFee + extraSteps * extraPerKm)
+  const overKm = Math.max(0, roundedKm - baseKm)
+  const surcharge =
+    overKm > 0
+      ? Math.ceil((overKm * extraPerKm) / FEE_ROUNDING_STEP) * FEE_ROUNDING_STEP
+      : 0
+  const computedFee = Math.min(maxFee, baseFee + surcharge)
   const kalurahanFee = Math.min(baseKalurahan, computedFee)
   const courierFee = Math.max(0, computedFee - kalurahanFee)
 
@@ -171,8 +176,6 @@ export interface DusunShippingResult {
   distanceSurcharge: number
   dusuns: string[]
 }
-
-const FEE_ROUNDING_STEP = 500
 
 export interface DusunDeliveryContext {
   vendorPoints?: Array<GeoPoint | null | undefined>

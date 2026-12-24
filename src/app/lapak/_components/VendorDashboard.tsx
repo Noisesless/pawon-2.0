@@ -174,7 +174,19 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
       return
     }
     setBusyOrder(orderNumber)
-    const res = await cancelVendorItems(orderNumber, String(initialData._id ?? ''), cleanReason)
+    let sessionToken: string | undefined
+    try {
+      const raw = localStorage.getItem('pawon_vendor_session')
+      if (raw) sessionToken = JSON.parse(raw)?.token || undefined
+    } catch {
+      sessionToken = undefined
+    }
+    const res = await cancelVendorItems(
+      orderNumber,
+      String(initialData._id ?? ''),
+      cleanReason,
+      sessionToken
+    )
     if (!res.success) {
       alert(res.error || 'Gagal membatalkan item pesanan.')
     } else if (res.data?.allCancelled) {

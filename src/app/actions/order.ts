@@ -354,7 +354,9 @@ export async function createOrder(
           config: settings,
         })
 
-    const effectiveShippingFee = distCalc.isDistanceBased ? distCalc.shippingFee : shippingFee
+    const effectiveShippingFee = distCalc.isDistanceBased
+      ? distCalc.shippingFee
+      : Math.max(0, Number(settings?.defaultShippingFee ?? shippingFee ?? 6000))
     const computedProductSubtotal = resolvedItems.reduce(
       (sum, it) => sum + Number(it.price || 0) * Number(it.quantity || 0),
       0
@@ -583,11 +585,18 @@ export async function createOrder(
         paymentMethod: isQris ? 'qris' : 'cod',
         shippingFee: effectiveShippingFee,
         totalAmount: effectiveTotalAmount,
-        dusun: destinationDusun || null,
+        dusun: cleanDestinationDusun,
       },
     })
 
-    return { success: true, orderId, orderNumber, buyerSessionToken }
+    return {
+      success: true,
+      orderId,
+      orderNumber,
+      buyerSessionToken,
+      totalAmount: effectiveTotalAmount,
+      shippingFee: effectiveShippingFee,
+    }
   } catch (error: any) {
     console.error('Order creation failed:', error)
     const detailMsg = error?.message || ''

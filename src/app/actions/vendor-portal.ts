@@ -243,9 +243,13 @@ export async function vendorOrderTransition(
 export async function cancelVendorItems(
   orderNumber: string,
   vendorId: string,
-  reason: string
+  reason: string,
+  sessionToken?: string
 ) {
   const vendorIdClean = cleanId(vendorId)
+  if (!sessionToken || !verifyPortalSessionToken(sessionToken, 'vendor', vendorIdClean)) {
+    return { success: false, error: 'Sesi penjual tidak valid. Silakan login kembali.' }
+  }
   try {
     const result = await cancelVendorItemsTx(
       orderNumber,

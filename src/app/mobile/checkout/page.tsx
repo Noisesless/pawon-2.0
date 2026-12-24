@@ -190,7 +190,7 @@ export default function MobileCheckoutPage() {
       }
       setOrderInfo({
         orderNumber: result.orderNumber,
-        amount: effectiveGrandTotal,
+        amount: typeof result.totalAmount === 'number' ? result.totalAmount : effectiveGrandTotal,
         paymentMethod: formData.paymentMethod === 'qris' ? 'qris' : 'cod',
         paymentStatus: formData.paymentMethod === 'qris' ? 'unpaid' : 'cod',
         createdAt: new Date().toISOString(),

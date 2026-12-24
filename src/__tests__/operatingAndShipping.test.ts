@@ -63,6 +63,29 @@ describe('shippingCalculator', () => {
     expect(res.shippingFee).toBeGreaterThan(6000)
     expect(res.kalurahanFeeAmount).toBe(2000)
     expect(res.courierCommissionAmount).toBe(res.shippingFee - 2000)
+    expect((res.shippingFee - 6000) % 500).toBe(0)
+  })
+
+  it('menghormati shippingBaseKm < 0.5 dan pembulatan Rp500 konsisten dengan calculateDusunShipping', () => {
+    const res = calculateDistanceShipping({
+      vendorPoints: [{ lat: -7.670623, lng: 110.308533 }],
+      destinationPoint: { lat: -7.675, lng: 110.308533 }, // ~0.49 km lurus * 1.3 ≈ 0.6 km jalan
+      config: {
+        isDistanceShippingEnabled: true,
+        defaultShippingFee: 6000,
+        courierCommissionAmount: 4000,
+        kalurahanFeeAmount: 2000,
+        shippingBaseKm: 0.2,
+        shippingExtraFeePerKm: 2000,
+        shippingMaxFee: 15000,
+        shippingRoadFactor: 1.3,
+      },
+    })
+    expect(res.isDistanceBased).toBe(true)
+    expect(res.distanceKm).toBeCloseTo(0.6, 1)
+    expect(res.shippingFee).toBe(7000)
+    expect(res.courierCommissionAmount).toBe(5000)
+    expect(res.kalurahanFeeAmount).toBe(2000)
   })
 })
 

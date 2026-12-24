@@ -1,4 +1,9 @@
-import { calculateDusunShipping, DusunShippingConfig, DusunShippingResult } from '@/lib/shippingCalculator'
+import {
+  calculateDusunShipping,
+  DusunShippingConfig,
+  DusunShippingResult,
+  GeoPoint,
+} from '@/lib/shippingCalculator'
 
 export interface PartialCancelItem {
   id?: number | null
@@ -20,6 +25,12 @@ export interface PartialCancelInput {
   oldKalurahanFeeAmount?: number | null
   /** Padukuhan tiap vendor, dipakai menghitung ulang ongkir multi-padukuhan. */
   vendorDusuns?: Map<string, string | null>
+  /** Koordinat lapak tiap vendor, dipakai menghitung ulang jarak penjual -> pembeli. */
+  vendorPoints?: Map<string, GeoPoint | null>
+  /** Koordinat tujuan asli pembeli (bila ada), agar ongkir luar desa tidak hilang saat batal sebagian. */
+  destinationPoint?: GeoPoint | null
+  /** Status aktif mode ongkir berbasis jarak dari app_settings. */
+  isDistanceShippingEnabled?: boolean
   shippingConfig?: DusunShippingConfig | null
   reason: string
   cancelledBy?: string
@@ -116,7 +127,17 @@ export function computePartialCancel(params: PartialCancelInput): PartialCancelR
     ? remaining.map((it) => params.vendorDusuns!.get(String(it.vendorId ?? '')) ?? null)
     : []
 
-  const shipping = calculateDusunShipping(dusuns, params.shippingConfig)
+  const remainingVendorPoints = params.vendorPoints
+    ? remaining
+        .map((it) => params.vendorPoints!.get(String(it.vendorId ?? '')) ?? null)
+        .filter((pt): pt is GeoPoint => pt !== null)
+    : []
+
+  const shipping = calculateDusunShipping(dusuns, params.shippingConfig, {
+    vendorPoints: remainingVendorPoints,
+    destinationPoint: params.destinationPoint ?? null,
+    isDistanceShippingEnabled: Boolean(params.isDistanceShippingEnabled),
+  })
 
   const newBuyerSubtotal = round2(remaining.reduce((sum, it) => sum + itemTotal(it), 0))
   const newSellerSubtotal = round2(remaining.reduce((sum, it) => sum + sellerItemTotal(it), 0))

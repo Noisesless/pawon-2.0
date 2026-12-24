@@ -230,3 +230,45 @@ describe('resolveRefundDue — nominal yang harus dikembalikan', () => {
     expect(resolveRefundDue({ refundAmount: null, totalAmount: null })).toBe(0)
   })
 })
+
+describe('computePartialCancel — mempertahankan ongkir jarak luar desa', () => {
+  it('tidak memangkas ongkir luar desa (5,1 km) ke Rp6.000 saat 1 toko batal', () => {
+    const r = computePartialCancel({
+      items: [
+        { id: 1, vendorId: 'v1', quantity: 1, price: 15000, sellerPrice: 15000 },
+        { id: 2, vendorId: 'v2', quantity: 1, price: 10000, sellerPrice: 10000 },
+      ],
+      targetVendorId: 'v1',
+      oldProductSubtotal: 25000,
+      oldShippingFee: 15000,
+      oldTotalAmount: 40000,
+      vendorDusuns: new Map([
+        ['v1', 'Banjarharjo'],
+        ['v2', 'Glagahombo'],
+      ]),
+      vendorPoints: new Map([
+        ['v1', { lat: -7.66388, lng: 110.30827 }],
+        ['v2', { lat: -7.670623, lng: 110.308533 }],
+      ]),
+      destinationPoint: { lat: -7.706, lng: 110.308533 }, // ~5,1 km jalan dari Glagahombo
+      isDistanceShippingEnabled: true,
+      shippingConfig: {
+        defaultShippingFee: 6000,
+        courierCommissionAmount: 4000,
+        kalurahanFeeAmount: 2000,
+        shippingBaseKm: 1.5,
+        shippingExtraFeePerKm: 2000,
+        shippingMaxFee: 15000,
+        shippingRoadFactor: 1.3,
+      },
+      reason: 'Stok habis',
+    })
+    expect(r.allCancelled).toBe(false)
+    expect(r.newShippingFee).toBe(13500)
+    expect(r.newCourierCommissionAmount).toBe(11500)
+    expect(r.newKalurahanFeeAmount).toBe(2000)
+    expect(r.shippingRefund).toBe(1500)
+    expect(r.refundAmount).toBe(16500)
+    expect(r.newTotalAmount).toBe(23500)
+  })
+})

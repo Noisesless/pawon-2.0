@@ -30,6 +30,7 @@ import {
   GeoPoint,
   computeVendorOriginPoint,
   estimateVillageRoadKm,
+  resolveDusunName,
   resolveLocationPoint,
 } from '@/lib/shippingCalculator'
 import { normalizePhoneTo62 } from '@/lib/actionToken'
@@ -506,13 +507,36 @@ export async function cancelVendorItemsTx(
   const dusunRows =
     vendorIds.length > 0
       ? await db
-          .select({ id: vendors.id, dusun: vendors.dusun })
+          .select({
+            id: vendors.id,
+            dusun: vendors.dusun,
+            address: vendors.address,
+            latitude: vendors.latitude,
+            longitude: vendors.longitude,
+          })
           .from(vendors)
           .where(inArray(vendors.id, vendorIds.map(Number)))
       : []
   const vendorDusuns = new Map<string, string | null>(
-    dusunRows.map((v) => [String(v.id), v.dusun ?? null])
+    dusunRows.map((v) => [
+      String(v.id),
+      resolveDusunName({ dusun: v.dusun, address: v.address }),
+    ])
   )
+  const vendorPoints = new Map<string, GeoPoint | null>(
+    dusunRows.map((v) => {
+      const lat = n(v.latitude)
+      const lng = n(v.longitude)
+      return [
+        String(v.id),
+        lat !== null && lng !== null ? { lat, lng } : null,
+      ]
+    })
+  )
+  const destLat = n(order.destinationLat)
+  const destLng = n(order.destinationLng)
+  const destinationPoint: GeoPoint | null =
+    destLat !== null && destLng !== null ? { lat: destLat, lng: destLng } : null
 
   const settings = await getAppSettings()
   const result = computePartialCancel({
@@ -531,6 +555,9 @@ export async function cancelVendorItemsTx(
     oldCourierCommissionAmount: n(order.courierCommissionAmount),
     oldKalurahanFeeAmount: n(order.kalurahanFeeAmount),
     vendorDusuns,
+    vendorPoints,
+    destinationPoint,
+    isDistanceShippingEnabled: Boolean(settings.isDistanceShippingEnabled),
     shippingConfig: {
       defaultShippingFee: settings.defaultShippingFee,
       courierCommissionAmount: settings.courierCommissionAmount,
@@ -538,6 +565,7 @@ export async function cancelVendorItemsTx(
       shippingBaseKm: settings.shippingBaseKm,
       shippingExtraFeePerKm: settings.shippingExtraFeePerKm,
       shippingMaxFee: settings.shippingMaxFee,
+      shippingRoadFactor: settings.shippingRoadFactor,
     },
     reason: cleanReason,
     cancelledBy,
@@ -573,9 +601,12 @@ export async function cancelVendorItemsTx(
         cancellationReason: result.allCancelled
           ? cleanReason
           : `Dibatalkan sebagian oleh penjual (${result.cancelledCount} item). Refund Rp${Math.round(result.refundAmount).toLocaleString('id-ID')}`,
-        // Refund hanya relevan untuk pesanan QRIS yang dananya sudah masuk
-        ...(order.paymentMethod === 'qris' && n(order.totalAmount)
-          ? { refundRequestedAt: new Date(nowIso) }
+        // Refund hanya relevan untuk pesanan QRIS yang dananya benar-benar sudah masuk (paid)
+        ...(order.paymentMethod === 'qris' && order.paymentStatus === 'paid'
+          ? {
+              refundRequestedAt: new Date(nowIso),
+              ...(result.allCancelled ? { paymentStatus: 'refund_pending' } : {}),
+            }
           : {}),
         updatedAt: new Date(nowIso),
       })
