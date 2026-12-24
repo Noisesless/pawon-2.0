@@ -1,7 +1,7 @@
 # Spesifikasi API & Server Actions PAWON
 
 **Pasar Warga Pondokrejo — Integrasi Endpoint, Engine, & Logika Server**
-*Terakhir disinkronkan: 2026-12-20 (`fa3a9a1` `admin_phone_2`, `claimQrisPayment`, 1× pengingat menit ke-10; `b995438` fix DB; Opsi A `6000/4000/2000/0`)*
+*Terakhir disinkronkan: 2026-12-24 (`721c131` — jarak pembeli + `shipping_road_factor`, guard `LUAR_PONDOKREJO`, pengerasan inti Batch 1–3, HMAC portal Batch 2 & 4, & 4 fix regresi)*
 
 Aplikasi PAWON mengombinasikan **REST Route Handlers** (diagnostik & cron worker), **Core Library Engines** (`src/lib/*`), dan **Next.js Server Actions** (`'use server'`).
 
@@ -14,7 +14,7 @@ Aplikasi PAWON mengombinasikan **REST Route Handlers** (diagnostik & cron worker
 | `GET /uploads/[filename]` | `src/app/uploads/[filename]/route.ts` | Publik (validasi nama & ekstensi) | Menyajikan aset `public/uploads/*` secara dinamis di runtime (`force-dynamic`, anti path-traversal, MIME gambar, `Cache-Control: immutable`). |
 | `GET /api/version` | `src/app/api/version/route.ts` | Publik | Status aplikasi, versi runtime, dan timestamp anti-cache. |
 | `GET /api/debug-couriers` | `src/app/api/debug-couriers/route.ts` | Dev-only + `CRON_SECRET` (`404` di production) | Diagnostik kurir aktif di lingkungan dev (diblokir di produksi). |
-| `GET /api/cron/order-sop` | `src/app/api/cron/order-sop/route.ts` | `CRON_SECRET` (`Bearer` / `?secret=`) | Eksekusi SOP SLA & timeout (`?dryRun=true`, `?force=true`). |
+| `GET /api/cron/order-sop` | `src/app/api/cron/order-sop/route.ts` | `CRON_SECRET` (`Bearer` / `?secret=`, *fail-closed* `500` di produksi bila kosong) | Eksekusi SOP SLA & timeout (`?dryRun=true`, `?force=true`). |
 
 ---
 
@@ -29,7 +29,7 @@ Aplikasi PAWON mengombinasikan **REST Route Handlers** (diagnostik & cron worker
 | `src/lib/sopClassifier.ts` | `classifyOrderForSop`, `getHumanActionSummary`, `DEFAULT_SOP`, tipe `SopConfig`/`SopCandidate`/`SopEvaluationResult` | Classifier SLA **murni** (tanpa DB) — aman dipakai Client Component (`AdminOrdersTab`) & test. |
 | `src/lib/courierFinanceEngine.ts` | `DEFAULT_KALURAHAN_ITEM_FEE`, `toStorefrontProductPrice`, `resolveFinanceConfig`, `assignOrderSettlementPeriodKey`, `isOrderEligibleForCashLedger`, `computeOrderFinanceSnapshot`, `computeCourierLedgerSummary`, `getWibParts`, `wibDateHourToIso` | Helper finance **murni**: kas awal kurir (`Rp100.000`), ongkir default (`6000` = `4000` kurir : `2000` kas Kalurahan), fee kas Kalurahan per item default `0` (`toStorefrontProductPrice`, `sellerPrice` kompatibel historis), dana talangan, cutoff `16:00 WIB`, filter `financeLedgerStartedAt`. |
 | `src/lib/courierSettlementSync.ts` | `syncDailyCourierSettlements` | Sinkronisasi SQL buku kas harian: tutup buku `16:00 WIB`, peringatan `24 jam`, blokir `48 jam`, & flag `is_settlement_blocked` kurir. |
-| `src/lib/shippingCalculator.ts` | `PONDOKREJO_DUSUNS`, `calculateDusunShipping`, `calculateDistanceShipping`, `resolveDusunName` | Ongkir multi-padukuhan: `min(plafon, 6000 × N padukuhan unik + pembulatan500(max(0, jarakTerjauh − 1,5) × 1500))` dengan split proporsional `4000` kurir : `2000` kas Kalurahan per padukuhan (`kalurahanFeeAmount = 2000`). `resolveDusunName` menormalkan dusun dari `<select>` atau teks alamat. |
+| `src/lib/shippingCalculator.ts` | `OUTSIDE_PONDOKREJO_VALUE`, `PONDOKREJO_DUSUNS`, `calculateDusunShipping`, `calculateDistanceShipping`, `estimateVillageRoadKm`, `detectOutsidePondokrejoAddress`, `resolveDusunName`, `resolveLocationPoint` | Ongkir multi-padukuhan + jarak pembeli: `min(plafon, 6000 × N padukuhan unik + pembulatan500(max(0, max(jarakPadukuhan, jarakPenjualKePembeli) − 1,5) × 1500))` dengan `shippingRoadFactor` dinamis (default `1.30`), pembulatan seragam `FEE_ROUNDING_STEP = 500`, split `4000` kurir : `2000` kas Kalurahan, opsi `LUAR_PONDOKREJO` wajib GPS, & deteksi kata kunci alamat luar desa. |
 | `src/lib/partialCancel.ts` | `computePartialCancel`, `resolveRefundDue` | **Murni (tanpa DB)** — inti pembatalan sebagian: tandai item satu vendor, hitung refund pembeli dari `price` + selisih ongkir, hitung sisa `newProductSubtotal` dari `sellerPrice` dan `newKalurahanFeeAmount` dari item tersisa. `resolveRefundDue(order)` = satu-satunya sumber nominal refund. |
 | `src/lib/operatingHours.ts` | `getStoreOperatingStatus` | Validasi jam operasional PAWON (mode pemeliharaan & jam buka-tutup WIB). |
 | `src/lib/orderEta.ts` | `computeOrderEtaInfo`, `formatWibTime` | Menghitung estimasi waktu selesai penyiapan & pengiriman dalam zona waktu WIB (`Asia/Jakarta`). |
@@ -41,6 +41,7 @@ Aplikasi PAWON mengombinasikan **REST Route Handlers** (diagnostik & cron worker
 | `src/lib/financeReport.ts` | `buildFinanceCashReport`, `getDefaultReportSelectors` | Menyusun laporan rekapitulasi kas formal Harian, Bulanan, & Tahunan untuk cetak kertas A4/F4. |
 | `src/lib/categories.ts` | `resolveCategoryTargetType`, `filterCategoriesForForm`, `getActiveStorefrontCategories`, `getActiveProductFilterCategories`, `getActiveServiceFilterCategories`, `getCategoryStorefrontHref` | Klasifikasi `targetType`, penyaringan kategori aktif etalase/filter, & pembentuk tautan aman kategori. |
 | `src/lib/pwaInstall.ts` | `detectPwaInstallPlatform`, `shouldHidePwaToast` | Deteksi platform instalasi PWA (iOS/iPadOS/WebView/Android/desktop) & pengecualian rute transaksi/detail/portal. |
+| `src/lib/slug.ts` | `sanitizeSlug`, `normalizeSlugSegments` | Normalisasi slug unik (opsi random suffix pada `registerVendor`) & segmen URL aman. |
 | `src/lib/dbRetry.ts` | `isTransientDbError`, `withDbRetry` | Deteksi error soket SQL transien (`ECONNRESET`, `PROTOCOL_CONNECTION_LOST`, dkk.) & retry 1x otomatis pada `src/db/queries.ts`. |
 | `src/lib/chunkRecovery.ts` | `isChunkLoadError`, `tryAutoRecoverChunkError` | Deteksi `ChunkLoadError` / mismatch Server Action pasca-deploy & trigger 1x reload aman dengan cooldown `sessionStorage` 15 detik. |
 
@@ -62,7 +63,7 @@ Mutasi transaksional (checkout, status order, registrasi, buyer login, worker) m
 | `getOrderPickupDetails` | `orderNumber` | Mengambil kelompok titik penjemputan penjual (nama toko, alamat, WA, koordinat `lat`/`lng`, daftar barang). |
 
 ### B. Pemesanan Jasa Warga (`service-order.ts`)
-- `createServiceOrder({ serviceId, customerName, customerPhone, deliveryAddress, serviceDate, notes? })`: Mencatat booking jasa (`orderCategory: 'service'`) dengan snapshot harga & notifikasi WA ke penyedia jasa + admin.
+- `createServiceOrder({ serviceId, customerName, customerPhone, deliveryAddress, serviceDate, notes? })`: Validasi jam operasional & mode *maintenance* (`getStoreOperatingStatus`), lalu mencatat booking jasa (`orderCategory: 'service'`) dengan snapshot harga & notifikasi WA ke penyedia jasa + admin.
 
 ### C. Pusat Kendali Admin Zero-Draft (`admin.ts`)
 - `verifyAdminPin(pin)`, `verifyAdminSession(token)`: Auth Admin + verifikasi token sesi 14 hari.
@@ -70,33 +71,33 @@ Mutasi transaksional (checkout, status order, registrasi, buyer login, worker) m
 - `updateVendorLocationAction(vendorId, lat, lng)`: Simpan titik GPS UMKM langsung dari peta Leaflet.
 - `adminConfirmAndAssignOrder`, `adminDirectAssignCourier`, `adminUpdateOrderDirect`, `adminQuickOrderTransition`: Konfirmasi pembayaran QRIS, penunjukan kurir langsung kapan saja (tanpa tunggu antrean, dengan `_rev` lock), dan transisi status order.
 - `previewOrderSopAction`, `executeOrderSopAction`: Pratinjau (dry-run) dan eksekusi SOP pembatalan/penyelesaian.
-- `adminRecoverCancelledQrisOrder(orderId, orderNumber, mode, ...)` & `adminMarkOrderRefunded(orderId, orderNumber, refundNote?)`: Pemulihan order QRIS yang dibatalkan setelah dana masuk (`mode: 'proceed' | 'refund'`) dan penandaan refund selesai. Keduanya memakai `resolveRefundDue()` untuk nominal — **bukan** `total_amount`, yang setelah pembatalan sebagian berisi sisa tagihan.
+- `adminRecoverCancelledQrisOrder(orderId, orderNumber, mode, ...)` & `adminMarkOrderRefunded(orderId, orderNumber, refundNote?)`: Pemulihan order QRIS yang dibatalkan setelah dana masuk (`mode: 'proceed' | 'refund'`, menolak order tanpa item aktif) dan penandaan refund selesai (`status === 'cancelled' || paymentStatus === 'refund_pending' || refundAmount > 0` agar mendukung refund sebagian pada order aktif/selesai). Keduanya memakai `resolveRefundDue()` untuk nominal — **bukan** `total_amount`. Notifikasi kritis QRIS/refund ikut diteruskan ke `adminPhone2` bila terisi.
 - `syncCourierSettlementsAction`, `confirmCourierSettlementAction`, `resetCourierFinanceLedgerAction`: Rekonsiliasi kas harian, pencabutan blokir kurir, dan reset periode buku kas.
 - `uploadAdminImage`: Unggah gambar ke `public/uploads/` dengan konversi otomatis ke WebP (`optimizeUploadedImage`).
 - `fetchActivityLogsAction(params)` & `purgeActivityLogsAction(retentionDays)`: Membaca dan membersihkan histori audit trail `activity_logs` (default retensi 90 hari) dari tab Pengaturan `/admin`.
 - `adminDeleteDocument(docId, { force? })`: Zero-draft delete dengan deteksi referrer Sanity (`requiresForce: true`, `refCount`) dan mode `force: true` (melepas referensi order/settlement sambil menyisipkan `*NameSnapshot`).
 - `adminToggleOutOfService(isClosed, reason?)`: Saklar 1-klik **Tutup Serentak PAWON** pada header Admin.
 - `adminDeleteReview(reviewId)`: Menghapus ulasan publik dan menghitung ulang rata-rata rating toko/kurir.
-- `saveAppSettings(...)`: Menyimpan pengaturan global termasuk `defaultShippingFee` (`6000`), `courierCommissionAmount` (`4000`), `kalurahanFeeAmount` (`2000`), `kalurahanItemFee` (`0`), `sopQrisTimeoutMinutes`, `sopCourierTimeoutMinutes`, `estimatedPrepMinutes`, `estimatedDeliveryMinutes`, jarak ongkir, jam operasional, dan QRIS.
+- `saveAppSettings(...)`: Menyimpan pengaturan global termasuk `defaultShippingFee` (`6000`), `courierCommissionAmount` (`4000`), `kalurahanFeeAmount` (`2000`), `kalurahanItemFee` (`0`), `shippingRoadFactor` (`1.30`, rentang `1.0–3.0`), `adminPhone2`, `sopQrisTimeoutMinutes`, `sopCourierTimeoutMinutes`, `estimatedPrepMinutes`, `estimatedDeliveryMinutes`, jarak ongkir, jam operasional, dan QRIS.
 - Full CRUD Zero-Draft: `saveVendor`, `saveCourier`, `saveCustomer`, `saveProduct`, `saveService`, `saveCategory`, `saveBanner`, `saveArticle`, `saveIncubatorService`, `saveIncubatorSettings`.
 
 ### D. Portal Penjual (`/lapak` — `vendor.ts`, `vendor-portal.ts`, `vendor-products.ts`, `vendor-services.ts`)
-- `registerVendor`, `getVendorByPhone` (varian `08`/`628`/`+628` + session token 14 hari), `resumeVendorSession`, `updateVendorProfile` (status buka/tutup & GPS lapak).
-- `getVendorOrders(vendorId)`, `getVendorDailyHistory(vendorId)`: Mengembalikan order aktif dan ringkasan histori transaksi hari ini (WIB) milik toko beserta catatan per item & info kurir terkonfirmasi.
-- `vendorOrderTransition(orderNumber, nextStatus, note)`.
-- `markMyItemsReady(orderNumber, vendorId)`: menandai barang **toko ini** siap diambil kurir (`order_items.vendor_ready_at`) tanpa mengubah `orders.status`, sehingga toko lain pada order multi-vendor tidak ikut terkunci.
-- `cancelVendorItems(orderNumber, vendorId, reason)`: **Pembatalan sebagian per toko.** Memanggil `cancelVendorItemsTx` (satu transaksi ACID), lalu mengirim WA ke pembeli & kurir yang ditugasi (kritis) dan log admin lewat gate `is_admin_wa_log_enabled`. Menolak order `completed`/`cancelled`, alasan kosong, vendor tanpa item aktif (celah IDOR), dan item yang sudah `picked_up_at`. Mengembalikan `refundAmount`, `totalRefundAmount` (kumulatif), `shippingRefund`, dan `newTotalAmount`.
-- `getVendorProducts`, `createVendorProduct`, `updateVendorProduct`, `deleteVendorProduct(id, vendorId, { force? })` *(delegasi ownership-checked ke `adminDeleteDocument`)*.
-- `getVendorServices`, `createVendorService`, `updateVendorService`, `deleteVendorService(id, vendorId, { force? })` *(delegasi ownership-checked ke `adminDeleteDocument`)*.
+- `registerVendor` *(memakai `sanitizeSlug(name, true)` untuk mencegah tabrakan slug)*, `getVendorByPhone` (varian `08`/`628`/`+628` + session token 14 hari), `resumeVendorSession`, `updateVendorProfile` *(wajib `sessionToken`)* (status buka/tutup & GPS lapak).
+- `getVendorOrders(vendorId)`, `getVendorDailyHistory(vendorId)`: Mengembalikan order aktif (`i.vendorId || i.product?.vendorId`) dan ringkasan histori transaksi hari ini (WIB, memfilter `!it.cancelledAt`) milik toko beserta catatan per item & info kurir terkonfirmasi.
+- `vendorOrderTransition(orderNumber, nextStatus, note, vendorId?, sessionToken?)`: Wajib `sessionToken` penjual, memverifikasi kepemilikan order via `verifyVendorOwnsOrder`, mengevaluasi `evaluateProductOrderTransition(..., role: 'seller')`, lalu meneruskan token HMAC `role: 'seller'` ke `updateOrderStatus`.
+- `markMyItemsReady(orderNumber, vendorId, sessionToken?)`: Wajib `sessionToken`; menandai barang **toko ini** siap diambil kurir (`order_items.vendor_ready_at`) tanpa mengubah `orders.status`, sehingga toko lain pada order multi-vendor tidak ikut terkunci.
+- `cancelVendorItems(orderNumber, vendorId, reason, sessionToken?)`: Wajib `sessionToken`. **Pembatalan sebagian per toko.** Memanggil `cancelVendorItemsTx` (satu transaksi ACID, mempertahankan ongkir luar kalurahan & memakai `resolveDusunName`), lalu mengirim WA ke pembeli & kurir yang ditugasi (kritis) dan log admin lewat gate `is_admin_wa_log_enabled`. Menolak order `completed`/`cancelled`, alasan kosong, vendor tanpa item aktif (celah IDOR), dan item yang sudah `picked_up_at`. Mengembalikan `refundAmount`, `totalRefundAmount` (kumulatif), `shippingRefund`, dan `newTotalAmount`.
+- `uploadVendorImage`, `getVendorProducts`, `createVendorProduct`, `updateVendorProduct`, `deleteVendorProduct(id, vendorId, { force? }, sessionToken?)` *(seluruhnya wajib `sessionToken` penjual; delegasi ownership-checked ke `adminDeleteDocument`)*.
+- `getVendorServices`, `createVendorService`, `updateVendorService`, `deleteVendorService(id, vendorId, { force? }, sessionToken?)` *(seluruhnya wajib `sessionToken` penjual; delegasi ownership-checked ke `adminDeleteDocument`)*.
 
 ### E. Portal Kurir (`/kurir` — `courier.ts`, `courier-portal.ts`)
-- `registerCourier`, `getCourierByPhone` (+ token 14 hari), `resumeCourierSession`, `updateCourierStatus`, `getCourierOrders` (dilengkapi daftar lokasi penjemputan penjual + Google Maps), `getCourierDailyHistory`, `getCourierFinanceSummary`.
+- `registerCourier` *(menormalkan `dusun` via `resolveDusunName`)*, `getCourierByPhone` (+ token 14 hari), `resumeCourierSession`, `updateCourierStatus`, `getCourierOrders` (dilengkapi daftar lokasi penjemputan penjual + Google Maps), `getCourierDailyHistory`, `getCourierFinanceSummary` *(seluruh aksi portal pasca-login wajib `sessionToken` kurir)*.
 
 ### F. Warga, Pembeli & Ulasan (`/track` — `customer.ts`, `buyer.ts`, `buyer-order.ts`, `reviews.ts`)
-- `getOrCreateCustomer`, `getCustomerById`
-- `loginBuyer(phone, pin)`, `verifyBuyerSession(phone, token)`, `getBuyerOrders(phone)` *(semuanya mendukung `getPhoneLookupVariants`, snapshot nama, & identitas kurir terkonfirmasi)*, `changeBuyerPin`.
+- `getOrCreateCustomer`, `getCustomerById(id, sessionToken?)` *(wajib `sessionToken`)*
+- `loginBuyer(phone, pin)`, `verifyBuyerSession(phone, token)`, `getBuyerOrders(phone, sessionToken?)` *(wajib `sessionToken`, varian `getPhoneLookupVariants`, snapshot nama, & identitas kurir terkonfirmasi)*, `changeBuyerPin(..., sessionToken?)` *(wajib `sessionToken`)*.
 - `completeOrder`: Validasi kepemilikan sesi pembeli, guard transisi `evaluateProductOrderTransition` (`role: 'buyer'`, mewajibkan `delivering`/`delivered` untuk pesanan produk), dan penyelesaian order.
-- `submitOrderReviews`, `getVendorPublicReviews`: Simpan rating 1–5 & komentar untuk toko/kurir setelah `completed`, lalu perbarui agregat `ratingAvg`/`ratingCount`.
+- `submitOrderReviews`, `getVendorPublicReviews`: Klaim atomik CAS `markOrderReviewed` sebelum `insertReview` untuk mencegah ulasan ganda paralel, simpan rating 1–5 & komentar untuk toko/kurir setelah `completed`, lalu perbarui agregat `ratingAvg`/`ratingCount`.
 
 ---
 

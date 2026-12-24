@@ -1,7 +1,7 @@
 # Sistem Desain Visual PAWON (Design System)
 
 **Pasar Warga Pondokrejo — Single Source of Truth Visual & Token Komponen**
-*Terakhir disinkronkan: 2026-12-18 (`DynamicQrisCard` pratinjau PNG `<img>` & Share Sheet iOS/Mobile, petunjuk harga bersih penjual di form produk)*
+*Terakhir disinkronkan: 2026-12-24 (`721c131` — state `Menunggu GPS` untuk `LUAR_PONDOKREJO` di checkout desktop/mobile, input `shippingRoadFactor` & `adminPhone2` di `/admin`, serta `DynamicQrisCard` iOS/Mobile)*
 
 ---
 

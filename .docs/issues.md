@@ -1,7 +1,29 @@
 # Pelacak Isu & Catatan Teknis (Issues Tracker)
 
 **Pasar Warga Pondokrejo — Pelacakan Masalah, Bug, & Riwayat Penyelesaian**
-*Terakhir disinkronkan: 2026-12-20 (`fa3a9a1` Admin 2 WA & klaim darurat QRIS + 10m reminder; `b995438` fix MariaDB `||` concat & duplicate settlement)*
+*Terakhir disinkronkan: 2026-12-24 (`721c131` — jarak pembeli + `shipping_road_factor`, guard `LUAR_PONDOKREJO`, hardening Batch 1–4, & 4 fix regresi — live di Nargaroth)*
+
+---
+
+### [ISS-058] 4 Temuan Audit Regresi Pasca Batch 1–4 (2026-12-24)
+- **Status**: RESOLVED (`721c131`, deployed ke Nargaroth)
+- **Komponen**: `src/app/actions/{admin,vendor-portal}.ts`, `src/app/{checkout,mobile/checkout}/page.tsx`, `src/db/orderRepository.ts`, `src/lib/orderSopEngine.ts`
+- **Deskripsi & Solusi**: (1) `adminMarkOrderRefunded` sebelumnya memblokir refund sebagian pada order aktif/selesai — kini mengizinkan `status === 'cancelled' || paymentStatus === 'refund_pending' || Number(refundAmount || 0) > 0`; (2) `vendorOrderTransition` kini memverifikasi kepemilikan order (`verifyVendorOwnsOrder`), mengevaluasi `evaluateProductOrderTransition(..., role: 'seller')`, dan meneruskan token HMAC `role: 'seller'`; (3) checkout desktop/mobile melewati `estimateOrderShipping` dan menampilkan `Menunggu GPS` saat `LUAR_PONDOKREJO` belum punya koordinat; (4) `auto_complete_delivered` SOP memanggil `fetchCourierFloatCash` agar `exceededFloatCash` akurat.
+- **Verifikasi**: `tsc --noEmit` 0 error, `vitest run --dir src` 23/23 file (124/124 lulus), build produksi VPS Nargaroth bersih (`31/31` route), 8/8 endpoint `HTTP 200`.
+
+### [ISS-057] Hardening Batch 1–4: Filter Item Batal, Stok/Refund SOP, CAS Ulasan, Cron Fail-Closed, & Token HMAC Portal (2026-12-24)
+- **Status**: RESOLVED (`66a29ed`, `4b8f891`, `bb4f952`, `d107740`, deployed ke Nargaroth)
+- **Komponen**: `src/app/actions/{admin,courier,order,service-order,vendor,vendor-portal,vendor-products,vendor-services,courier-portal,buyer,customer,reviews}.ts`, `src/app/api/cron/order-sop/route.ts`, `src/db/{adminRepository,orderRepository}.ts`, `src/lib/orderSopEngine.ts`, komponen portal `/lapak`, `/kurir`, `/track`, & `/checkout`
+- **Solusi**:
+  1. Batch 1 (`66a29ed`): filter `isNull(orderItems.cancelledAt)` pada 6 query; auto-complete SOP pakai `finalizeCompletedOrderTx` + snapshot keuangan; refund QRIS kumulatif pada batal penuh setelah batal sebagian; guard item kosong di `adminRecoverCancelledQrisOrder`; alert kritis QRIS/refund ikut ke `adminPhone2`; guard jam operasional di `createServiceOrder`; `resolveDusunName` di `registerCourier`.
+  2. Batch 2 (`4b8f891`): penegakan token sesi HMAC di seluruh mutasi & upload `/lapak`.
+  3. Batch 3 (`bb4f952`): `filterOrdersForVendor` pakai `i.vendorId || i.product?.vendorId`; `getVendorDailyHistory` saring `!it.cancelledAt`; `insertAdminSettlement` perbarui seluruh snapshot saat duplicate key; `markOrderReviewed` CAS atomik sebelum `insertReview`; `registerVendor` pakai `sanitizeSlug(name, true)`; `/api/cron/order-sop` *fail-closed* `500` di produksi bila `CRON_SECRET` kosong.
+  4. Batch 4 (`d107740`): penegakan token sesi HMAC di portal `/kurir`, riwayat/PIN pembeli (`buyer.ts`), dan profil pelanggan (`customer.ts`).
+
+### [ISS-056] Ongkir Jarak Pembeli (`ORD-UYH4F2IHH`), Faktor Jalan Dinamis, Guard Luar Desa, & Bug Batal Sebagian (2026-12-24)
+- **Status**: RESOLVED (`0954922`, `7e5612a`, deployed ke Nargaroth)
+- **Komponen**: `db/init.sql`, `src/db/{schema,queries,orderRepository}.ts`, `src/lib/{shippingCalculator,partialCancel,whatsapp}.ts`, `src/app/actions/{admin,order,vendor-portal}.ts`, `src/app/{checkout,mobile/checkout,admin}/page.tsx`, `AdminSettingsQrisTab.tsx`, `VendorDashboard.tsx`
+- **Deskripsi & Solusi**: Keluhan jarak `>5 km` tetap `Rp6.000` pada `ORD-UYH4F2IHH` terjadi karena `calculateDusunShipping` sebelumnya hanya menghitung jarak antar padukuhan penjual tanpa jarak ke pembeli. Diperbaiki dengan menyertakan jarak jalan terjauh penjual→pembeli (`app_settings.shipping_road_factor`, default `1.30`, dinamis di `/admin`), opsi dropdown `LUAR_PONDOKREJO` wajib GPS, `detectOutsidePondokrejoAddress`, dan label WA jujur `Belum pakai GPS`. Dilanjutkan perbaikan (`7e5612a`): jaga tarif luar kalurahan saat batal sebagian, `resolveDusunName`, guard refund QRIS `paid`, total checkout otoritatif server, pembulatan `Rp500` seragam, dan cek token penjual pada `cancelVendorItems`.
 
 ---
 

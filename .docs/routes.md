@@ -1,7 +1,7 @@
 # Peta Rute & Middleware PAWON
 
 **Pasar Warga Pondokrejo — Navigasi Halaman, API, & Device Routing**
-*Terakhir disinkronkan: 2026-12-18 (Skema Opsi A: harga etalase murni penjual `kalurahanItemFee = 0`, ongkir `Rp6.000`/padukuhan = `Rp4.000` kurir + `Rp2.000` kas Kalurahan, & simpan QRIS PNG iOS/Mobile)*
+*Terakhir disinkronkan: 2026-12-24 (`721c131` — jarak pembeli + `shipping_road_factor`, `LUAR_PONDOKREJO` wajib GPS, HMAC portal `/lapak` `/kurir` `/track`, & cron fail-closed)*
 
 ---
 
@@ -14,11 +14,11 @@
 | `/admin` | `src/app/admin/page.tsx` | Pusat Kendali Admin 8-Tab + tombol 1-klik **Tutup Serentak PAWON**, crop foto produk `1:1`, pengaturan `kalurahanItemFee` (`0` default) & ongkir (`6000/4000/2000`), peringatan selesai tanpa kurir, moderasi Ulasan, setting ETA, & viewer **Log Aktivitas** (`activity_logs`) | PIN Admin (Sesi 14 hari) | STABLE |
 | `/cart` | `src/app/cart/page.tsx` | Keranjang belanja warga, estimasi ongkir, & pengaman blokir Checkout saat PAWON tutup (`PwaInstallToast` tersembunyi) | Publik | STABLE |
 | `/categories` | `src/app/categories/page.tsx` | Katalog kategori produk & jasa aktif (`force-dynamic`, `prefetch={false}`, `loading.tsx` skeleton) | Publik | STABLE |
-| `/checkout` | `src/app/checkout/page.tsx` | Form Alamat & Patokan Rumah, ongkir mulai `Rp6.000`/padukuhan, validasi stok produk `> 0`, COD / Dynamic QRIS PNG (`<img>` + simpan iOS/Android) terkunci sebelum `paid`, auto-simpan sesi pembeli | Publik / Warga | STABLE |
+| `/checkout` | `src/app/checkout/page.tsx` | Form Alamat & Patokan Rumah, ongkir mulai `Rp6.000`/padukuhan + jarak pembeli (`shippingRoadFactor` dinamis), opsi `Luar Kalurahan Pondokrejo (wajib GPS)` (`Menunggu GPS` bila koordinat kosong), validasi stok produk `> 0`, COD / Dynamic QRIS PNG (`<img>` + simpan iOS/Android) terkunci sebelum `paid`, auto-simpan sesi pembeli | Publik / Warga | STABLE |
 | `/info`, `/info/[slug]` | `src/app/info/...` | Kabar & panduan Kalurahan Pondokrejo | Publik | STABLE |
 | `/inkubator`, `/inkubator/[slug]` | `src/app/inkubator/...` | Layanan pendampingan Inkubator Bisnis UMKM | Publik | STABLE |
-| `/kurir` | `src/app/kurir/page.tsx` | Portal Kurir: Latar login `/hero.jpg`, tugas aktif (lokasi jemput, `Bayar ke Penjual` pakai `seller_price ?? price`, WA pembeli terformat `628...`), riwayat transaksi hari ini, kas awal & upah `Rp4.000`/padukuhan (`Rp2.000` kas Kalurahan), tombol **Beranda** | Kurir WA + PIN (Sesi 14 hari) | STABLE |
-| `/lapak` | `src/app/lapak/page.tsx` | Portal Penjual: Latar login `/hero.jpg`, pesanan masuk (nominal bersih penjual `seller_price`, catatan per item, **tombol "Batalkan Item Saya"** untuk order multi-toko), riwayat transaksi hari ini, manajemen produk/jasa (`ImageCropModal` `1:1`, petunjuk harga bersih, Force Delete snapshot), GPS lapak, tombol **Beranda** | Penjual WA + PIN (Sesi 14 hari) | STABLE |
+| `/kurir` | `src/app/kurir/page.tsx` | Portal Kurir: Latar login `/hero.jpg`, tugas aktif (lokasi jemput, `Bayar ke Penjual` pakai `seller_price ?? price`, WA pembeli terformat `628...`), riwayat transaksi hari ini (tanpa item batal), kas awal & upah `Rp4.000`/padukuhan (`Rp2.000` kas Kalurahan), tombol **Beranda** | Kurir WA + PIN (HMAC 14 hari) | STABLE |
+| `/lapak` | `src/app/lapak/page.tsx` | Portal Penjual: Latar login `/hero.jpg`, pesanan masuk (nominal bersih penjual `seller_price`, catatan per item, **tombol "Batalkan Item Saya"** untuk order multi-toko), riwayat transaksi hari ini (tanpa item batal), manajemen produk/jasa (`ImageCropModal` `1:1`, petunjuk harga bersih, Force Delete snapshot), GPS lapak, tombol **Beranda** | Penjual WA + PIN (HMAC 14 hari) | STABLE |
 | `/manual/admin`, `/manual/kurir`, `/manual/pembeli`, `/manual/penjual` | `src/app/manual/*/page.tsx` | Buku panduan operasional responsif mobile (`360px`+) & desktop (sinkron ongkir `Rp6.000` = `Rp4.000` kurir + `Rp2.000` kas Kalurahan) | Sesuai peran | STABLE |
 | `/order/[orderNumber]/action` | `src/app/order/[orderNumber]/action/page.tsx` | Eksekusi Magic Link aksi pesanan via WhatsApp (token `?k=`) | HMAC Token | STABLE |
 | `/products`, `/product/[slug]` | `src/app/product...` | Katalog (`stock > 0`, harga inklusif `kalurahanItemFee`, `force-dynamic`, `loading.tsx` skeleton, pencarian contains `%keyword%`, filter kategori `prefetch={false}`) & detail produk UMKM + tombol `Stok Habis` nonaktif saat `stock <= 0` + marquee **Produk Sejenis & Terlaris** (`RelatedProductsMarquee`, `PwaInstallToast` tersembunyi) | Publik | STABLE |
@@ -36,7 +36,7 @@
 |---|---|---|
 | `/mobile` | `src/app/mobile/page.tsx` | BottomNav 5 tab, akses cepat portal, & kartu **Cara Pasang Aplikasi PAWON** (`InstallGuideDialog` `hideWhenStandalone`) |
 | `/mobile/cart` | `src/app/mobile/cart/page.tsx` | Sticky bar & touch target `>=36px`, padding aman bottom bar |
-| `/mobile/checkout` | `src/app/mobile/checkout/page.tsx` | Checkout mobile + QRIS Dinamis (`DynamicQrisCard` + `orderNumber` simpan PNG iOS/Android) terkunci sebelum `paid`, auto-save `pawon_buyer_session` (`BottomNav` tersembunyi) |
+| `/mobile/checkout` | `src/app/mobile/checkout/page.tsx` | Checkout mobile + opsi `LUAR_PONDOKREJO` wajib GPS (`Menunggu GPS`) + QRIS Dinamis (`DynamicQrisCard` + `orderNumber` simpan PNG iOS/Android) terkunci sebelum `paid`, auto-save `pawon_buyer_session` (`BottomNav` tersembunyi) |
 | `/mobile/track` | `src/app/mobile/track/page.tsx` | Lacak cepat & auto-restore `pawon_buyer_session` |
 | `/mobile/track/[orderNumber]` | `src/app/mobile/track/[orderNumber]/page.tsx` | Status order mobile + `TrackQrisPaymentBox` (simpan PNG QRIS) saat QRIS belum dibayar + foto/kendaraan kurir |
 | `/mobile/order/[orderNumber]/action` | `src/app/mobile/order/[orderNumber]/action/page.tsx` | Eksekusi Magic Link 1-tap via WA |
@@ -53,7 +53,7 @@
 | `GET` | `/uploads/[filename]` (`src/app/uploads/[filename]/route.ts`) | Publik (validasi ekstensi & anti path-traversal) | Menyajikan file `public/uploads/*` secara dinamis di runtime agar upload baru langsung tampil tanpa restart PM2 |
 | `GET` | `/api/version` (`src/app/api/version/route.ts`) | Publik | Versi runtime & timestamp server |
 | `GET` | `/api/debug-couriers` (`src/app/api/debug-couriers/route.ts`) | Dev-only + `CRON_SECRET` (`404` di prod) | Diagnostik kurir aktif di lingkungan dev (terkunci di production) |
-| `GET` | `/api/cron/order-sop` (`src/app/api/cron/order-sop/route.ts`) | `CRON_SECRET` | Trigger eksternal `runOrderSopEvaluation()` |
+| `GET` | `/api/cron/order-sop` (`src/app/api/cron/order-sop/route.ts`) | `CRON_SECRET` (*fail-closed* `500` di prod bila kosong) | Trigger eksternal `runOrderSopEvaluation()` |
 | `register()` | `src/instrumentation.ts` | Startup Worker (`production`) | Worker otomatis: `1m` (`runCourierTimeoutCheck` + `runQrisTimeoutCheck` 20m — CAS SQL), `5m` (`syncDailyCourierSettlements` via `courierSettlementSync.ts`), `10m` (`runOrderSopEvaluation`) |
 
 ---

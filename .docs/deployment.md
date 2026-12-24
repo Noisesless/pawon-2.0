@@ -1,7 +1,7 @@
 # Panduan & Strategi Deployment PAWON
 
 **Pasar Warga Pondokrejo — Target Server, Environment, Worker SOP & Prosedur Rollback**
-*Terakhir disinkronkan: 2026-12-20 (`fa3a9a1` Admin 2 WA + klaim QRIS + 10m reminder; `b995438` fix DB; Opsi A `6000/4000/2000/0` — live di Nargaroth)*
+*Terakhir disinkronkan: 2026-12-24 (`721c131` — jarak pembeli + `shipping_road_factor`, guard `LUAR_PONDOKREJO`, hardening Batch 1–4, & 4 fix regresi — live di Nargaroth)*
 
 ---
 
@@ -79,7 +79,8 @@ Token dibaca dari DB lebih dulu, lalu jatuh ke `FONNTE_TOKEN` env ([`resolveFonn
 
   ALTER TABLE app_settings
     ADD COLUMN IF NOT EXISTS kalurahan_item_fee DECIMAL(12,2) DEFAULT 0 AFTER kalurahan_fee_amount,
-    ADD COLUMN IF NOT EXISTS admin_phone_2 VARCHAR(32) NULL AFTER admin_phone;
+    ADD COLUMN IF NOT EXISTS admin_phone_2 VARCHAR(32) NULL AFTER admin_phone,
+    ADD COLUMN IF NOT EXISTS shipping_road_factor DECIMAL(4,2) DEFAULT 1.30;
 
   ALTER TABLE orders
     ADD COLUMN IF NOT EXISTS qris_claimed_at DATETIME NULL,
@@ -96,7 +97,8 @@ Token dibaca dari DB lebih dulu, lalu jatuh ke `FONNTE_TOKEN` env ([`resolveFonn
   Kolom `picked_up_at` dipakai sebagai batas tutup pembatalan penjual; order yang sudah `delivering`/`delivered`/`completed` sebaiknya di-backfill agar pembatalan lama tetap tertutup. Sedangkan `seller_price` aman bernilai `NULL` untuk order historis (fallback otomatis ke `price`).
 - [ ] Hanya 1 instance PM2 (`pawon-app`) aktif agar worker tidak mengirim WA ganda.
 - [ ] `TZ=Asia/Jakarta` terpasang di environment server (PM2 `ecosystem.config.js` / env CloudPanel) agar jam produksi sama dengan jam dev.
-- [x] `npx tsc --noEmit`, `npx vitest run` (**23 berkas / 113 uji unit**), dan `npm run build` (31/31 route) lulus 100% secara lokal.
+- [x] `npx tsc --noEmit`, `npx vitest run` (**23 berkas / 124 uji unit**), dan `npm run build` (31/31 route) lulus 100% secara lokal serta build produksi Nargaroth (`721c131`).
+- [x] `CRON_SECRET` wajib terisi di lingkungan produksi (`/api/cron/order-sop` *fail-closed* `HTTP 500` bila kosong).
 - [x] Hardening server produksi: `.npmrc` (`ignore-scripts=true`), backup `.env.local.bak-*` dipindah ke `/home/pondokrejo-pawon/env-backups/` (`chmod 600`/`700`), & Nginx memakai `proxy_hide_header` untuk mencegah duplikasi header `X-Frame-Options` / `X-Content-Type-Options` / `Referrer-Policy`.
 - [x] Pengujian go-live selesai (skenario QRIS dinamis, COD >Rp100.000 / dana talangan, reset buku kas, & pemulihan `sopCourierTimeoutMinutes`). Jangan pernah menimpa, me-reset, atau menghapus tabel database MariaDB produksi yang sedang berjalan.
 - [x] Di `/admin` tab **Pengaturan & QRIS**, **Timeout QRIS (Menit)** (`20`), **Respons Kurir (Menit)** (dikembalikan untuk go-live), **Selesai Otomatis `delivered` (Jam)** (`2`), **Estimasi Penyiapan/Pengiriman (Menit)** (`15`/`20`), tarif ongkir, dan **QRIS Statis resmi** sudah sesuai kebutuhan operasional. Biarkan **Log WhatsApp ke Admin** dalam posisi **Nonaktif** (hemat kuota); aktifkan sementara hanya saat butuh audit penuh. Gunakan tombol header **Tutup Serentak PAWON** bila ingin menghentikan sementara order baru.

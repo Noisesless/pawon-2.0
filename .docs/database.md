@@ -1,7 +1,7 @@
 # Skema Database: MySQL/Drizzle (SSOT) & Dokumen Sanity (Legacy)
 
 **Pasar Warga Pondokrejo — Desain Skema Relasional & Dokumen**
-*Terakhir disinkronkan: 2026-12-20 (Opsi A `6000/4000/2000/0`, `app_settings.admin_phone_2`, `orders.qris_claimed_at` / `qris_claim_count` / `qris_reminder_10_sent_at`, & fix MariaDB concat)*
+*Terakhir disinkronkan: 2026-12-24 (`721c131` — tambah `app_settings.shipping_road_factor`, filter `cancelled_at IS NULL` lintas query, `markOrderReviewed` CAS, `verifyVendorOwnsOrder`, & `fetchCourierFloatCash`)*
 
 Mulai Fase 0 (ADR-008), **MariaDB/MySQL + Drizzle ORM** adalah sumber kebenaran untuk order, keuangan, kurir, katalog publik, dan pengaturan aplikasi. Skema didefinisikan di `src/db/schema.ts` (18 tabel), inisialisasi via `db/init.sql`, dan data awal dari snapshot `published.ndjson` (`scripts/import-published.mjs`). **Sanity.io telah dicabut sepenuhnya di Fase 4** — seluruh read/write aplikasi berjalan via Drizzle; dokumen Sanity legacy hanya menjadi arsip snapshot `published.ndjson`.
 
@@ -27,11 +27,14 @@ Mulai Fase 0 (ADR-008), **MariaDB/MySQL + Drizzle ORM** adalah sumber kebenaran 
 | `articles` | `articles` | Kabar kalurahan |
 | `incubator_services` | `incubatorServices` | Layanan inkubator UMKM |
 | `incubator_settings` | `incubatorSettings` | Singleton pengaturan inkubator |
-| `app_settings` | `appSettings` | Singleton: `admin_phone` (Pusat), **`admin_phone_2`** (Konfirmasi QRIS), tarif ongkir Opsi A (`default_shipping_fee=6000`, `courier_commission_amount=4000`, `kalurahan_fee_amount=2000`, `kalurahan_item_fee=0`), keuangan kurir, QRIS, SOP (`sop_*`, `sop_qris_timeout_minutes=20`, `sop_delivered_complete_hours=2`, `sop_courier_timeout_minutes=5`), jam operasional, `admin_pin`, `is_maintenance`, `is_admin_wa_log_enabled` (default `0`) |
+| `app_settings` | `appSettings` | Singleton: `admin_phone` (Pusat), **`admin_phone_2`** (Konfirmasi QRIS), tarif ongkir Opsi A (`default_shipping_fee=6000`, `courier_commission_amount=4000`, `kalurahan_fee_amount=2000`, `kalurahan_item_fee=0`, **`shipping_road_factor=1.30`**), keuangan kurir, QRIS, SOP (`sop_*`, `sop_qris_timeout_minutes=20`, `sop_delivered_complete_hours=2`, `sop_courier_timeout_minutes=5`), jam operasional, `admin_pin`, `is_maintenance`, `is_admin_wa_log_enabled` (default `0`) |
 | `activity_logs` | `activityLogs` | Audit trail aktivitas & keamanan (aktor, `action`, `entity_type/id`, `ip_address`, `user_agent`, `metadata` tersanitasi tanpa rahasia, retensi 90 hari) |
 
 **Konvensi write-path (`src/db/orderRepository.ts`)**:
-- Pengganti CAS `_rev` Sanity: guard `WHERE status = <expected>` (`patchOrder`) dan klaim atomik CAS (`claimCourierTimeoutSkip` pada `courier_offered_at`, `cancelPendingQrisOrder`, `pickNextRoundRobinCourierSql` pada `last_assigned_at`).
+- Pengganti CAS `_rev` Sanity: guard `WHERE status = <expected>` (`patchOrder`) dan klaim atomik CAS (`claimCourierTimeoutSkip` pada `courier_offered_at`, `cancelPendingQrisOrder`, `pickNextRoundRobinCourierSql` pada `last_assigned_at`, `markOrderReviewed` sebelum `insertReview`).
+- `insertAdminSettlement` memperbarui seluruh field snapshot pada duplicate key `(courier_id, period_key)`.
+- Seluruh query item order pada laporan, portal, stok auto-complete SOP (`fetchActiveOrderStockItems`), dan keuangan menyaring `cancelled_at IS NULL` agar item batal tidak pernah terhitung ulang.
+- Helper `verifyVendorOwnsOrder` memvalidasi kepemilikan item/jasa penjual sebelum transisi status, dan `fetchCourierFloatCash` menyuplai `custom_float_cash` kurir pada `auto_complete_delivered` SOP.
 - Kolom `decimal` dipetakan sebagai string; affected rows dibaca dari `result.affectedRows`.
 - Semua mutasi multi-write dibungkus transaksi SQL (ACID).
 - **Konvensi Pool & Ketahanan Koneksi (`src/db/index.ts`, `src/lib/dbRetry.ts`)**: `DB_TIMEZONE='Z'` (UTC wall-clock), `enableKeepAlive: true`, `keepAliveInitialDelay: 10000`, `maxIdle: 4`, `idleTimeout: 30000` (di bawah `wait_timeout=60s` MariaDB), dan jalur baca `src/db/queries.ts` dibungkus `withDbRetry` (1x retry untuk error soket transien `ECONNRESET` dkk.).
