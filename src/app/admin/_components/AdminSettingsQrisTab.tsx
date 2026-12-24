@@ -49,6 +49,7 @@ interface AdminSettingsQrisTabProps {
     shippingBaseKm?: number
     shippingExtraFeePerKm?: number
     shippingMaxFee?: number
+    shippingRoadFactor?: number
     isQrisEnabled: boolean
     qrisMerchantName: string
     qrisNmid: string
@@ -529,16 +530,16 @@ export default function AdminSettingsQrisTab({
                     <span>Aktifkan Ongkir &amp; Upah Kurir Berbasis Jarak (Selisih masuk upah kurir)</span>
                   </label>
                   {form.isDistanceShippingEnabled && (
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pl-6">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pl-6">
                       <div>
                         <label className="block text-[11px] font-bold text-[var(--vibe-text-sub)] mb-1">
                           Jarak Dasar (Km)
                         </label>
                         <input
                           type="number"
-                          step="0.5"
-                          min={0.5}
-                          value={form.shippingBaseKm ?? 2}
+                          step="0.1"
+                          min={0.1}
+                          value={form.shippingBaseKm ?? 1.5}
                           onChange={(e) =>
                             updateForm((prev) => ({
                               ...prev,
@@ -579,6 +580,25 @@ export default function AdminSettingsQrisTab({
                             updateForm((prev) => ({
                               ...prev,
                               shippingMaxFee: Number(e.target.value),
+                            }))
+                          }
+                          className="w-full p-2.5 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-[var(--vibe-text-sub)] mb-1">
+                          Faktor Jalan Desa (×)
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={3}
+                          step="0.05"
+                          value={form.shippingRoadFactor ?? 1.3}
+                          onChange={(e) =>
+                            updateForm((prev) => ({
+                              ...prev,
+                              shippingRoadFactor: Number(e.target.value),
                             }))
                           }
                           className="w-full p-2.5 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"

@@ -49,6 +49,7 @@ export default function MobileCheckoutPage() {
   const [isDistanceShippingEnabled, setIsDistanceShippingEnabled] = useState(false)
   const [selectedDusun, setSelectedDusun] = useState('')
   const [destinationPoint, setDestinationPoint] = useState<GeoPoint | null>(null)
+  const [isExactGps, setIsExactGps] = useState(false)
   const [estimatedShippingFee, setEstimatedShippingFee] = useState<number | null>(null)
   const [estimatedDistanceKm, setEstimatedDistanceKm] = useState<number | null>(null)
   const [gpsLoading, setGpsLoading] = useState(false)
@@ -127,6 +128,7 @@ export default function MobileCheckoutPage() {
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setSelectedDusun('')
+        setIsExactGps(true)
         setDestinationPoint({ lat: pos.coords.latitude, lng: pos.coords.longitude })
         setGpsNotice('Titik GPS aktif untuk estimasi ongkir.')
         setGpsLoading(false)
@@ -171,7 +173,8 @@ export default function MobileCheckoutPage() {
       effectiveShippingFee,
       customerRes.customerId,
       destinationPoint,
-      selectedDusun || null
+      selectedDusun || null,
+      isExactGps
     )
 
     if (result.success && result.orderNumber) {
@@ -394,7 +397,15 @@ export default function MobileCheckoutPage() {
                       onChange={(e) => {
                         const val = e.target.value
                         setSelectedDusun(val)
+                        setIsExactGps(false)
                         setCheckoutError(null)
+                        if (val === 'LUAR_PONDOKREJO') {
+                          setDestinationPoint(null)
+                          setGpsNotice(
+                            'Alamat di luar Kalurahan Pondokrejo: tekan tombol GPS agar ongkir & peta kurir akurat.'
+                          )
+                          return
+                        }
                         setGpsNotice(null)
                         const found = PONDOKREJO_DUSUNS.find((d) => d.name === val)
                         setDestinationPoint(found ? { lat: found.lat, lng: found.lng } : null)
@@ -407,6 +418,9 @@ export default function MobileCheckoutPage() {
                           Dusun {d.name}
                         </option>
                       ))}
+                      <option value="LUAR_PONDOKREJO">
+                        Luar Kalurahan Pondokrejo (wajib GPS)
+                      </option>
                     </select>
                     <button
                       type="button"

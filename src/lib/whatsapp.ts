@@ -90,7 +90,7 @@ export function formatOrderMessage(
   const gpsLine =
     destination && Number.isFinite(destination.lat) && Number.isFinite(destination.lng)
       ? `\nTitik GPS   : https://maps.google.com/?q=${destination.lat},${destination.lng}`
-      : ''
+      : '\nTitik GPS   : Belum pakai GPS (cek alamat teks; sesuaikan ongkir bila luar Pondokrejo)'
 
   return `*PAWON PONDOKREJO - PESANAN BARU*
 ${LINE}
@@ -364,7 +364,7 @@ export function buildCourierOfferMessage(params: {
     Number.isFinite(params.destination.lat) &&
     Number.isFinite(params.destination.lng)
       ? `\nTitik GPS    : https://maps.google.com/?q=${params.destination.lat},${params.destination.lng}`
-      : ''
+      : '\nTitik GPS    : Belum pakai GPS (cek alamat teks; sesuaikan ongkir bila luar Pondokrejo)'
 
   return `*PAWON PONDOKREJO - TUGAS PENGANTARAN BARU*
 ${LINE}
@@ -433,7 +433,7 @@ export function buildCourierNextStepMessage(params: {
       Number.isFinite(params.destination.lat) &&
       Number.isFinite(params.destination.lng)
         ? `\nTitik GPS    : https://maps.google.com/?q=${params.destination.lat},${params.destination.lng}`
-        : ''
+        : '\nTitik GPS    : Belum pakai GPS (cek alamat teks; sesuaikan ongkir bila luar Pondokrejo)'
 
     return `*PAWON PONDOKREJO - LANGKAH PENGANTARAN*
 ${LINE}
@@ -467,7 +467,7 @@ Portal Kurir: ${cleanBase}/kurir`
     Number.isFinite(params.destination.lat) &&
     Number.isFinite(params.destination.lng)
       ? `\nTitik GPS    : https://maps.google.com/?q=${params.destination.lat},${params.destination.lng}`
-      : ''
+      : '\nTitik GPS    : Belum pakai GPS (cek alamat teks; sesuaikan ongkir bila luar Pondokrejo)'
 
   return `*PAWON PONDOKREJO - KONFIRMASI PENGANTARAN*
 ${LINE}

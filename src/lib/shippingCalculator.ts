@@ -7,6 +7,9 @@ export interface DusunOption extends GeoPoint {
   name: string
 }
 
+/** Nilai khusus dropdown checkout untuk pembeli di luar 9 padukuhan Pondokrejo. */
+export const OUTSIDE_PONDOKREJO_VALUE = 'LUAR_PONDOKREJO'
+
 /**
  * 9 padukuhan resmi Kalurahan Pondokrejo yang dipakai perhitungan ongkir.
  * Koordinat adalah titik pusat dusun (sumber: public/geo/pondokrejo-toponimi.geojson).
@@ -31,6 +34,8 @@ export interface DistanceShippingConfig {
   shippingBaseKm?: number
   shippingExtraFeePerKm?: number
   shippingMaxFee?: number
+  /** Faktor pengali jarak lurus ke estimasi jarak jalan (default 1.3). */
+  shippingRoadFactor?: number
 }
 
 export interface DistanceShippingResult {
@@ -42,6 +47,12 @@ export interface DistanceShippingResult {
 }
 
 const VILLAGE_ROAD_FACTOR = 1.3
+
+function resolveRoadFactor(raw?: number | null): number {
+  const n = Number(raw)
+  if (!Number.isFinite(n) || n < 1.0) return VILLAGE_ROAD_FACTOR
+  return Math.min(3.0, n)
+}
 
 export function haversineKm(a: GeoPoint, b: GeoPoint): number {
   const toRad = (deg: number) => (deg * Math.PI) / 180
@@ -104,9 +115,10 @@ export function calculateDistanceShipping(params: {
     }
   }
 
+  const roadFactor = resolveRoadFactor(cfg.shippingRoadFactor)
   let maxRoadKm = 0
   for (const v of validVendors) {
-    const roadKm = haversineKm(v, params.destinationPoint) * VILLAGE_ROAD_FACTOR
+    const roadKm = haversineKm(v, params.destinationPoint) * roadFactor
     if (roadKm > maxRoadKm) maxRoadKm = roadKm
   }
 
@@ -143,6 +155,8 @@ export interface DusunShippingConfig {
   shippingExtraFeePerKm?: number
   /** Ongkir maksimum. Default 20000 */
   shippingMaxFee?: number
+  /** Faktor pengali jarak lurus ke estimasi jarak jalan (default 1.3). */
+  shippingRoadFactor?: number
 }
 
 export interface DusunShippingResult {
@@ -160,16 +174,25 @@ export interface DusunShippingResult {
 
 const FEE_ROUNDING_STEP = 500
 
+export interface DusunDeliveryContext {
+  vendorPoints?: Array<GeoPoint | null | undefined>
+  destinationPoint?: GeoPoint | null
+  isDistanceShippingEnabled?: boolean
+}
+
 /**
  * Ongkir multi-padukuhan: 6.000 x jumlah padukuhan unik, plus tambahan jarak
- * bila jarak terjauh antar padukuhan melewati ambang gratis.
+ * bila jarak terjauh antar padukuhan ATAU jarak terjauh penjual -> pembeli
+ * melewati ambang gratis.
  *
  * Contoh (9 padukuhan resmi, sebaran maksimum 2,39 km):
- *   1 dusun -> 6.000 | 2 dusun dekat -> 12.000 | 2 dusun terjauh -> 13.500
+ *   1 dusun dekat -> 6.000 | 1 dusun >5 km (luar desa) -> 6.000 + tambahan jarak
+ *   2 dusun dekat -> 12.000 | 2 dusun terjauh -> 13.500
  */
 export function calculateDusunShipping(
   dusunNames: Array<string | null | undefined>,
-  config?: DusunShippingConfig | null
+  config?: DusunShippingConfig | null,
+  deliveryContext?: DusunDeliveryContext | null
 ): DusunShippingResult {
   const cfg = config || {}
   const baseFee = Math.max(0, Number(cfg.defaultShippingFee ?? 6000))
@@ -213,14 +236,33 @@ export function calculateDusunShipping(
 
   if (uniqueDusun.length === 0) return emptyResult(baseFee)
 
-  // Jarak jalan terjauh antar padukuhan yang terlibat (bukan titik tengah)
+  const roadFactor = resolveRoadFactor(cfg.shippingRoadFactor)
+  // Jarak jalan terjauh antar padukuhan penjual yang terlibat (bukan titik tengah)
   let spreadKm = 0
   for (let i = 0; i < uniqueDusun.length; i++) {
     for (let j = i + 1; j < uniqueDusun.length; j++) {
       const km =
         haversineKm(known.get(uniqueDusun[i]!)!, known.get(uniqueDusun[j]!)!) *
-        VILLAGE_ROAD_FACTOR
+        roadFactor
       if (km > spreadKm) spreadKm = km
+    }
+  }
+
+  // Perhitungkan pula jarak terjauh dari lapak penjual ke titik tujuan pembeli
+  // saat mode ongkir berbasis jarak aktif dan koordinat tujuan tersedia.
+  if (
+    deliveryContext?.isDistanceShippingEnabled &&
+    isValidGeoPoint(deliveryContext.destinationPoint)
+  ) {
+    const dest = deliveryContext.destinationPoint
+    const validVendorPoints = (deliveryContext.vendorPoints || []).filter(isValidGeoPoint)
+    const originPoints =
+      validVendorPoints.length > 0
+        ? validVendorPoints
+        : uniqueDusun.map((d) => known.get(d)!).filter(Boolean)
+    for (const origin of originPoints) {
+      const buyerRoadKm = haversineKm(origin, dest) * roadFactor
+      if (buyerRoadKm > spreadKm) spreadKm = buyerRoadKm
     }
   }
 
@@ -364,4 +406,46 @@ export function computeVendorOriginPoint(
 
 export function estimateVillageRoadKm(a: GeoPoint, b: GeoPoint): number {
   return haversineKm(a, b) * VILLAGE_ROAD_FACTOR
+}
+
+const OUTSIDE_VILLAGE_KEYWORDS = [
+  'margoagung',
+  'margokaton',
+  'margodadi',
+  'margomulyo',
+  'margorejo',
+  'seyegan',
+  'banyurejo',
+  'sumberrejo',
+  'lumbungrejo',
+  'tlogorejo',
+  'mororejo',
+  'minggir',
+  'sendangrejo',
+  'sendangagung',
+  'sendangmulyo',
+  'caturharjo',
+  'triharjo',
+  'pendowoharjo',
+  'mlati',
+  'turi',
+]
+
+/**
+ * Deteksi sederhana apakah teks alamat mengarah ke luar Kalurahan Pondokrejo
+ * (mis. Margoagung Seyegan, Banyurejo Tempel, Sumberrejo) tanpa menyebut
+ * "pondokrejo" atau salah satu dari 9 padukuhan resmi.
+ */
+export function detectOutsidePondokrejoAddress(address?: string | null): boolean {
+  if (!address || typeof address !== 'string') return false
+  const lower = address.toLowerCase()
+  if (lower.includes('pondokrejo')) return false
+  for (const d of DUSUNS_BY_LENGTH) {
+    if (lower.includes(d.name.toLowerCase())) return false
+  }
+  for (const [pattern] of DUSUN_ALIASES) {
+    pattern.lastIndex = 0
+    if (pattern.test(lower)) return false
+  }
+  return OUTSIDE_VILLAGE_KEYWORDS.some((kw) => new RegExp(`\\b${kw}\\b`, 'i').test(lower))
 }

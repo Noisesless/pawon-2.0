@@ -49,6 +49,7 @@ import { getStoreOperatingStatus } from '@/lib/operatingHours'
 import {
   calculateDistanceShipping,
   calculateDusunShipping,
+  detectOutsidePondokrejoAddress,
   resolveDusunName,
   GeoPoint,
   DistanceShippingResult,
@@ -163,7 +164,11 @@ export async function estimateOrderShipping(
     const dusunNames = vendorRows
       .map((v) => resolveDusunName({ dusun: v.dusun, address: v.address }))
       .filter((d): d is string => Boolean(d))
-    const dusunCalc = calculateDusunShipping(dusunNames, settings)
+    const dusunCalc = calculateDusunShipping(dusunNames, settings, {
+      vendorPoints,
+      destinationPoint,
+      isDistanceShippingEnabled: Boolean(settings.isDistanceShippingEnabled),
+    })
     if (dusunCalc.dusunCount > 0) {
       return {
         success: true,
@@ -199,7 +204,8 @@ export async function createOrder(
   shippingFee: number,
   customerId?: string,
   destinationCoords?: GeoPoint | null,
-  destinationDusun?: string | null
+  destinationDusun?: string | null,
+  isExactGps?: boolean
 ) {
   try {
     const settings = await getAppSettings()
@@ -210,6 +216,18 @@ export async function createOrder(
       return {
         success: false,
         error: opStatus.reason || 'PAWON sedang tutup sementara.',
+      }
+    }
+
+    if (
+      settings.isDistanceShippingEnabled &&
+      isExactGps === false &&
+      detectOutsidePondokrejoAddress(formData.address)
+    ) {
+      return {
+        success: false,
+        error:
+          "Alamat Anda terdeteksi di luar Kalurahan Pondokrejo. Silakan pilih 'Luar Kalurahan Pondokrejo' dan tekan tombol Lokasi Saya (GPS) agar ongkos kirim & peta kurir akurat.",
       }
     }
 
@@ -315,7 +333,11 @@ export async function createOrder(
       .map((p: any) => resolveDusunName({ dusun: p.vendor?.dusun, address: p.vendor?.address }))
       .filter((d): d is string => Boolean(d))
 
-    const dusunCalc = calculateDusunShipping(vendorDusunNames, settings)
+    const dusunCalc = calculateDusunShipping(vendorDusunNames, settings, {
+      vendorPoints,
+      destinationPoint: destinationCoords,
+      isDistanceShippingEnabled: Boolean(settings.isDistanceShippingEnabled),
+    })
     const useDusunShipping = dusunCalc.dusunCount > 0
 
     const distCalc: DistanceShippingResult = useDusunShipping
@@ -368,6 +390,14 @@ export async function createOrder(
       finConfig
     )
 
+    // Titik tengah dropdown dusun hanya untuk estimasi ongkir, jangan disimpan
+    // atau dikirim ke WA kurir seolah-olah koordinat GPS asli rumah pembeli.
+    const persistedCoords = isExactGps === false ? null : destinationCoords
+    const cleanDestinationDusun =
+      destinationDusun === 'LUAR_PONDOKREJO'
+        ? 'Luar Kalurahan'
+        : destinationDusun || resolveDusunName({ address: formData.address }) || null
+
     const created = await createProductOrderTx({
       orderNumber,
       orderCategory: 'product',
@@ -391,14 +421,14 @@ export async function createOrder(
       shippingDistanceKm: typeof distCalc.distanceKm === 'number' ? distCalc.distanceKm : undefined,
       isDistanceBasedShipping: Boolean(distCalc.isDistanceBased),
       destinationLat:
-        destinationCoords && typeof destinationCoords.lat === 'number'
-          ? destinationCoords.lat
+        persistedCoords && typeof persistedCoords.lat === 'number'
+          ? persistedCoords.lat
           : undefined,
       destinationLng:
-        destinationCoords && typeof destinationCoords.lng === 'number'
-          ? destinationCoords.lng
+        persistedCoords && typeof persistedCoords.lng === 'number'
+          ? persistedCoords.lng
           : undefined,
-      destinationDusun: destinationDusun || resolveDusunName({ address: formData.address }) || null,
+      destinationDusun: cleanDestinationDusun,
       items: resolvedItems,
     })
     const orderId = created.orderId
@@ -420,7 +450,7 @@ export async function createOrder(
         effectiveShippingFee,
         effectiveTotalAmount,
         isQris ? 'qris' : 'cod',
-        destinationCoords
+        persistedCoords
       )
 
       const enrichedItems = items.map((i, idx) => {
@@ -508,7 +538,7 @@ export async function createOrder(
             totalAmount: effectiveTotalAmount,
             sellerSubtotal: finSnap.productSubtotal,
             items: enrichedItems,
-            destination: destinationCoords,
+            destination: persistedCoords,
           })
           await sendWhatsAppNotification(roundRobinResult.courier.phone, courierMsg)
 

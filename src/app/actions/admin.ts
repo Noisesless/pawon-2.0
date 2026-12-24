@@ -233,6 +233,7 @@ export async function fetchAdminDashboardData() {
       shippingBaseKm: rawAppSettings.shippingBaseKm,
       shippingExtraFeePerKm: rawAppSettings.shippingExtraFeePerKm,
       shippingMaxFee: rawAppSettings.shippingMaxFee,
+      shippingRoadFactor: rawAppSettings.shippingRoadFactor,
       isQrisEnabled: rawAppSettings.isQrisEnabled,
       qrisMerchantName: rawAppSettings.qrisMerchantName || 'PAWON PONDOKREJO',
       qrisNmid: rawAppSettings.qrisNmid || 'ID1026654710957',
@@ -463,6 +464,7 @@ export async function saveAppSettings(data: {
   shippingBaseKm?: number
   shippingExtraFeePerKm?: number
   shippingMaxFee?: number
+  shippingRoadFactor?: number
   isQrisEnabled: boolean
   qrisMerchantName: string
   qrisNmid: string
@@ -551,9 +553,10 @@ export async function saveAppSettings(data: {
       operatingCloseHour: Math.min(23, Math.max(0, Number(data.operatingCloseHour ?? 16))),
       operatingClosedMessage: (data.operatingClosedMessage || '').trim(),
       isDistanceShippingEnabled: Boolean(data.isDistanceShippingEnabled),
-      shippingBaseKm: Math.max(0.5, Number(data.shippingBaseKm ?? 2)),
+      shippingBaseKm: Math.max(0.1, Number(data.shippingBaseKm ?? 1.5)),
       shippingExtraFeePerKm: Math.max(0, Number(data.shippingExtraFeePerKm ?? 2000)),
       shippingMaxFee: Math.max(shippingFeeVal, Number(data.shippingMaxFee ?? 15000)),
+      shippingRoadFactor: Math.min(3.0, Math.max(1.0, Number(data.shippingRoadFactor ?? 1.3))),
       isQrisEnabled: Boolean(data.isQrisEnabled),
       qrisMerchantName:
         data.qrisMerchantName.trim().slice(0, 25) ||

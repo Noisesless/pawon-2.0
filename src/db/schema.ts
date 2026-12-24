@@ -447,6 +447,7 @@ export const appSettings = mysqlTable('app_settings', {
   shippingBaseKm: decimal('shipping_base_km', { precision: 6, scale: 2 }).default('1.5'),
   shippingExtraFeePerKm: decimal('shipping_extra_fee_per_km', { precision: 12, scale: 2 }).default('1500'),
   shippingMaxFee: decimal('shipping_max_fee', { precision: 12, scale: 2 }).default('20000'),
+  shippingRoadFactor: decimal('shipping_road_factor', { precision: 4, scale: 2 }).default('1.30'),
   isSopAutoEnabled: boolean('is_sop_auto_enabled').notNull().default(true),
   isAdminWaLogEnabled: boolean('is_admin_wa_log_enabled').notNull().default(false),
   sopPendingCancelHours: int('sop_pending_cancel_hours').default(24),

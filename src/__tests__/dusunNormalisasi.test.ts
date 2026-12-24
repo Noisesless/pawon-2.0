@@ -3,6 +3,7 @@ import {
   resolveDusunName,
   resolveLocationPoint,
   calculateDusunShipping,
+  detectOutsidePondokrejoAddress,
   PONDOKREJO_DUSUNS,
 } from '@/lib/shippingCalculator'
 
@@ -131,5 +132,134 @@ describe('koordinat dusun resmi', () => {
       expect(typeof pt!.lat).toBe('number')
       expect(typeof pt!.lng).toBe('number')
     }
+  })
+})
+
+describe('jarak penjual ke pembeli pada calculateDusunShipping', () => {
+  const prodCfg = {
+    defaultShippingFee: 6000,
+    courierCommissionAmount: 4000,
+    kalurahanFeeAmount: 2000,
+    shippingBaseKm: 1.5,
+    shippingExtraFeePerKm: 2000,
+    shippingMaxFee: 15000,
+  }
+  const kedaiJajananHits = { lat: -7.670623, lng: 110.308533 }
+
+  it('pembeli dekat (< 1,5 km) tetap Rp6.000', () => {
+    const res = calculateDusunShipping(['Glagahombo'], prodCfg, {
+      vendorPoints: [kedaiJajananHits],
+      destinationPoint: { lat: -7.66948, lng: 110.30856 },
+      isDistanceShippingEnabled: true,
+    })
+    expect(res.shippingFee).toBe(6000)
+    expect(res.courierCommissionAmount).toBe(4000)
+    expect(res.kalurahanFeeAmount).toBe(2000)
+    expect(res.distanceSurcharge).toBe(0)
+  })
+
+  it('pembeli ~3 km menambah ongkir jarak dan seluruh tambahan masuk upah kurir', () => {
+    const res = calculateDusunShipping(['Glagahombo'], prodCfg, {
+      vendorPoints: [kedaiJajananHits],
+      destinationPoint: { lat: -7.6915, lng: 110.308533 },
+      isDistanceShippingEnabled: true,
+    })
+    expect(res.spreadKm).toBeGreaterThan(2.9)
+    expect(res.spreadKm).toBeLessThan(3.2)
+    expect(res.distanceSurcharge).toBe(3500)
+    expect(res.shippingFee).toBe(9500)
+    expect(res.courierCommissionAmount).toBe(7500)
+    expect(res.kalurahanFeeAmount).toBe(2000)
+  })
+
+  it('pembeli ~5,1 km (luar desa) menghitung tambahan jarak dan tidak mentok Rp6.000', () => {
+    const res = calculateDusunShipping(['Glagahombo'], prodCfg, {
+      vendorPoints: [kedaiJajananHits],
+      destinationPoint: { lat: -7.706, lng: 110.308533 },
+      isDistanceShippingEnabled: true,
+    })
+    expect(res.spreadKm).toBeGreaterThan(5.0)
+    expect(res.distanceSurcharge).toBe(7500)
+    expect(res.shippingFee).toBe(13500)
+    expect(res.courierCommissionAmount).toBe(11500)
+    expect(res.kalurahanFeeAmount).toBe(2000)
+  })
+
+  it('pembeli > 6 km menghormati plafon Rp15.000', () => {
+    const res = calculateDusunShipping(['Glagahombo'], prodCfg, {
+      vendorPoints: [kedaiJajananHits],
+      destinationPoint: { lat: -7.72, lng: 110.308533 },
+      isDistanceShippingEnabled: true,
+    })
+    expect(res.spreadKm).toBeGreaterThan(6.5)
+    expect(res.shippingFee).toBe(15000)
+    expect(res.courierCommissionAmount).toBe(13000)
+    expect(res.kalurahanFeeAmount).toBe(2000)
+  })
+
+  it('jika mode jarak OFF, mengabaikan titik GPS pembeli dan tetap Rp6.000', () => {
+    const res = calculateDusunShipping(['Glagahombo'], prodCfg, {
+      vendorPoints: [kedaiJajananHits],
+      destinationPoint: { lat: -7.706, lng: 110.308533 },
+      isDistanceShippingEnabled: false,
+    })
+    expect(res.shippingFee).toBe(6000)
+    expect(res.distanceSurcharge).toBe(0)
+    expect(res.spreadKm).toBe(0)
+  })
+
+  it('order multi-toko (2 padukuhan) memakai nilai terbesar antara jarak antar-penjual & penjual->pembeli', () => {
+    const res = calculateDusunShipping(['Banjarharjo', 'Glagahombo'], prodCfg, {
+      vendorPoints: [
+        { lat: -7.66388, lng: 110.30827 },
+        kedaiJajananHits,
+      ],
+      destinationPoint: { lat: -7.66948, lng: 110.30856 },
+      isDistanceShippingEnabled: true,
+    })
+    expect(res.dusunCount).toBe(2)
+    expect(res.shippingFee).toBeGreaterThanOrEqual(12000)
+  })
+
+  it('menghormati perubahan dinamis shippingBaseKm & shippingRoadFactor dari admin', () => {
+    const dest = { lat: -7.6915, lng: 110.308533 } // ~2,32 km lurus
+    const straight = calculateDusunShipping(
+      ['Glagahombo'],
+      { ...prodCfg, shippingBaseKm: 1.0, shippingRoadFactor: 1.0 },
+      { vendorPoints: [kedaiJajananHits], destinationPoint: dest, isDistanceShippingEnabled: true }
+    )
+    const winding = calculateDusunShipping(
+      ['Glagahombo'],
+      { ...prodCfg, shippingBaseKm: 1.0, shippingRoadFactor: 1.6 },
+      { vendorPoints: [kedaiJajananHits], destinationPoint: dest, isDistanceShippingEnabled: true }
+    )
+    expect(winding.spreadKm).toBeGreaterThan(straight.spreadKm)
+    expect(winding.shippingFee).toBeGreaterThan(straight.shippingFee)
+  })
+})
+
+describe('deteksi alamat luar Kalurahan Pondokrejo', () => {
+  it('mendeteksi alamat desa/kecamatan tetangga tanpa pondokrejo', () => {
+    expect(
+      detectOutsidePondokrejoAddress('Krapyak x rt 05 rw 28 margoagung seyegan rumah cat biru')
+    ).toBe(true)
+    expect(
+      detectOutsidePondokrejoAddress('Jambeyan Rt03/Rw07 Banyurejo Tempel')
+    ).toBe(true)
+    expect(
+      detectOutsidePondokrejoAddress('Pisangan rt 03 rw 06 sumberrejo tempel sleman')
+    ).toBe(true)
+  })
+
+  it('tidak memblokir alamat yang menyebut Pondokrejo atau padukuhan resmi', () => {
+    expect(
+      detectOutsidePondokrejoAddress('Kantor Kalurahan Pondokrejo, Tempel, Sleman')
+    ).toBe(false)
+    expect(
+      detectOutsidePondokrejoAddress('Glagahombo RT 05 RW 17 dekat Margoagung')
+    ).toBe(false)
+    expect(
+      detectOutsidePondokrejoAddress('Banjararjo RT 02 RW 01 rumah cat putih')
+    ).toBe(false)
   })
 })

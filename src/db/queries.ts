@@ -572,6 +572,7 @@ export interface AppSettingsData {
   shippingBaseKm: number
   shippingExtraFeePerKm: number
   shippingMaxFee: number
+  shippingRoadFactor: number
   isSopAutoEnabled: boolean
   isAdminWaLogEnabled: boolean
   sopPendingCancelHours: number
@@ -617,6 +618,7 @@ export async function getAppSettings(): Promise<AppSettingsData> {
     shippingBaseKm: Number(s.shippingBaseKm ?? 1.5),
     shippingExtraFeePerKm: Number(s.shippingExtraFeePerKm ?? 1500),
     shippingMaxFee: Number(s.shippingMaxFee ?? 20000),
+    shippingRoadFactor: Number(s.shippingRoadFactor ?? 1.3),
     isSopAutoEnabled: b(s.isSopAutoEnabled),
     isAdminWaLogEnabled: b(s.isAdminWaLogEnabled),
     sopPendingCancelHours: Number(s.sopPendingCancelHours ?? 24),

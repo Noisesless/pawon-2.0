@@ -339,6 +339,7 @@ CREATE TABLE IF NOT EXISTS app_settings (
   shipping_base_km DECIMAL(6,2) DEFAULT 1.5,
   shipping_extra_fee_per_km DECIMAL(12,2) DEFAULT 1500,
   shipping_max_fee DECIMAL(12,2) DEFAULT 20000,
+  shipping_road_factor DECIMAL(4,2) DEFAULT 1.30,
   is_sop_auto_enabled TINYINT(1) NOT NULL DEFAULT 1,
   is_admin_wa_log_enabled TINYINT(1) NOT NULL DEFAULT 0,
   sop_pending_cancel_hours INT DEFAULT 24,
