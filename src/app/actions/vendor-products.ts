@@ -3,11 +3,26 @@
 import type { PortalCatalogItem } from '@/db/portalRepository'
 import { sanitizeSlug } from '@/lib/slug'
 import { optimizeUploadedImage } from '@/lib/imageOptimizer'
+import { verifyPortalSessionToken } from '@/lib/actionToken'
+
+function requireVendorToken(vendorId: string, sessionToken?: string): string | null {
+  const cleanVendorId = String(vendorId || '').replace(/^drafts\./, '')
+  if (!cleanVendorId || !sessionToken) return null
+  if (!verifyPortalSessionToken(sessionToken, 'vendor', cleanVendorId)) return null
+  return cleanVendorId
+}
 
 /**
  * Unggah gambar ke public/uploads (dikonversi otomatis ke WebP terkompres).
  */
-export async function uploadVendorImage(formData: FormData) {
+export async function uploadVendorImage(
+  formData: FormData,
+  vendorId?: string,
+  sessionToken?: string
+) {
+  if (!requireVendorToken(vendorId || '', sessionToken)) {
+    return { success: false, error: 'Sesi penjual tidak valid. Silakan login kembali.' }
+  }
   try {
     const file = formData.get('file') as File
     const optimized = await optimizeUploadedImage(file, 'gambar', 1200)
@@ -31,11 +46,16 @@ export async function uploadVendorImage(formData: FormData) {
  * Mengambil semua produk milik vendor tertentu
  */
 export async function getVendorProducts(
-  vendorId: string
+  vendorId: string,
+  sessionToken?: string
 ): Promise<{ success: true; data: PortalCatalogItem[] } | { success: false; error: string }> {
+  const cleanVendorId = requireVendorToken(vendorId, sessionToken)
+  if (!cleanVendorId) {
+    return { success: false, error: 'Sesi penjual tidak valid. Silakan login kembali.' }
+  }
   try {
     const repo = await import('@/db/portalRepository')
-    const products = await repo.fetchVendorProducts(vendorId)
+    const products = await repo.fetchVendorProducts(cleanVendorId)
     return { success: true, data: products }
   } catch (error) {
     console.error('Fetch vendor products failed:', error)
@@ -46,19 +66,27 @@ export async function getVendorProducts(
 /**
  * Membuat produk baru atas nama vendor login
  */
-export async function createVendorProduct(vendorId: string, data: {
-  name: string,
-  price: number,
-  stock: number,
-  description?: string,
-  assetId: string,
-  categoryIds?: string[]
-}) {
+export async function createVendorProduct(
+  vendorId: string,
+  data: {
+    name: string
+    price: number
+    stock: number
+    description?: string
+    assetId: string
+    categoryIds?: string[]
+  },
+  sessionToken?: string
+) {
+  const cleanVendorId = requireVendorToken(vendorId, sessionToken)
+  if (!cleanVendorId) {
+    return { success: false, error: 'Sesi penjual tidak valid. Silakan login kembali.' }
+  }
   try {
     const slug = sanitizeSlug(data.name, true)
 
     const repo = await import('@/db/portalRepository')
-    const productId = await repo.createVendorProduct(vendorId, {
+    const productId = await repo.createVendorProduct(cleanVendorId, {
       name: data.name,
       slug,
       price: data.price,
@@ -78,19 +106,27 @@ export async function createVendorProduct(vendorId: string, data: {
 /**
  * Memperbarui produk milik sendiri
  */
-export async function updateVendorProduct(productId: string, vendorId: string, data: {
-  name?: string,
-  price?: number,
-  stock?: number,
-  description?: string,
-  assetId?: string | null,
-  categoryIds?: string[]
-}) {
+export async function updateVendorProduct(
+  productId: string,
+  vendorId: string,
+  data: {
+    name?: string
+    price?: number
+    stock?: number
+    description?: string
+    assetId?: string | null
+    categoryIds?: string[]
+  },
+  sessionToken?: string
+) {
+  const cleanVendorId = requireVendorToken(vendorId, sessionToken)
+  if (!cleanVendorId) {
+    return { success: false, error: 'Sesi penjual tidak valid. Silakan login kembali.' }
+  }
   try {
     const repo = await import('@/db/portalRepository')
     // Validasi kepemilikan sebelum update (IDOR guard)
     const ownerId = await repo.getCatalogVendorId('product', productId)
-    const cleanVendorId = vendorId.replace(/^drafts\./, '')
     if (!ownerId || ownerId !== cleanVendorId) {
       return { success: false, error: 'Akses ditolak.' }
     }
@@ -123,16 +159,20 @@ export async function updateVendorProduct(productId: string, vendorId: string, d
 export async function deleteVendorProduct(
   productId: string,
   vendorId: string,
-  options?: { force?: boolean }
+  options?: { force?: boolean },
+  sessionToken?: string
 ): Promise<
   | { success: true; detachedOrders?: boolean }
   | { success: false; requiresForce?: boolean; refCount?: number; error: string }
 > {
+  const cleanVendorId = requireVendorToken(vendorId, sessionToken)
+  if (!cleanVendorId) {
+    return { success: false, error: 'Sesi penjual tidak valid. Silakan login kembali.' }
+  }
   try {
     const repo = await import('@/db/portalRepository')
     // Validasi kepemilikan sebelum hapus
     const ownerId = await repo.getCatalogVendorId('product', productId)
-    const cleanVendorId = vendorId.replace(/^drafts\./, '')
     if (!ownerId || ownerId !== cleanVendorId) {
       return { success: false, error: 'Akses ditolak.' }
     }

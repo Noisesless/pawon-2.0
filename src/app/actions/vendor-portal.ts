@@ -101,8 +101,13 @@ export async function updateVendorProfile(
     dusun?: string | null
     latitude?: number | null
     longitude?: number | null
-  }
+  },
+  sessionToken?: string
 ) {
+  const vendorIdClean = cleanId(vendorId)
+  if (!sessionToken || !verifyPortalSessionToken(sessionToken, 'vendor', vendorIdClean)) {
+    return { success: false, error: 'Sesi penjual tidak valid. Silakan login kembali.' }
+  }
   try {
     const updates: {
       isOpen: boolean
@@ -227,8 +232,18 @@ export async function getVendorDailyHistory(vendorId: string, nowMs = Date.now()
 export async function vendorOrderTransition(
   orderNumber: string,
   nextStatus: 'shipped' | 'delivering' | 'cancelled',
-  note: string
+  note: string,
+  vendorId?: string,
+  sessionToken?: string
 ) {
+  const vendorIdClean = cleanId(vendorId || '')
+  if (
+    !vendorIdClean ||
+    !sessionToken ||
+    !verifyPortalSessionToken(sessionToken, 'vendor', vendorIdClean)
+  ) {
+    return { success: false, error: 'Sesi penjual tidak valid. Silakan login kembali.' }
+  }
   return await updateOrderStatus(orderNumber, nextStatus, note)
 }
 
@@ -345,8 +360,15 @@ export async function cancelVendorItems(
  * Hanya menyentuh item toko ini: toko lain pada order multi-vendor tidak ikut
  * terkunci, dan pembatalan tetap terbuka sampai kurir benar-benar mengambil barang.
  */
-export async function markMyItemsReady(orderNumber: string, vendorId: string) {
+export async function markMyItemsReady(
+  orderNumber: string,
+  vendorId: string,
+  sessionToken?: string
+) {
   const vendorIdClean = cleanId(vendorId)
+  if (!sessionToken || !verifyPortalSessionToken(sessionToken, 'vendor', vendorIdClean)) {
+    return { success: false, error: 'Sesi penjual tidak valid. Silakan login kembali.' }
+  }
   try {
     const result = await markVendorItemsReadyTx(orderNumber, vendorIdClean)
     if (!result.ok) {

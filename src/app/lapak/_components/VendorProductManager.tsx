@@ -32,9 +32,18 @@ export default function VendorProductManager({ vendorId }: { vendorId: string })
     fetchCategories()
   }, [])
 
+  const readSessionToken = () => {
+    try {
+      const raw = localStorage.getItem('pawon_vendor_session')
+      return raw ? JSON.parse(raw)?.token || undefined : undefined
+    } catch {
+      return undefined
+    }
+  }
+
   const fetchProducts = async () => {
     setLoading(true)
-    const res = await getVendorProducts(vendorId)
+    const res = await getVendorProducts(vendorId, readSessionToken())
     if (res.success) setProducts(res.data)
     setLoading(false)
   }
@@ -101,7 +110,7 @@ export default function VendorProductManager({ vendorId }: { vendorId: string })
     if (selectedFile) {
       const formData = new FormData()
       formData.append('file', selectedFile)
-      const uploadRes = await uploadVendorImage(formData)
+      const uploadRes = await uploadVendorImage(formData, vendorId, readSessionToken())
 
       if (!uploadRes.success || !uploadRes.assetId) {
         alert(uploadRes.error)
@@ -114,14 +123,19 @@ export default function VendorProductManager({ vendorId }: { vendorId: string })
     // 2. Simpan atau Perbarui Produk
     if (editingProductId) {
       // Mode Edit
-      const productRes = await updateVendorProduct(editingProductId, vendorId, {
-        name: newName,
-        price: Number(newPrice),
-        stock: Number(newStock),
-        description: newDesc,
-        assetId: assetId,
-        categoryIds: [newCategoryId]
-      })
+      const productRes = await updateVendorProduct(
+        editingProductId,
+        vendorId,
+        {
+          name: newName,
+          price: Number(newPrice),
+          stock: Number(newStock),
+          description: newDesc,
+          assetId: assetId,
+          categoryIds: [newCategoryId]
+        },
+        readSessionToken()
+      )
 
       if (productRes.success) {
         setShowForm(false)
@@ -131,14 +145,18 @@ export default function VendorProductManager({ vendorId }: { vendorId: string })
       }
     } else {
       // Mode Tambah
-      const productRes = await createVendorProduct(vendorId, {
-        name: newName,
-        price: Number(newPrice),
-        stock: Number(newStock),
-        description: newDesc,
-        assetId: assetId!,
-        categoryIds: [newCategoryId]
-      })
+      const productRes = await createVendorProduct(
+        vendorId,
+        {
+          name: newName,
+          price: Number(newPrice),
+          stock: Number(newStock),
+          description: newDesc,
+          assetId: assetId!,
+          categoryIds: [newCategoryId]
+        },
+        readSessionToken()
+      )
 
       if (productRes.success) {
         setShowForm(false)
@@ -152,7 +170,7 @@ export default function VendorProductManager({ vendorId }: { vendorId: string })
 
   const handleDelete = async (id: string) => {
     if (!confirm('Hapus produk ini?')) return
-    const res = await deleteVendorProduct(id, vendorId)
+    const res = await deleteVendorProduct(id, vendorId, undefined, readSessionToken())
     if (res.success) {
       fetchProducts()
       return
@@ -163,7 +181,7 @@ export default function VendorProductManager({ vendorId }: { vendorId: string })
         `Produk ini masih terhubung ke ${refCount} riwayat transaksi.\n\nHapus permanen dari katalog? (Nama produk tetap tersimpan aman di riwayat transaksi sebagai arsip.)`
       )
       if (!okForce) return
-      const forceRes = await deleteVendorProduct(id, vendorId, { force: true })
+      const forceRes = await deleteVendorProduct(id, vendorId, { force: true }, readSessionToken())
       if (forceRes.success) fetchProducts()
       else alert(forceRes.error)
       return

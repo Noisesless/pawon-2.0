@@ -31,9 +31,18 @@ export default function VendorServiceManager({ vendorId }: { vendorId: string })
     fetchCategories()
   }, [])
 
+  const readSessionToken = () => {
+    try {
+      const raw = localStorage.getItem('pawon_vendor_session')
+      return raw ? JSON.parse(raw)?.token || undefined : undefined
+    } catch {
+      return undefined
+    }
+  }
+
   const fetchServices = async () => {
     setLoading(true)
-    const res = await getVendorServices(vendorId)
+    const res = await getVendorServices(vendorId, readSessionToken())
     if (res.success) setServices(res.data)
     setLoading(false)
   }
@@ -92,7 +101,7 @@ export default function VendorServiceManager({ vendorId }: { vendorId: string })
     if (selectedFile) {
       const formData = new FormData()
       formData.append('file', selectedFile)
-      const uploadRes = await uploadVendorImage(formData)
+      const uploadRes = await uploadVendorImage(formData, vendorId, readSessionToken())
 
       if (!uploadRes.success || !uploadRes.assetId) {
         alert(uploadRes.error)
@@ -103,28 +112,37 @@ export default function VendorServiceManager({ vendorId }: { vendorId: string })
     }
 
     if (editingServiceId) {
-      const res = await updateVendorService(editingServiceId, vendorId, {
-        name: newName,
-        price: Number(newPrice),
-        priceType: newPriceType,
-        description: newDesc,
-        assetId: assetId,
-        categoryIds: [newCategoryId]
-      })
+      const res = await updateVendorService(
+        editingServiceId,
+        vendorId,
+        {
+          name: newName,
+          price: Number(newPrice),
+          priceType: newPriceType,
+          description: newDesc,
+          assetId: assetId,
+          categoryIds: [newCategoryId]
+        },
+        readSessionToken()
+      )
 
       if (res.success) {
         setShowForm(false)
         fetchServices()
       } else alert(res.error)
     } else {
-      const res = await createVendorService(vendorId, {
-        name: newName,
-        price: Number(newPrice),
-        priceType: newPriceType,
-        description: newDesc,
-        assetId: assetId!,
-        categoryIds: [newCategoryId]
-      })
+      const res = await createVendorService(
+        vendorId,
+        {
+          name: newName,
+          price: Number(newPrice),
+          priceType: newPriceType,
+          description: newDesc,
+          assetId: assetId!,
+          categoryIds: [newCategoryId]
+        },
+        readSessionToken()
+      )
 
       if (res.success) {
         setShowForm(false)
@@ -136,7 +154,7 @@ export default function VendorServiceManager({ vendorId }: { vendorId: string })
 
   const handleDelete = async (id: string) => {
     if (!confirm('Hapus jasa ini?')) return
-    const res = await deleteVendorService(id, vendorId)
+    const res = await deleteVendorService(id, vendorId, undefined, readSessionToken())
     if (res.success) {
       fetchServices()
       return
@@ -147,7 +165,7 @@ export default function VendorServiceManager({ vendorId }: { vendorId: string })
         `Jasa ini masih terhubung ke ${refCount} riwayat transaksi.\n\nHapus permanen dari katalog? (Nama jasa tetap tersimpan aman di riwayat transaksi sebagai arsip.)`
       )
       if (!okForce) return
-      const forceRes = await deleteVendorService(id, vendorId, { force: true })
+      const forceRes = await deleteVendorService(id, vendorId, { force: true }, readSessionToken())
       if (forceRes.success) fetchServices()
       else alert(forceRes.error)
       return

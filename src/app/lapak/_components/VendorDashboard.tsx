@@ -103,23 +103,36 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
     return () => document.removeEventListener('visibilitychange', refresh)
   }, [loadOrders])
 
+  const readSessionToken = () => {
+    try {
+      const raw = localStorage.getItem('pawon_vendor_session')
+      return raw ? JSON.parse(raw)?.token || undefined : undefined
+    } catch {
+      return undefined
+    }
+  }
+
   const handleUpdate = async () => {
     setLoading(true)
     setSuccess(false)
-    const res = await updateVendorProfile(initialData._id, {
-      isOpen,
-      closingMessage,
-      description,
-      dusun: dusun || null,
-      latitude,
-      longitude,
-    })
+    const res = await updateVendorProfile(
+      initialData._id,
+      {
+        isOpen,
+        closingMessage,
+        description,
+        dusun: dusun || null,
+        latitude,
+        longitude,
+      },
+      readSessionToken()
+    )
 
     if (res.success) {
       setSuccess(true)
       setTimeout(() => setSuccess(false), 3000)
     } else {
-      alert('Gagal memperbarui profil.')
+      alert(res.error || 'Gagal memperbarui profil.')
     }
     setLoading(false)
   }
@@ -136,7 +149,13 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
       return
     }
     setBusyOrder(orderNumber)
-    const res = await vendorOrderTransition(orderNumber, nextStatus, note)
+    const res = await vendorOrderTransition(
+      orderNumber,
+      nextStatus,
+      note,
+      String(initialData._id ?? ''),
+      readSessionToken()
+    )
     if (!res.success) {
       alert(res.error || 'Gagal memperbarui status pesanan.')
     }
@@ -150,7 +169,11 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
    */
   const handleMarkMyItemsReady = async (orderNumber: string) => {
     setBusyOrder(orderNumber)
-    const res = await markMyItemsReady(orderNumber, String(initialData._id ?? ''))
+    const res = await markMyItemsReady(
+      orderNumber,
+      String(initialData._id ?? ''),
+      readSessionToken()
+    )
     if (!res.success) {
       alert(res.error || 'Gagal menandai kesiapan barang.')
     }
