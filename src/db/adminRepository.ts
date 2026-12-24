@@ -1869,6 +1869,31 @@ export async function insertAdminSettlement(doc: {
   const settledAmountStr = String(
     doc.settlementMode === 'continue_float' ? doc.netContinueNextDay : doc.netFullClose
   )
+  const legacyId = `settlement-${doc.courierId}-${doc.periodKey}`
+  const settledSnapshot = {
+    legacyId,
+    courierName: doc.courierName,
+    courierPhone: doc.courierPhone,
+    cutoffAt: doc.cutoffAt,
+    dueAt: doc.dueAt,
+    openingFloatCash: String(doc.openingFloatCash),
+    orderCount: doc.orderCount,
+    orderNumbers: JSON.stringify(doc.orderNumbers),
+    codOrderTotal: String(doc.codOrderTotal),
+    qrisOrderTotal: String(doc.qrisOrderTotal),
+    sellerCashPaid: String(doc.sellerCashPaid),
+    courierCommissionTotal: String(doc.courierCommissionTotal),
+    kalurahanFeeTotal: String(doc.kalurahanFeeTotal),
+    endingCashInHand: String(doc.endingCashInHand),
+    kurirOutOfPocket: String(doc.kurirOutOfPocket),
+    netContinueNextDay: String(doc.netContinueNextDay),
+    netFullClose: String(doc.netFullClose),
+    settlementMode: doc.settlementMode,
+    status: 'settled',
+    settledAt: new Date(),
+    settledAmount: settledAmountStr,
+    notes: doc.notes ?? '',
+  }
   const existing = await db
     .select({ id: courierSettlements.id })
     .from(courierSettlements)
@@ -1879,13 +1904,7 @@ export async function insertAdminSettlement(doc: {
   if (existing[0]) {
     await db
       .update(courierSettlements)
-      .set({
-        settlementMode: doc.settlementMode,
-        status: 'settled',
-        settledAt: new Date(),
-        settledAmount: settledAmountStr,
-        notes: doc.notes ?? '',
-      })
+      .set(settledSnapshot)
       .where(eq(courierSettlements.id, existing[0].id))
     return String(existing[0].id)
   }
@@ -1894,27 +1913,7 @@ export async function insertAdminSettlement(doc: {
     const res: any = await db.insert(courierSettlements).values({
       periodKey: doc.periodKey,
       courierId: doc.courierId,
-      courierName: doc.courierName,
-      courierPhone: doc.courierPhone,
-      cutoffAt: doc.cutoffAt,
-      dueAt: doc.dueAt,
-      openingFloatCash: String(doc.openingFloatCash),
-      orderCount: doc.orderCount,
-      orderNumbers: JSON.stringify(doc.orderNumbers),
-      codOrderTotal: String(doc.codOrderTotal),
-      qrisOrderTotal: String(doc.qrisOrderTotal),
-      sellerCashPaid: String(doc.sellerCashPaid),
-      courierCommissionTotal: String(doc.courierCommissionTotal),
-      kalurahanFeeTotal: String(doc.kalurahanFeeTotal),
-      endingCashInHand: String(doc.endingCashInHand),
-      kurirOutOfPocket: String(doc.kurirOutOfPocket),
-      netContinueNextDay: String(doc.netContinueNextDay),
-      netFullClose: String(doc.netFullClose),
-      settlementMode: doc.settlementMode,
-      status: 'settled',
-      settledAt: new Date(),
-      settledAmount: settledAmountStr,
-      notes: doc.notes ?? '',
+      ...settledSnapshot,
       createdAt: new Date(),
     })
     return String(res?.insertId ?? res?.[0]?.insertId)
@@ -1931,13 +1930,7 @@ export async function insertAdminSettlement(doc: {
       if (retry[0]) {
         await db
           .update(courierSettlements)
-          .set({
-            settlementMode: doc.settlementMode,
-            status: 'settled',
-            settledAt: new Date(),
-            settledAmount: settledAmountStr,
-            notes: doc.notes ?? '',
-          })
+          .set(settledSnapshot)
           .where(eq(courierSettlements.id, retry[0].id))
         return String(retry[0].id)
       }

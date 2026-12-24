@@ -6,6 +6,9 @@ export const dynamic = 'force-dynamic'
 export async function GET(request: Request) {
   try {
     const cronSecret = process.env.CRON_SECRET
+    if (!cronSecret && process.env.NODE_ENV === 'production') {
+      return NextResponse.json({ error: 'CRON_SECRET not configured' }, { status: 500 })
+    }
     if (cronSecret) {
       const authHeader = request.headers.get('authorization')
       const url = new URL(request.url)

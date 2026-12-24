@@ -153,9 +153,13 @@ function filterOrdersForVendor(rawOrders: any[], cleanVendorId: string) {
         return null
       }
 
-      const vendorItems = (safeOrd.items || []).filter(
-        (i: any) => i?.product?.vendorId?.replace(/^drafts\./, '') === cleanVendorId
-      )
+      const vendorItems = (safeOrd.items || []).filter((i: any) => {
+        const ownerVendorId = String(i?.vendorId || i?.product?.vendorId || '').replace(
+          /^drafts\./,
+          ''
+        )
+        return ownerVendorId === cleanVendorId
+      })
       if (vendorItems.length === 0) return null
       return { ...safeOrd, items: vendorItems }
     })
@@ -192,11 +196,13 @@ export async function getVendorDailyHistory(vendorId: string, nowMs = Date.now()
       const vendorSubtotal =
         ord.orderCategory === 'service'
           ? Number(ord.serviceItem?.price ?? ord.totalPrice ?? ord.totalAmount ?? 0)
-          : (ord.items || []).reduce(
-              (sum: number, it: any) =>
-                sum + (Number(it.price) || 0) * (Number(it.quantity) || 1),
-              0
-            )
+          : (ord.items || [])
+              .filter((it: any) => !it.cancelledAt)
+              .reduce(
+                (sum: number, it: any) =>
+                  sum + (Number(it.price) || 0) * (Number(it.quantity) || 1),
+                0
+              )
       return {
         ...ord,
         vendorSubtotal,

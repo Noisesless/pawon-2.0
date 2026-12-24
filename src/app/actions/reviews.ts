@@ -29,33 +29,49 @@ export async function submitOrderReviews(input: {
     const reviewerName = order.customerName || 'Warga'
     const reviewerPhone = order.customerPhone || ''
 
-    const touchedVendors = new Set<number>()
-    for (const vr of input.vendorReviews || []) {
-      const vendorId = Number(vr.vendorId)
-      const rating = Math.min(5, Math.max(1, Math.round(Number(vr.rating) || 0)))
-      if (!Number.isFinite(vendorId) || rating < 1) continue
-
-      await insertReview({
-        orderId: order.id,
-        orderNumber: order.orderNumber,
-        targetType: 'vendor',
-        vendorId,
-        reviewerName,
-        reviewerPhone,
-        rating,
+    const validVendorReviews = (input.vendorReviews || [])
+      .map((vr) => ({
+        vendorId: Number(vr.vendorId),
+        rating: Math.min(5, Math.max(1, Math.round(Number(vr.rating) || 0))),
         comment: (vr.comment || '').trim().slice(0, 400),
-      })
-      touchedVendors.add(vendorId)
-    }
+      }))
+      .filter((vr) => Number.isFinite(vr.vendorId) && vr.rating >= 1)
 
-    let touchedCourier: number | null = null
-    if (
+    const validCourierRating =
       order.orderCategory !== 'service' &&
       order.courierId &&
       input.courierRating &&
       Number(input.courierRating) >= 1
-    ) {
-      const cRating = Math.min(5, Math.max(1, Math.round(Number(input.courierRating))))
+        ? Math.min(5, Math.max(1, Math.round(Number(input.courierRating))))
+        : null
+
+    if (validVendorReviews.length === 0 && !validCourierRating) {
+      return { success: false, error: 'Silakan pilih minimal 1 penilaian bintang.' }
+    }
+
+    // Klaim atomik CAS sebelum insert agar klik ganda paralel tidak menggandakan ulasan
+    const claimed = await markOrderReviewed(order.id)
+    if (!claimed) {
+      return { success: false, error: 'Pesanan ini sudah pernah Anda beri ulasan.' }
+    }
+
+    const touchedVendors = new Set<number>()
+    for (const vr of validVendorReviews) {
+      await insertReview({
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        targetType: 'vendor',
+        vendorId: vr.vendorId,
+        reviewerName,
+        reviewerPhone,
+        rating: vr.rating,
+        comment: vr.comment,
+      })
+      touchedVendors.add(vr.vendorId)
+    }
+
+    let touchedCourier: number | null = null
+    if (validCourierRating && order.courierId) {
       await insertReview({
         orderId: order.id,
         orderNumber: order.orderNumber,
@@ -63,17 +79,11 @@ export async function submitOrderReviews(input: {
         courierId: order.courierId,
         reviewerName,
         reviewerPhone,
-        rating: cRating,
+        rating: validCourierRating,
         comment: (input.courierComment || '').trim().slice(0, 400),
       })
       touchedCourier = order.courierId
     }
-
-    if (touchedVendors.size === 0 && !touchedCourier) {
-      return { success: false, error: 'Silakan pilih minimal 1 penilaian bintang.' }
-    }
-
-    await markOrderReviewed(order.id)
 
     await Promise.all([
       ...Array.from(touchedVendors).map((vId) => recalcTargetRating('vendor', vId)),

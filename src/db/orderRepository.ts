@@ -1500,11 +1500,12 @@ export async function recalcTargetRating(
   }
 }
 
-export async function markOrderReviewed(orderId: number): Promise<void> {
-  await db
-    .update(orders)
-    .set({ hasSubmittedReview: true, updatedAt: new Date() })
-    .where(eq(orders.id, orderId))
+export async function markOrderReviewed(orderId: number): Promise<boolean> {
+  const res: any = await db.execute(
+    sql`UPDATE orders SET has_submitted_review = 1, updated_at = ${new Date()} WHERE id = ${orderId} AND has_submitted_review = 0`
+  )
+  const affected = res?.affectedRows ?? res?.[0]?.affectedRows ?? 0
+  return affected > 0
 }
 
 // ---------------------------------------------------------------------------

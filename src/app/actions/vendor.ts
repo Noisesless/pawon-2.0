@@ -6,6 +6,7 @@ import { insertVendorRegistration } from '@/db/orderRepository'
 import { getAppSettings } from '@/db/queries'
 import { resolveDusunName } from '@/lib/shippingCalculator'
 import { optimizeUploadedImage } from '@/lib/imageOptimizer'
+import { sanitizeSlug } from '@/lib/slug'
 
 export async function registerVendor(formData: FormData) {
   try {
@@ -21,7 +22,7 @@ export async function registerVendor(formData: FormData) {
       return { success: false, error: 'Data wajib tidak lengkap.' }
     }
 
-    const slug = name.toLowerCase().replace(/ /g, '-').replace(/[^\w-]+/g, '')
+    const slug = sanitizeSlug(name, true)
 
     let logoPath: string | null = null
 
