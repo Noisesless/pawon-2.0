@@ -83,7 +83,10 @@ export default function SellerManualPage() {
                   <p className="text-slate-600 leading-relaxed text-sm">
                     Masuk ke tab <strong>Produk</strong> atau <strong>Jasa</strong> untuk menambah item baru,
                     mengubah harga/stok, mengatur promo, maupun menghapus item yang sudah tidak dijual tanpa
-                    merusak riwayat order lama. Perubahan langsung tayang di katalog PAWON.
+                    merusak riwayat order lama. Saat mengunggah foto produk, gunakan alat potong{' '}
+                    <strong>rasio 1:1</strong> agar tampilan katalog seragam. Produk dengan stok{' '}
+                    <strong>0</strong> otomatis disembunyikan dari etalase sampai stok diisi kembali. Perubahan
+                    langsung tayang di katalog PAWON.
                   </p>
                 </div>
               </div>
@@ -111,8 +114,10 @@ export default function SellerManualPage() {
                 </p>
                 <ul className="list-disc ml-5 text-sm text-slate-600 space-y-2">
                   <li>
-                    <strong>Konfirmasi Ketersediaan:</strong> Tekan tombol konfirmasi di WhatsApp atau tab{' '}
-                    <strong>Pesanan</strong> untuk menyatakan barang siap/ada (atau tolak jika stok habis).
+                    <strong>Konfirmasi Ketersediaan:</strong> Tekan tombol <strong>Siap Diambil Kurir</strong>{' '}
+                    di tab <strong>Pesanan</strong> (atau tautan WhatsApp) bila barang lapak Anda sudah siap.
+                    Pada pesanan dari beberapa toko, tombol ini hanya menandai barang milik toko Anda dan tidak
+                    mengunci pembatalan toko lain.
                   </li>
                   <li>
                     <strong>Info Kurir Penjemput:</strong> Setelah kurir resmi menerima tugas, nama, foto,
@@ -128,7 +133,8 @@ export default function SellerManualPage() {
                     <strong>Batalkan Item Saya</strong> hanya mencoret barang milik lapak Anda: toko lain
                     tetap diproses. Isi alasan pembatalan, lalu ongkir dihitung ulang dan selisihnya dikembalikan
                     ke pembeli. Tombol ini terbuka sampai kurir benar-benar mengambil barang; setelah itu
-                    pembatalan tidak lagi bisa dilakukan sendiri dan harus lewat Admin.
+                    pembatalan tidak lagi bisa dilakukan sendiri dan harus lewat Admin. Item yang sudah batal
+                    juga tidak ikut dihitung dalam <strong>Riwayat Hari Ini</strong> toko Anda.
                   </li>
                 </ul>
               </div>

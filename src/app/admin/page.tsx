@@ -17,6 +17,7 @@ import {
   ExternalLink,
   MapPin,
   Power,
+  BookOpen,
 } from 'lucide-react'
 import {
   fetchAdminDashboardData,
@@ -26,9 +27,11 @@ import {
   fetchOrdersPageAction,
 } from '@/app/actions/admin'
 import { formatWibDateTime } from '@/lib/formatDisplay'
+import { findIncompletePartners, type IncompletePartnerItem } from '@/lib/incompletePartners'
 import AdminOrdersTab from './_components/AdminOrdersTab'
 import AdminFinanceTab from './_components/AdminFinanceTab'
 import AdminPartnersTab from './_components/AdminPartnersTab'
+import AdminIncompletePartnersModal from './_components/AdminIncompletePartnersModal'
 import AdminMapTab from './_components/AdminMapTab'
 import AdminCatalogTab from './_components/AdminCatalogTab'
 import AdminContentTab from './_components/AdminContentTab'
@@ -57,8 +60,16 @@ export default function AdminDashboardPage() {
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('orders')
   const [loading, setLoading] = useState(true)
+  const [dashboardLoaded, setDashboardLoaded] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [togglingService, setTogglingService] = useState(false)
+  const [incompleteModalOpen, setIncompleteModalOpen] = useState(false)
+  const [incompleteChecked, setIncompleteChecked] = useState(false)
+  const [focusPartner, setFocusPartner] = useState<{
+    subTab: 'vendors' | 'couriers'
+    name: string
+    seq: number
+  } | null>(null)
   const [financePrintPayload, setFinancePrintPayload] = useState<{
     report: FinanceCashReport
     paperSize: FinanceReportPaperSize
@@ -153,6 +164,7 @@ export default function AdminDashboardPage() {
     const res = await fetchAdminDashboardData()
     if (res.success && res.data) {
       setDashboardData(res.data)
+      setDashboardLoaded(true)
     }
 
     setLoading(false)
@@ -203,9 +215,55 @@ export default function AdminDashboardPage() {
     }
   }
 
+  const incompletePartners = React.useMemo(
+    () => findIncompletePartners(dashboardData.vendors, dashboardData.couriers),
+    [dashboardData.vendors, dashboardData.couriers]
+  )
+
+  useEffect(() => {
+    if (!isAuthenticated || !dashboardLoaded || incompleteChecked) return
+    setIncompleteChecked(true)
+    if (incompletePartners.total === 0) return
+    try {
+      if (sessionStorage.getItem('pawon_incomplete_partners_dismissed') === '1') return
+    } catch {
+      // Abaikan bila sessionStorage diblokir mode privat.
+    }
+    setIncompleteModalOpen(true)
+  }, [isAuthenticated, dashboardLoaded, incompleteChecked, incompletePartners.total])
+
+  const dismissIncompleteModal = () => {
+    setIncompleteModalOpen(false)
+    try {
+      sessionStorage.setItem('pawon_incomplete_partners_dismissed', '1')
+    } catch {
+      // Abaikan bila sessionStorage diblokir mode privat.
+    }
+  }
+
+  const handleSelectIncompletePartner = (item: IncompletePartnerItem) => {
+    dismissIncompleteModal()
+    setFocusPartner({
+      subTab: item.role === 'courier' ? 'couriers' : 'vendors',
+      name: item.name,
+      seq: Date.now(),
+    })
+    setActiveTab('partners')
+  }
+
+  const handleOpenPartnersTabFromModal = (subTab: 'couriers' | 'vendors') => {
+    dismissIncompleteModal()
+    setFocusPartner({ subTab, name: '', seq: Date.now() })
+    setActiveTab('partners')
+  }
+
   const handleLogout = () => {
     localStorage.removeItem('pawon_admin_session')
     sessionStorage.removeItem('pawon_admin_auth')
+    sessionStorage.removeItem('pawon_incomplete_partners_dismissed')
+    setDashboardLoaded(false)
+    setIncompleteChecked(false)
+    setIncompleteModalOpen(false)
     setIsAuthenticated(false)
     setPinInput('')
   }
@@ -259,15 +317,9 @@ export default function AdminDashboardPage() {
           <h1 className="text-2xl font-black text-[var(--vibe-text-main)] mb-2">
             Admin PAWON
           </h1>
-          <p className="text-[var(--vibe-text-sub)] font-bold text-sm mb-4">
+          <p className="text-[var(--vibe-text-sub)] font-bold text-sm mb-6">
             Masukkan PIN Admin Kalurahan
           </p>
-          <Link
-            href="/manual/admin"
-            className="inline-block text-xs font-black text-[var(--vibe-text-sub)] bg-[var(--vibe-surface-sub)] px-4 py-2 rounded-xl hover:opacity-80 transition-opacity mb-6"
-          >
-            Panduan Operasional Admin
-          </Link>
 
           <input
             type="password"
@@ -404,6 +456,14 @@ export default function AdminDashboardPage() {
               </span>
             </button>
             <Link
+              href="/manual/admin"
+              className="p-2 sm:px-3 sm:py-2 min-w-[36px] min-h-[36px] rounded-xl bg-[var(--vibe-surface-sub)] text-[var(--vibe-text-sub)] hover:text-[var(--vibe-text-main)] text-xs font-black inline-flex items-center justify-center gap-1.5 transition-colors"
+              title="Panduan Admin"
+            >
+              <BookOpen className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">Panduan</span>
+            </Link>
+            <Link
               href="/"
               className="p-2 sm:px-3 sm:py-2 min-w-[36px] min-h-[36px] rounded-xl bg-[var(--vibe-surface-sub)] text-[var(--vibe-text-sub)] hover:text-[var(--vibe-text-main)] text-xs font-black inline-flex items-center justify-center gap-1.5 transition-colors"
               title="Buka Etalase Warga"
@@ -532,6 +592,9 @@ export default function AdminDashboardPage() {
             couriers={dashboardData.couriers}
             customers={dashboardData.customers}
             onRefresh={() => loadAllData(true)}
+            incompleteTotal={incompletePartners.total}
+            onOpenIncompleteModal={() => setIncompleteModalOpen(true)}
+            focusPartner={focusPartner}
           />
         )}
 
@@ -581,6 +644,14 @@ export default function AdminDashboardPage() {
           />
         )}
       </main>
+
+      <AdminIncompletePartnersModal
+        open={incompleteModalOpen && incompletePartners.total > 0}
+        data={incompletePartners}
+        onClose={dismissIncompleteModal}
+        onSelectPartner={handleSelectIncompletePartner}
+        onOpenPartnersTab={handleOpenPartnersTabFromModal}
+      />
 
       {/* Print Table */}
       {financePrintPayload ? (

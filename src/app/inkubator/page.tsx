@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { getIncubatorServices, getIncubatorSettings } from "@/db/queries";
 import { IncubatorService } from "@/types";
 import { urlFor } from "@/lib/img";
@@ -15,6 +16,26 @@ import {
   ArrowRight
 } from "lucide-react";
 import Link from "next/link";
+
+export const metadata: Metadata = {
+  title: "Inkubator Bisnis UMKM",
+  description:
+    "Program pendampingan, pelatihan, dan fasilitasi usaha bagi UMKM warga Kalurahan Pondokrejo.",
+  alternates: { canonical: "/inkubator" },
+  openGraph: {
+    type: "website",
+    title: "Inkubator Bisnis UMKM | PAWON Pasar Warga Pondokrejo",
+    description:
+      "Layanan pendampingan dan pengembangan usaha UMKM Kalurahan Pondokrejo.",
+    url: "/inkubator",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Inkubator Bisnis UMKM | PAWON Pasar Warga Pondokrejo",
+    description:
+      "Layanan pendampingan dan pengembangan usaha UMKM Kalurahan Pondokrejo.",
+  },
+};
 
 const iconMap: Record<string, any> = {
   GraduationCap,

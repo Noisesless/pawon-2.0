@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { getProducts, getCategories } from "@/db/queries";
 import { getActiveProductFilterCategories } from "@/lib/categories";
 import ProductCard from "@/components/ProductCard";
@@ -5,6 +6,26 @@ import { Product, Category } from "@/types";
 import Link from "next/link";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Produk UMKM",
+  description:
+    "Jelajahi produk kuliner, makanan ringan, hasil tani, dan kerajinan UMKM warga Kalurahan Pondokrejo, Tempel, Sleman.",
+  alternates: { canonical: "/products" },
+  openGraph: {
+    type: "website",
+    title: "Produk UMKM | PAWON Pasar Warga Pondokrejo",
+    description:
+      "Belanja produk UMKM lokal warga Pondokrejo dengan pengantaran kurir kalurahan.",
+    url: "/products",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Produk UMKM | PAWON Pasar Warga Pondokrejo",
+    description:
+      "Belanja produk UMKM lokal warga Pondokrejo dengan pengantaran kurir kalurahan.",
+  },
+};
 
 interface Props {
   searchParams: Promise<{ 

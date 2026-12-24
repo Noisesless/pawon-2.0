@@ -60,10 +60,13 @@ export default function BuyerManualPage() {
                 <h4 className="font-bold text-slate-900 mb-2">B. Mengisi Data &amp; Patokan Rumah</h4>
                 <p className="text-slate-600 leading-relaxed text-sm">
                   Buka ikon keranjang di pojok kanan atas lalu tekan <strong>Checkout</strong>. Isi Nama
-                  Lengkap, Nomor WhatsApp aktif, serta{' '}
+                  Lengkap, Nomor WhatsApp aktif, pilih <strong>Padukuhan</strong>, serta tulis{' '}
                   <strong>Alamat Lengkap dan Ciri-Ciri / Patokan Rumah</strong> (misal: warna pagar, dekat
-                  masjid/gang) agar kurir cepat menemukan rumah Anda. Ongkos kirim flat desa{' '}
-                  <strong>Rp6.000</strong> per pesanan.
+                  masjid/gang). Ongkos kirim mulai <strong>Rp6.000</strong> untuk satu padukuhan dekat; pesanan
+                  lintas padukuhan atau jarak jauh menyesuaikan perhitungan jarak otomatis. Jika alamat di luar
+                  Pondokrejo, pilih <strong>Luar Kalurahan Pondokrejo (wajib GPS)</strong> lalu aktifkan titik
+                  lokasi agar ongkir dapat dihitung (sebelum koordinat aktif, ongkir tampil{' '}
+                  <strong>Menunggu GPS</strong>).
                 </p>
               </div>
               <div className="bg-slate-50 p-4 sm:p-6 rounded-2xl sm:rounded-3xl">
@@ -77,10 +80,15 @@ export default function BuyerManualPage() {
                     desa. Anda membayar tunai kepada kurir saat barang tiba.
                   </li>
                   <li>
-                    <strong>QRIS (m-Banking / E-Wallet):</strong> Setelah Anda menekan{' '}
-                    <strong>Buat Pesanan</strong>, sistem menampilkan <strong>QRIS Dinamis</strong> sesuai
-                    total belanja dan ongkir. Tombol lanjut &amp; pelacakan tetap terkunci sampai Admin
-                    mengonfirmasi pembayaran lunas, barulah pesanan diproses ke penjual dan kurir.
+                    <strong>QRIS (m-Banking / E-Wallet):</strong> Setelah menekan{' '}
+                    <strong>Buat Pesanan</strong>, sistem menampilkan <strong>QRIS Dinamis</strong> sesuai total
+                    belanja dan ongkir. Gunakan <strong>Simpan QR ke Foto</strong> (iPhone/iPad),{' '}
+                    <strong>Unduh QR</strong> (Android/komputer), atau tekan-lama gambar QR. Batas pembayaran{' '}
+                    <strong>20 menit</strong> (dengan pengingat di menit ke-10). Bila sudah transfer tetapi
+                    status belum berubah, buka halaman lacak dan tekan{' '}
+                    <strong>Saya Sudah Transfer QRIS</strong> (maksimal 3 kali, jeda 5 menit) atau{' '}
+                    <strong>Chat WA Admin (Konfirmasi Cepat)</strong>. Pesanan diproses ke penjual dan kurir
+                    setelah Admin mengonfirmasi lunas.
                   </li>
                 </ul>
               </div>
@@ -145,8 +153,11 @@ export default function BuyerManualPage() {
                   <h4 className="font-bold text-slate-900 mb-2">Riwayat Pembeli &amp; Pasang di HP</h4>
                   <p className="text-slate-600 leading-relaxed text-sm">
                     Masuk di halaman <strong>Lacak Pesanan</strong> menggunakan Nomor WhatsApp dan PIN untuk
-                    melihat seluruh riwayat transaksi. Untuk akses lebih cepat dari layar utama HP, tekan{' '}
-                    <strong>Pasang Aplikasi</strong> pada notifikasi pemasangan PWA di Chrome/Android.
+                    melihat seluruh riwayat transaksi (sesi otomatis tersimpan 14 hari setelah checkout di HP
+                    yang sama). Untuk akses cepat dari layar utama HP, tekan <strong>Pasang Aplikasi</strong>{' '}
+                    pada Android/Chrome. Di <strong>iPhone/iPad (Safari)</strong>, buka panduan{' '}
+                    <strong>Cara Pasang Aplikasi</strong> di beranda mobile lalu pilih ikon Bagikan dan{' '}
+                    <strong>Tambah ke Layar Utama</strong>.
                   </p>
                 </div>
               </div>
@@ -167,9 +178,10 @@ export default function BuyerManualPage() {
                 <h4 className="font-bold text-green-900">Konfirmasi Pesanan Diterima</h4>
               </div>
               <p className="text-green-800 leading-relaxed text-sm">
-                Setelah barang diterima dari kurir atau jasa selesai dikerjakan, tekan tombol konfirmasi pada
-                tautan WhatsApp atau halaman Lacak Pesanan agar transaksi tercatat tuntas 100% di sistem
-                Kalurahan.
+                Untuk pesanan produk, tombol <strong>Konfirmasi Pesanan Diterima</strong> aktif saat barang
+                sudah dalam pengantaran atau telah tiba dari kurir. Setelah barang diterima (atau jasa selesai
+                dikerjakan), tekan konfirmasi pada tautan WhatsApp atau halaman Lacak Pesanan agar transaksi
+                tercatat tuntas dan Anda dapat memberi rating serta ulasan.
               </p>
             </div>
           </section>

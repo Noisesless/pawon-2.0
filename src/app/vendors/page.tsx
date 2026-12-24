@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { getVendors } from "@/db/queries";
 import { Vendor } from "@/types";
 import { urlFor } from "@/lib/img";
@@ -10,6 +11,26 @@ import {
   formatDisplayTitle,
   formatDescriptionText,
 } from "@/lib/formatDisplay";
+
+export const metadata: Metadata = {
+  title: "Direktori Toko & UMKM",
+  description:
+    "Daftar lengkap lapak UMKM dan penyedia jasa warga Kalurahan Pondokrejo yang aktif melayani pesanan online.",
+  alternates: { canonical: "/vendors" },
+  openGraph: {
+    type: "website",
+    title: "Direktori Toko & UMKM | PAWON Pasar Warga Pondokrejo",
+    description:
+      "Temukan dan dukung lapak UMKM warga Kalurahan Pondokrejo.",
+    url: "/vendors",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Direktori Toko & UMKM | PAWON Pasar Warga Pondokrejo",
+    description:
+      "Temukan dan dukung lapak UMKM warga Kalurahan Pondokrejo.",
+  },
+};
 
 export default async function VendorsPage() {
   const vendors = (await getVendors()) as Vendor[];

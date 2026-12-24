@@ -76,10 +76,11 @@ export const metadata: Metadata = {
       "Marketplace digital resmi milik Kalurahan Pondokrejo, Tempel, Sleman untuk menghubungkan produk dan jasa UMKM warga langsung ke pembeli.",
     images: [
       {
-        url: "/logo-pawon.webp",
-        width: 512,
-        height: 512,
-        alt: "Logo PAWON — Pasar Warga Pondokrejo",
+        url: "/og-image.jpg",
+        width: 1200,
+        height: 630,
+        type: "image/jpeg",
+        alt: "PAWON Pasar Warga Pondokrejo - Marketplace UMKM Kalurahan",
       },
     ],
   },
@@ -88,7 +89,7 @@ export const metadata: Metadata = {
     title: "PAWON — Pasar Warga Pondokrejo",
     description:
       "Marketplace digital resmi milik Kalurahan Pondokrejo untuk produk dan jasa UMKM warga.",
-    images: ["/logo-pawon.webp"],
+    images: ["/og-image.jpg"],
   },
   icons: {
     icon: [

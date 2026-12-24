@@ -1,9 +1,30 @@
+import type { Metadata } from "next";
 import { getServices, getCategories } from "@/db/queries";
 import { getActiveServiceFilterCategories } from "@/lib/categories";
 import ServiceCard from "@/components/ServiceCard";
 import { Service, Category } from "@/types";
 import Link from "next/link";
 import { Briefcase } from "lucide-react";
+
+export const metadata: Metadata = {
+  title: "Layanan Jasa Warga",
+  description:
+    "Temukan jasa servis, instalasi, bengkel, dan layanan profesional warga Kalurahan Pondokrejo, Tempel, Sleman.",
+  alternates: { canonical: "/services" },
+  openGraph: {
+    type: "website",
+    title: "Layanan Jasa Warga | PAWON Pasar Warga Pondokrejo",
+    description:
+      "Pesan layanan jasa terpercaya langsung dari warga Kalurahan Pondokrejo.",
+    url: "/services",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Layanan Jasa Warga | PAWON Pasar Warga Pondokrejo",
+    description:
+      "Pesan layanan jasa terpercaya langsung dari warga Kalurahan Pondokrejo.",
+  },
+};
 
 interface Props {
   searchParams: Promise<{ 

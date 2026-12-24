@@ -59,6 +59,8 @@ export default function CourierManualPage() {
                     <strong>selama 14 hari</strong> di HP atau aplikasi PWA Anda. Aktifkan saklar{' '}
                     <strong>Status Saya</strong> lalu tekan <strong>Simpan Status</strong> untuk masuk giliran
                     antrean order otomatis (<em>Round-Robin</em>). Matikan saklar saat sedang istirahat.
+                    Pastikan data <strong>padukuhan dan titik lokasi</strong> Anda sudah dilengkapi oleh Admin
+                    agar prioritas antrean zona dekat (1,5 km) berjalan maksimal.
                   </p>
                 </div>
               </div>
@@ -86,9 +88,12 @@ export default function CourierManualPage() {
                         Alamat Penjemputan Penjual, Nomor WhatsApp Penjual, tautan Google Maps Lapak, serta
                         Alamat &amp; Patokan Rumah Pembeli
                       </strong>
-                      . Tekan <strong>&quot;Terima Order&quot;</strong> (atau tolak jika berhalangan). Setelah
-                      diterima, nama, foto, jenis kendaraan, dan plat nomor Anda otomatis tampil di halaman Lacak
-                      Pembeli &amp; Penjual.
+                      . Jika pesan mencantumkan <strong>Belum pakai GPS</strong>, periksa alamat teks pembeli dan
+                      konfirmasi ke Admin bila lokasi berada di luar Pondokrejo. Tekan{' '}
+                      <strong>&quot;Terima Order&quot;</strong> (atau tolak jika berhalangan). Konfirmasi di
+                      portal tampil langsung di dalam aplikasi agar lancar di HP maupun PWA. Setelah diterima,
+                      nama, foto, jenis kendaraan, dan plat nomor Anda tampil di halaman Lacak Pembeli &amp;
+                      Penjual.
                     </p>
                   </div>
                   <div>
@@ -137,7 +142,8 @@ export default function CourierManualPage() {
                   <ul className="list-disc ml-5 text-slate-600 leading-relaxed text-sm space-y-1.5">
                     <li>
                       <strong>Pesanan COD:</strong> Tagihkan tunai sesuai nominal{' '}
-                      <strong>Total Pembayaran</strong> (harga barang + ongkir Rp6.000) kepada pembeli.
+                      <strong>Total Pembayaran</strong> (harga barang + ongkir pada pesanan tersebut) kepada
+                      pembeli.
                     </li>
                     <li>
                       <strong>Pesanan QRIS:</strong> Pembeli <strong>tidak perlu ditagih tunai</strong> karena
@@ -175,8 +181,10 @@ export default function CourierManualPage() {
                     menghitung selisihnya.
                   </li>
                   <li>
-                    <strong>Rincian Ongkir Rp6.000:</strong> <strong>Rp4.000</strong> menjadi upah kurir dan{' '}
-                    <strong>Rp2.000</strong> masuk kas Kalurahan.
+                    <strong>Rincian Ongkir Dasar Rp6.000:</strong> Untuk satu padukuhan dekat,{' '}
+                    <strong>Rp4.000</strong> menjadi upah kurir dan <strong>Rp2.000</strong> masuk kas Kalurahan.
+                    Jika pesanan melibatkan lebih dari satu padukuhan atau jarak jauh melewati batas gratis,
+                    kelebihan ongkir menyesuaikan hitungan otomatis sistem.
                   </li>
                   <li>
                     <strong>Tutup Buku 16:00 WIB &amp; Batas 48 Jam:</strong> Setiap pukul{' '}

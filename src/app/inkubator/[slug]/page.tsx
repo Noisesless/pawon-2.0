@@ -39,9 +39,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     alternates: { canonical: `/inkubator/${slug}` },
     openGraph: {
       type: "website",
-      title: `${service.title} — Inkubator UMKM PAWON`,
+      title: `${service.title} - Inkubator UMKM PAWON`,
       description,
       url: `/inkubator/${slug}`,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${service.title} - Inkubator UMKM PAWON`,
+      description,
     },
   };
 }

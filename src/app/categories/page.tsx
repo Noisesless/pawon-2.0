@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { getCategories } from "@/db/queries";
 import { getActiveStorefrontCategories, getCategoryStorefrontHref } from "@/lib/categories";
 import { Category } from "@/types";
@@ -6,6 +7,26 @@ import Image from "next/image";
 import Link from "next/link";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Kategori Produk & Jasa",
+  description:
+    "Pilih kategori produk UMKM dan layanan jasa warga di Pasar Warga Pondokrejo (PAWON).",
+  alternates: { canonical: "/categories" },
+  openGraph: {
+    type: "website",
+    title: "Kategori Produk & Jasa | PAWON Pasar Warga Pondokrejo",
+    description:
+      "Katalog kategori lengkap produk UMKM dan jasa warga Pondokrejo.",
+    url: "/categories",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Kategori Produk & Jasa | PAWON Pasar Warga Pondokrejo",
+    description:
+      "Katalog kategori lengkap produk UMKM dan jasa warga Pondokrejo.",
+  },
+};
 
 export default async function CategoriesPage() {
   const categories = (await getCategories()) as Category[];

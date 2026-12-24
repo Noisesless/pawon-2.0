@@ -18,6 +18,7 @@ import {
   Search,
   Download,
   Star,
+  AlertTriangle,
 } from 'lucide-react'
 import {
   saveVendor,
@@ -38,6 +39,9 @@ interface AdminPartnersTabProps {
   couriers: any[]
   customers: any[]
   onRefresh: () => Promise<void>
+  incompleteTotal?: number
+  onOpenIncompleteModal?: () => void
+  focusPartner?: { subTab: 'vendors' | 'couriers'; name: string; seq: number } | null
 }
 
 export default function AdminPartnersTab({
@@ -45,6 +49,9 @@ export default function AdminPartnersTab({
   couriers,
   customers,
   onRefresh,
+  incompleteTotal = 0,
+  onOpenIncompleteModal,
+  focusPartner,
 }: AdminPartnersTabProps) {
   const [subTab, setSubTab] = useState<'vendors' | 'couriers' | 'customers' | 'reviews'>('vendors')
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -55,6 +62,12 @@ export default function AdminPartnersTab({
   const [courierModalError, setCourierModalError] = useState<string | null>(null)
   const [customerModal, setCustomerModal] = useState<any | null>(null)
   const [partnerSearch, setPartnerSearch] = useState('')
+
+  useEffect(() => {
+    if (!focusPartner) return
+    setSubTab(focusPartner.subTab)
+    setPartnerSearch(focusPartner.name)
+  }, [focusPartner])
 
   // Ulasan dibaca per halaman dari server agar tidak lagi terpotong diam-diam
   // pada 100 baris teratas.
@@ -159,6 +172,7 @@ export default function AdminPartnersTab({
       phone: vendor.phone,
       pin: vendor.pin || '123456',
       address: vendor.address || '',
+      dusun: vendor.dusun || '',
       description: vendor.description || '',
       businessType: vendor.businessType || 'product',
       isOpen: field === 'isOpen' ? !vendor.isOpen : Boolean(vendor.isOpen),
@@ -214,6 +228,24 @@ export default function AdminPartnersTab({
 
   return (
     <div className="space-y-6">
+      {incompleteTotal > 0 && onOpenIncompleteModal && (
+        <div className="bg-amber-50 border border-amber-200 p-3.5 sm:p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5 sm:mt-0" />
+            <p className="text-xs font-bold text-amber-900 leading-relaxed">
+              {incompleteTotal} kurir atau toko belum lengkap data padukuhan, alamat, atau titik GPS.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenIncompleteModal}
+            className="w-full sm:w-auto px-3.5 py-2 rounded-xl bg-amber-600 text-white text-xs font-black hover:bg-amber-700 transition-colors shrink-0 min-h-[36px]"
+          >
+            Lihat Daftar
+          </button>
+        </div>
+      )}
+
       {/* Sub-navigation + Add button */}
       <div className="bg-[var(--vibe-surface)] p-3.5 sm:p-4 rounded-2xl border border-[var(--vibe-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap sm:pb-0">

@@ -1,7 +1,28 @@
+import type { Metadata } from "next";
 import { getArticles } from "@/db/queries";
 import { Article } from "@/types";
 import ArticleCard from "@/components/ArticleCard";
 import { Info } from "lucide-react";
+
+export const metadata: Metadata = {
+  title: "Kabar Kalurahan",
+  description:
+    "Berita, pengumuman, dan informasi kegiatan ekonomi warga dari Kalurahan Pondokrejo, Tempel, Sleman.",
+  alternates: { canonical: "/info" },
+  openGraph: {
+    type: "website",
+    title: "Kabar Kalurahan | PAWON Pasar Warga Pondokrejo",
+    description:
+      "Informasi dan kabar terbaru seputar UMKM serta Kalurahan Pondokrejo.",
+    url: "/info",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Kabar Kalurahan | PAWON Pasar Warga Pondokrejo",
+    description:
+      "Informasi dan kabar terbaru seputar UMKM serta Kalurahan Pondokrejo.",
+  },
+};
 
 export default async function InfoPage() {
   const articles = (await getArticles()) as Article[];
