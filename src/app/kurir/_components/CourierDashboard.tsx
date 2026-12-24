@@ -65,12 +65,22 @@ export default function CourierDashboard({ initialData, onLogout }: Props) {
     return () => document.removeEventListener('visibilitychange', refresh)
   }, [])
 
+  const readSessionToken = () => {
+    try {
+      const raw = localStorage.getItem('pawon_courier_session')
+      return raw ? JSON.parse(raw)?.token || undefined : undefined
+    } catch {
+      return undefined
+    }
+  }
+
   const fetchOrders = async () => {
     setLoading(true)
+    const token = readSessionToken()
     const [ordRes, finRes, histRes] = await Promise.all([
-      getCourierOrders(initialData._id),
-      getCourierFinanceSummary(initialData._id),
-      getCourierDailyHistory(initialData._id),
+      getCourierOrders(initialData._id, token),
+      getCourierFinanceSummary(initialData._id, token),
+      getCourierDailyHistory(initialData._id, Date.now(), token),
     ])
     if (ordRes.success) setOrders(ordRes.data)
     if (finRes.success) setFinance(finRes.data)
@@ -80,10 +90,16 @@ export default function CourierDashboard({ initialData, onLogout }: Props) {
 
   const handleStatusUpdate = async () => {
     setUpdating(true)
-    const res = await updateCourierStatus(initialData._id, { isActive, statusMessage })
+    const res = await updateCourierStatus(
+      initialData._id,
+      { isActive, statusMessage },
+      readSessionToken()
+    )
     if (res.success) {
       setSuccess(true)
       setTimeout(() => setSuccess(false), 3000)
+    } else {
+      alert(res.error || 'Gagal memperbarui status kurir.')
     }
     setUpdating(false)
   }

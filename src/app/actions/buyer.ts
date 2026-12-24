@@ -69,9 +69,15 @@ export async function verifyBuyerSession(phone: string, sessionToken: string) {
   return { valid }
 }
 
-export async function getBuyerOrders(phone: string) {
+export async function getBuyerOrders(phone: string, sessionToken?: string) {
   try {
     const variants = getPhoneLookupVariants(phone)
+    const authorized =
+      Boolean(sessionToken) &&
+      variants.some((v) => verifyPortalSessionToken(sessionToken, 'buyer', v))
+    if (!authorized) {
+      return { success: false, error: 'Sesi pembeli tidak valid. Silakan login kembali.' }
+    }
     const { getBuyerOrdersByPhone } = await import('@/db/queries')
     const orders = await getBuyerOrdersByPhone(variants)
     return { success: true, data: orders }
@@ -81,8 +87,20 @@ export async function getBuyerOrders(phone: string) {
   }
 }
 
-export async function changeBuyerPin(phone: string, oldPin: string, newPin: string) {
+export async function changeBuyerPin(
+  phone: string,
+  oldPin: string,
+  newPin: string,
+  sessionToken?: string
+) {
   try {
+    const variants = getPhoneLookupVariants(phone)
+    const authorized =
+      Boolean(sessionToken) &&
+      variants.some((v) => verifyPortalSessionToken(sessionToken, 'buyer', v))
+    if (!authorized) {
+      return { success: false, error: 'Sesi pembeli tidak valid. Silakan login kembali.' }
+    }
     const customer = await findCustomerByExactPhone(phone)
 
     if (!customer) {

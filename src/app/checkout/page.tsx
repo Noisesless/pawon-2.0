@@ -61,8 +61,15 @@ export default function CheckoutPage() {
   // Load existing profile & dynamic QRIS / operating status
   useEffect(() => {
     const savedId = localStorage.getItem('pawon-customerId')
-    if (savedId) {
-      getCustomerById(savedId).then((res) => {
+    let buyerToken: string | undefined
+    try {
+      const rawSession = localStorage.getItem('pawon_buyer_session')
+      if (rawSession) buyerToken = JSON.parse(rawSession)?.token || undefined
+    } catch {
+      buyerToken = undefined
+    }
+    if (savedId && buyerToken) {
+      getCustomerById(savedId, buyerToken).then((res) => {
         if (res.success && res.data) {
           const customer = res.data
           setFormData((prev) => ({

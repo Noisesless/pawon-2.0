@@ -21,6 +21,13 @@ function cleanId(id: string): string {
   return id.replace(/^drafts\./, '')
 }
 
+function requireCourierToken(courierId: string, sessionToken?: string): string | null {
+  const cleanCourierId = cleanId(courierId)
+  if (!cleanCourierId || !sessionToken) return null
+  if (!verifyPortalSessionToken(sessionToken, 'courier', cleanCourierId)) return null
+  return cleanCourierId
+}
+
 /**
  * Mencari kurir berdasarkan nomor WhatsApp (08 / 628 / +628) dan PIN untuk login portal.
  */
@@ -96,11 +103,16 @@ export async function resumeCourierSession(courierId: string, sessionToken: stri
  */
 export async function updateCourierStatus(
   courierId: string,
-  data: { isActive: boolean; statusMessage?: string }
+  data: { isActive: boolean; statusMessage?: string },
+  sessionToken?: string
 ) {
+  const cleanCourierId = requireCourierToken(courierId, sessionToken)
+  if (!cleanCourierId) {
+    return { success: false, error: 'Sesi kurir tidak valid. Silakan login kembali.' }
+  }
   try {
     const repo = await import('@/db/portalRepository')
-    await repo.updateCourierPortalStatus(cleanId(courierId), {
+    await repo.updateCourierPortalStatus(cleanCourierId, {
       isActive: data.isActive,
       statusMessage: data.statusMessage,
     })
@@ -115,11 +127,16 @@ export async function updateCourierStatus(
  * Mengambil daftar pesanan aktif yang ditugaskan ke kurir ini
  */
 export async function getCourierOrders(
-  courierId: string
+  courierId: string,
+  sessionToken?: string
 ): Promise<{ success: true; data: PortalCourierOrder[] } | { success: false; error: string }> {
+  const cleanCourierId = requireCourierToken(courierId, sessionToken)
+  if (!cleanCourierId) {
+    return { success: false, error: 'Sesi kurir tidak valid. Silakan login kembali.' }
+  }
   try {
     const repo = await import('@/db/portalRepository')
-    const orders = await repo.fetchCourierPortalOrders(cleanId(courierId))
+    const orders = await repo.fetchCourierPortalOrders(cleanCourierId)
     return { success: true, data: orders }
   } catch (error) {
     console.error('Fetch courier orders failed:', error)
@@ -130,12 +147,16 @@ export async function getCourierOrders(
 /**
  * Mengambil ringkasan kas awal, upah, dan kewajiban setoran/refill jam 16.00 untuk kurir login
  */
-export async function getCourierFinanceSummary(courierId: string) {
+export async function getCourierFinanceSummary(courierId: string, sessionToken?: string) {
+  const cleanCourierId = requireCourierToken(courierId, sessionToken)
+  if (!cleanCourierId) {
+    return { success: false, error: 'Sesi kurir tidak valid. Silakan login kembali.' }
+  }
   try {
     const repo = await import('@/db/portalRepository')
     const [rawSettings, finance] = await Promise.all([
       getAppSettings(),
-      repo.fetchCourierFinanceData(cleanId(courierId)),
+      repo.fetchCourierFinanceData(cleanCourierId),
     ])
 
     const finConfig = resolveFinanceConfig(rawSettings)
@@ -179,7 +200,15 @@ export async function getCourierFinanceSummary(courierId: string) {
 /**
  * Mengambil histori transaksi harian (selesai & batal hari ini WIB) khusus untuk kurir login.
  */
-export async function getCourierDailyHistory(courierId: string, nowMs = Date.now()) {
+export async function getCourierDailyHistory(
+  courierId: string,
+  nowMs = Date.now(),
+  sessionToken?: string
+) {
+  const cleanCourierId = requireCourierToken(courierId, sessionToken)
+  if (!cleanCourierId) {
+    return { success: false, error: 'Sesi kurir tidak valid. Silakan login kembali.' }
+  }
   try {
     const wibDateKey = getWibParts(nowMs).dateKey
     const startOfDayIso = wibDateHourToIso(wibDateKey, 0)
@@ -187,7 +216,7 @@ export async function getCourierDailyHistory(courierId: string, nowMs = Date.now
     const repo = await import('@/db/portalRepository')
     const [rawSettings, rawOrders] = await Promise.all([
       getAppSettings(),
-      repo.fetchCourierTodayOrders(cleanId(courierId), startOfDayIso),
+      repo.fetchCourierTodayOrders(cleanCourierId, startOfDayIso),
     ])
 
     const finConfig = resolveFinanceConfig(rawSettings)

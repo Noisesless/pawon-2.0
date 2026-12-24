@@ -1258,10 +1258,14 @@ describe('Factual E2E Simulation: Admin Center, Dynamic QRIS, Courier Sync & Wha
     expect(waOutbox.some((m) => m.target === '6281199988877' && m.message.includes('Kang Joko'))).toBe(true)
 
     // When courier-resting toggles off in Courier Portal, both isActive and status become inactive
-    await updateCourierStatus('courier-resting', {
-      isActive: false,
-      statusMessage: 'Sedang istirahat makan siang',
-    })
+    await updateCourierStatus(
+      'courier-resting',
+      {
+        isActive: false,
+        statusMessage: 'Sedang istirahat makan siang',
+      },
+      createPortalSessionToken('courier', 'courier-resting')
+    )
     expect(mockDb.get('courier-resting').isActive).toBe(false)
     expect(mockDb.get('courier-resting').status).toBe('inactive')
   })
@@ -1280,7 +1284,11 @@ describe('Factual E2E Simulation: Admin Center, Dynamic QRIS, Courier Sync & Wha
       qrisNmid: 'ID1026574925990',
       qrisStaticPayload: DEFAULT_PAWON_STATIC_QRIS,
     })
-    await updateCourierStatus('courier-resting', { isActive: false })
+    await updateCourierStatus(
+      'courier-resting',
+      { isActive: false },
+      createPortalSessionToken('courier', 'courier-resting')
+    )
 
     // 2. Buyer checks out with QRIS (Rp 18.000 + Rp 5.000 ongkir = Rp 23.000)
     const checkoutRes = await createOrder(
@@ -1864,7 +1872,11 @@ describe('Factual E2E Simulation: Admin Center, Dynamic QRIS, Courier Sync & Wha
     expect(vHist.summary?.cancelledCount).toBe(1)
     expect(vHist.summary?.totalRevenue).toBe(36000)
 
-    const cHist = await getCourierDailyHistory('901', nowRef)
+    const cHist = await getCourierDailyHistory(
+      '901',
+      nowRef,
+      createPortalSessionToken('courier', '901')
+    )
     expect(cHist.success).toBe(true)
     expect(cHist.data).toHaveLength(2)
     const doneRow = cHist.data!.find((r: any) => r.orderNumber === 'ORD-HIST1')

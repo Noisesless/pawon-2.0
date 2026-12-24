@@ -39,7 +39,7 @@ export default function MobileTrackLandingPage() {
         if (res.valid && saved.phone) {
           setIsAuthenticated(true)
           setBuyerInfo({ phone: saved.phone, name: saved.name || 'Warga' })
-          loadOrders(saved.phone)
+          loadOrders(saved.phone, saved.token)
         } else {
           localStorage.removeItem('pawon_buyer_session')
         }
@@ -49,9 +49,18 @@ export default function MobileTrackLandingPage() {
     }
   }, [])
 
-  const loadOrders = async (phone: string) => {
+  const readBuyerToken = () => {
+    try {
+      const raw = localStorage.getItem('pawon_buyer_session')
+      return raw ? JSON.parse(raw)?.token || undefined : undefined
+    } catch {
+      return undefined
+    }
+  }
+
+  const loadOrders = async (phone: string, token?: string) => {
     setLoadingOrders(true)
-    const res = await getBuyerOrders(phone)
+    const res = await getBuyerOrders(phone, token ?? readBuyerToken())
     if (res.success && res.data) {
       setOrders(res.data)
     }
@@ -75,7 +84,7 @@ export default function MobileTrackLandingPage() {
       }
       setIsAuthenticated(true)
       setBuyerInfo({ phone: res.data.phone, name: res.data.name })
-      loadOrders(res.data.phone)
+      loadOrders(res.data.phone, res.sessionToken)
     } else {
       setErrorLogin(res.error || 'Login gagal.')
     }
@@ -103,7 +112,7 @@ export default function MobileTrackLandingPage() {
     setPinError('')
     setPinSuccess('')
 
-    const res = await changeBuyerPin(buyerInfo.phone, oldPin, newPin)
+    const res = await changeBuyerPin(buyerInfo.phone, oldPin, newPin, readBuyerToken())
     if (res.success) {
       setPinSuccess('PIN berhasil diubah!')
       setOldPin('')

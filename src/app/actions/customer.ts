@@ -4,6 +4,7 @@ import {
   upsertCustomer,
   getCustomerById as fetchCustomerById,
 } from '@/db/orderRepository'
+import { getPhoneLookupVariants, verifyPortalSessionToken } from '@/lib/actionToken'
 
 export async function getOrCreateCustomer(formData: { name: string; phone: string; address: string }) {
   try {
@@ -20,9 +21,21 @@ export async function getOrCreateCustomer(formData: { name: string; phone: strin
   }
 }
 
-export async function getCustomerById(id: string) {
+export async function getCustomerById(id: string, sessionToken?: string) {
   try {
+    if (!sessionToken) {
+      return { success: false, error: 'Sesi pembeli belum aktif.' }
+    }
     const customer = await fetchCustomerById(id)
+    if (!customer) {
+      return { success: false, error: 'Data profil tidak ditemukan.' }
+    }
+    const authorized = getPhoneLookupVariants(customer.phone).some((variant) =>
+      verifyPortalSessionToken(sessionToken, 'buyer', variant)
+    )
+    if (!authorized) {
+      return { success: false, error: 'Akses profil ditolak.' }
+    }
     return { success: true, data: customer }
   } catch (error) {
     console.error('Fetch customer failed:', error)
