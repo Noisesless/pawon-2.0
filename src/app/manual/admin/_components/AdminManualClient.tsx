@@ -16,6 +16,8 @@ import {
   Activity,
   Lock,
   Loader2,
+  Store,
+  BellRing,
 } from 'lucide-react'
 import { verifyAdminSession } from '@/app/actions/admin'
 
@@ -158,6 +160,85 @@ export default function AdminManualClient() {
               <span className="w-8 h-8 rounded-full bg-green-600 text-white flex items-center justify-center text-sm shrink-0">
                 2
               </span>
+              Alur Pembelian dari Awal sampai Selesai (Termasuk Banyak Toko)
+            </h2>
+            <div className="grid gap-4 pl-0 sm:pl-11">
+              <div className="bg-slate-800/50 p-4 sm:p-6 rounded-2xl sm:rounded-3xl flex items-start gap-3 sm:gap-4">
+                <Store className="w-6 h-6 text-slate-400 shrink-0 mt-1" />
+                <div className="space-y-3 text-slate-300 leading-relaxed text-sm">
+                  <p className="font-bold text-white">
+                    Ringkasan perjalanan 1 pesanan supaya Admin tidak salah menindak:
+                  </p>
+                  <ul className="list-disc ml-5 space-y-2">
+                    <li>
+                      <strong>1. Pembeli pesan (1 toko atau gabungan banyak toko):</strong> Secara sistem bebas
+                      jumlah toko dalam 1 pesanan, tetapi untuk makanan paling nyaman <strong>2–3 toko</strong>{' '}
+                      agar tetap cepat dan hangat. Ongkir dihitung per padukuhan berbeda (standar{' '}
+                      <code>Rp6.000</code>, berhenti di batas maksimal default <code>Rp20.000</code> mulai 4
+                      padukuhan berbeda) ditambah jarak bila jauh atau di luar Pondokrejo. Beberapa toko di 1
+                      padukuhan yang sama tetap dihitung 1 ongkir.
+                    </li>
+                    <li>
+                      <strong>2. Pembayaran COD vs QRIS:</strong> Pesanan <strong>COD</strong> langsung masuk ke
+                      penjual dan antrean kurir. Pesanan <strong>QRIS</strong> menunggu Admin memeriksa uang
+                      masuk dulu, baru diteruskan ke penjual dan kurir.
+                    </li>
+                    <li>
+                      <strong>3. Penjual menerima pesan sesuai tokonya sendiri:</strong> Tiap toko mendapat 1
+                      pesan WhatsApp yang hanya berisi barang milik tokonya (termasuk bila 1 pemilik punya 2 toko
+                      dengan nomor WA yang sama, tetap masuk 2 pesan berbeda).
+                    </li>
+                    <li>
+                      <strong>4. Tombol Siap &amp; Batal hanya berlaku untuk toko itu:</strong> Bila 1 toko
+                      kehabisan stok atau tutup, toko tersebut cukup menekan <strong>Batalkan</strong> dan mengisi
+                      alasan singkat. <strong>Barang dari toko lain tetap jalan dan tidak ikut batal.</strong>{' '}
+                      Pembatalan oleh penjual otomatis tertutup begitu kurir sudah mengambil barang dan mulai
+                      mengantar.
+                    </li>
+                    <li>
+                      <strong>5. Kapan kurir disuruh jalan menjemput?</strong> Pada pesanan gabungan, jika 1 toko
+                      sudah klik siap sementara toko lain belum, sistem menunggu dulu agar pesan WhatsApp tidak
+                      menumpuk. Begitu semua toko aktif sudah siap (atau toko terakhir yang belum siap membatalkan
+                      barangnya), kurir otomatis mendapat pesan untuk mengambil barang yang tersisa.
+                    </li>
+                    <li>
+                      <strong>6. Jika semua toko batal:</strong> Pesanan ikut batal penuh. Kalau{' '}
+                      <strong>QRIS sudah dibayar</strong>, nominal pengembalian dana otomatis masuk daftar
+                      refund Admin. Kalau <strong>COD atau QRIS belum dibayar</strong>, tidak ada pesan
+                      pengembalian dana ke pembeli.
+                    </li>
+                    <li>
+                      <strong>7. Kurir menerima tugas &amp; mengantar:</strong> Selama kurir belum menekan{' '}
+                      <strong>Terima</strong>, nomor WA kurir belum tampil di halaman pembeli agar pembeli tidak
+                      salah menghubungi kurir yang mungkin masih berganti. Setelah barang diserahkan, pembeli
+                      menekan selesai di halaman lacak (atau selesai otomatis sesuai batas jam).
+                    </li>
+                    <li>
+                      <strong>8. Jika ada toko lama tidak merespons:</strong> Pada pesanan gabungan, jika ada
+                      toko yang sudah siap lalu toko lain diam melewati batas waktu otomatis (48 jam), sistem hanya
+                      membatalkan barang milik toko yang diam; barang toko yang sudah siap tetap dilanjutkan.
+                    </li>
+                  </ul>
+                </div>
+              </div>
+              <div className="bg-slate-800/40 p-4 sm:p-5 rounded-2xl sm:rounded-3xl flex items-start gap-3">
+                <ClipboardList className="w-5 h-5 text-slate-400 shrink-0 mt-0.5" />
+                <p className="text-slate-300 leading-relaxed text-sm">
+                  <strong>Catatan saat Admin mengaktifkan kembali pesanan batal:</strong> Jika suatu pesanan
+                  sempat batal lalu Admin mengubah statusnya menjadi aktif lagi dari tab{' '}
+                  <strong>Pesanan</strong>, tulisan alasan batal lama otomatis dibersihkan supaya tidak
+                  membingungkan.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          {/* Section 3 */}
+          <section>
+            <h2 className="text-lg sm:text-2xl font-black text-white mb-4 sm:mb-6 flex items-center gap-3">
+              <span className="w-8 h-8 rounded-full bg-green-600 text-white flex items-center justify-center text-sm shrink-0">
+                3
+              </span>
               Verifikasi QRIS, Klaim Transfer &amp; Refund
             </h2>
             <div className="grid gap-4 pl-0 sm:pl-11">
@@ -182,16 +263,23 @@ export default function AdminManualClient() {
                     multi-toko, nominal refund dihitung otomatis dan bisa ditandai selesai refund meski pesanan
                     utama tetap berjalan atau sudah selesai.
                   </li>
+                  <li>
+                    <strong>Tombol Chat WA di Halaman Pembeli:</strong> Selama pesanan QRIS{' '}
+                    <strong>belum lunas</strong>, tombol konfirmasi di halaman lacak mengarah ke{' '}
+                    <strong>WA Admin 2</strong>. Untuk pesanan COD, QRIS yang sudah lunas, pesanan batal, atau
+                    tanya pengembalian dana, halaman lacak menampilkan tombol{' '}
+                    <strong>Chat Admin PAWON</strong> yang mengarah ke <strong>WA Admin utama</strong>.
+                  </li>
                 </ul>
               </div>
             </div>
           </section>
 
-          {/* Section 3 */}
+          {/* Section 4 */}
           <section>
             <h2 className="text-lg sm:text-2xl font-black text-white mb-4 sm:mb-6 flex items-center gap-3">
               <span className="w-8 h-8 rounded-full bg-green-600 text-white flex items-center justify-center text-sm shrink-0">
-                3
+                4
               </span>
               Penugasan Kurir, Padukuhan &amp; Ongkir Jarak
             </h2>
@@ -229,11 +317,49 @@ export default function AdminManualClient() {
             </div>
           </section>
 
-          {/* Section 4 */}
+          {/* Section 5 */}
           <section>
             <h2 className="text-lg sm:text-2xl font-black text-white mb-4 sm:mb-6 flex items-center gap-3">
               <span className="w-8 h-8 rounded-full bg-green-600 text-white flex items-center justify-center text-sm shrink-0">
-                4
+                5
+              </span>
+              Notifikasi Suara &amp; Notifikasi HP
+            </h2>
+            <div className="grid gap-4 pl-0 sm:pl-11">
+              <div className="bg-slate-800/50 p-4 sm:p-6 rounded-2xl sm:rounded-3xl flex items-start gap-3 sm:gap-4">
+                <BellRing className="w-6 h-6 text-slate-400 shrink-0 mt-1" />
+                <ul className="list-disc ml-5 text-slate-300 leading-relaxed text-sm space-y-2">
+                  <li>
+                    <strong>Suara Notif (halaman terbuka):</strong> Tersedia di bagian atas Panel Admin, Portal
+                    Penjual (<code>/lapak</code>), Portal Kurir (<code>/kurir</code>), dan halaman lacak
+                    pembeli. Klik sekali untuk menyalakan bunyi pendek saat ada pesanan atau tugas baru masuk.
+                  </li>
+                  <li>
+                    <strong>Notif HP (layar mati / aplikasi ditutup):</strong> Klik tombol{' '}
+                    <strong>Notif HP</strong> lalu pilih Izinkan di browser supaya pemberitahuan tetap masuk
+                    meski HP sedang dikantongi.
+                  </li>
+                  <li>
+                    <strong>Khusus iPhone / iPad:</strong> Pembeli, penjual, kurir, maupun admin harus membuka
+                    PAWON di Safari lalu memilih <strong>Bagikan &rarr; Tambah ke Layar Utama</strong> dulu agar
+                    tombol Notif HP muncul. Bila belum dipasang, tombol kecil <strong>iOS</strong> akan tampil
+                    sebagai pengingat singkat.
+                  </li>
+                  <li>
+                    <strong>Muat ulang otomatis:</strong> Daftar pesanan di Portal Penjual dan Kurir memperbarui
+                    diri sendiri tiap <strong>20 detik</strong>, dan Panel Admin tiap <strong>30 detik</strong>,
+                    tanpa menghabiskan kuota WhatsApp.
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </section>
+
+          {/* Section 6 */}
+          <section>
+            <h2 className="text-lg sm:text-2xl font-black text-white mb-4 sm:mb-6 flex items-center gap-3">
+              <span className="w-8 h-8 rounded-full bg-green-600 text-white flex items-center justify-center text-sm shrink-0">
+                6
               </span>
               Tutup Buku Kurir 16:00 WIB &amp; Keamanan
             </h2>
