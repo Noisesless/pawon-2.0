@@ -18,7 +18,10 @@ import {
   getStatusLabelId,
   WaItemSummary,
 } from '@/lib/whatsapp'
-import { notifyVendorsGrouped } from '@/lib/orderNotifications'
+import {
+  notifyVendorsGrouped,
+  notifyCourierOrderReadyAfterPartialCancel,
+} from '@/lib/orderNotifications'
 import { getAppSettings } from '@/db/queries'
 import { db } from '@/db'
 import { products, vendors as vendorsTable } from '@/db/schema'
@@ -799,7 +802,11 @@ export async function updateOrderStatus(
               (cancelRes.shippingRefund ?? 0) > 0
                 ? ` (termasuk selisih ongkir ${rupiah(cancelRes.shippingRefund!)})`
                 : ''
-            }.\nTotal pesanan baru: ${rupiah(cancelRes.newTotalAmount!)}`
+            }.\nTotal pesanan baru: ${rupiah(cancelRes.newTotalAmount!)}${
+              cancelRes.promotedToShipped
+                ? '\n\nBarang tersisa dari toko lain sudah siap diambil kurir.'
+                : ''
+            }`
 
         await sendWhatsAppNotification(
           cancelRes.customerPhone || order.customerPhone,
@@ -815,12 +822,27 @@ export async function updateOrderStatus(
         )
 
         if (cancelRes.courierPhone) {
-          await sendWhatsAppNotification(
-            cancelRes.courierPhone,
-            cancelRes.allCancelled
-              ? `*PAWON PONDOKREJO - PESANAN DIBATALKAN*\n--------------------------------\nNo. Pesanan : ${orderNumber}\n\nPesanan atas nama ${cancelRes.customerName || order.customerName} dibatalkan penjual dan pengantaran tidak perlu dilanjutkan.`
-              : `*PAWON PONDOKREJO - Penjual Membatalkan Sebagian Pesanan*\nPesanan ${orderNumber} berkurang ${cancelRes.cancelledCount} item atas permintaan penjual.\nSilakan sesuaikan jumlah barang saat jemput.`
-          )
+          if (cancelRes.allCancelled) {
+            await sendWhatsAppNotification(
+              cancelRes.courierPhone,
+              `*PAWON PONDOKREJO - PESANAN DIBATALKAN*\n--------------------------------\nNo. Pesanan : ${orderNumber}\n\nPesanan atas nama ${cancelRes.customerName || order.customerName} dibatalkan penjual dan pengantaran tidak perlu dilanjutkan.`
+            )
+          } else if (cancelRes.promotedToShipped) {
+            const freshOrder = await fetchLifecycleOrder(orderNumber)
+            if (freshOrder) {
+              await notifyCourierOrderReadyAfterPartialCancel({
+                baseUrl,
+                order: freshOrder,
+                cancelledCount: cancelRes.cancelledCount ?? 0,
+                reason: cleanCancelReason,
+              })
+            }
+          } else {
+            await sendWhatsAppNotification(
+              cancelRes.courierPhone,
+              `*PAWON PONDOKREJO - Penjual Membatalkan Sebagian Pesanan*\nPesanan ${orderNumber} berkurang ${cancelRes.cancelledCount} item atas permintaan penjual.\nSilakan sesuaikan jumlah barang saat jemput.`
+            )
+          }
         }
 
         if (cancelRes.wasPaidQris) {
@@ -883,23 +905,25 @@ export async function updateOrderStatus(
         if (!readyRes.ok) {
           return { success: false, error: readyRes.error || 'Gagal menandai kesiapan barang.' }
         }
-        if ((readyRes.markedCount ?? 0) === 0) {
+        if ((readyRes.markedCount ?? 0) === 0 && !readyRes.alreadyReady) {
           return {
             success: false,
             error: 'Tidak ada item aktif milik toko Anda yang dapat ditandai siap.',
           }
         }
-        const { logActivity } = await import('@/lib/activityLogger')
-        await logActivity({
-          actorRole: 'vendor',
-          actorId: targetVendorId,
-          actorName: `Vendor #${targetVendorId}`,
-          action: 'order.vendor_ready',
-          entityType: 'order',
-          entityId: orderNumber,
-          summary: `Penjual #${targetVendorId} menandai barang siap pada ${orderNumber}`,
-          metadata: { vendorId: targetVendorId, markedCount: readyRes.markedCount },
-        })
+        if ((readyRes.markedCount ?? 0) > 0) {
+          const { logActivity } = await import('@/lib/activityLogger')
+          await logActivity({
+            actorRole: 'vendor',
+            actorId: targetVendorId,
+            actorName: `Vendor #${targetVendorId}`,
+            action: 'order.vendor_ready',
+            entityType: 'order',
+            entityId: orderNumber,
+            summary: `Penjual #${targetVendorId} menandai barang siap pada ${orderNumber}`,
+            metadata: { vendorId: targetVendorId, markedCount: readyRes.markedCount },
+          })
+        }
 
         const afterReadiness = await getOrderVendorReadiness(orderNumber)
         if (afterReadiness && afterReadiness.isMultiVendor && !afterReadiness.allReady) {

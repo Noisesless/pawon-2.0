@@ -57,6 +57,8 @@ export interface CancelVendorItemsResult {
   paymentStatus?: string
   wasPaidQris?: boolean
   status?: string
+  previousStatus?: string
+  promotedToShipped?: boolean
   cancelledBy?: string
   reason?: string
   remainingDusuns?: string[]
@@ -376,7 +378,7 @@ export async function patchOrder(
 export async function markVendorItemsReadyTx(
   orderNumber: string,
   vendorId: string | number
-): Promise<{ ok: boolean; error?: string; markedCount?: number }> {
+): Promise<{ ok: boolean; error?: string; markedCount?: number; alreadyReady?: boolean }> {
   const targetId = cleanId(String(vendorId ?? ''))
   if (!targetId) return { ok: false, error: 'Vendor tidak valid.' }
 
@@ -395,6 +397,7 @@ export async function markVendorItemsReadyTx(
       id: orderItems.id,
       itemVendorId: orderItems.vendorId,
       prodVendorId: products.vendorId,
+      vendorReadyAt: orderItems.vendorReadyAt,
     })
     .from(orderItems)
     .leftJoin(products, eq(orderItems.productId, products.id))
@@ -405,11 +408,15 @@ export async function markVendorItemsReadyTx(
         isNull(orderItems.pickedUpAt)
       )
     )
-  const targetItemIds = candidateRows
-    .filter((r) => String(r.itemVendorId ?? r.prodVendorId ?? '') === targetId)
-    .map((r) => r.id)
-  if (targetItemIds.length === 0) {
-    return { ok: true, markedCount: 0 }
+  const targetItems = candidateRows.filter(
+    (r) => String(r.itemVendorId ?? r.prodVendorId ?? '') === targetId
+  )
+  if (targetItems.length === 0) {
+    return { ok: true, markedCount: 0, alreadyReady: false }
+  }
+  const unreadyIds = targetItems.filter((r) => r.vendorReadyAt == null).map((r) => r.id)
+  if (unreadyIds.length === 0) {
+    return { ok: true, markedCount: 0, alreadyReady: true }
   }
 
   const res = await db
@@ -417,12 +424,14 @@ export async function markVendorItemsReadyTx(
     .set({ vendorReadyAt: new Date() })
     .where(
       and(
-        inArray(orderItems.id, targetItemIds),
+        inArray(orderItems.id, unreadyIds),
         isNull(orderItems.cancelledAt),
-        isNull(orderItems.pickedUpAt)
+        isNull(orderItems.pickedUpAt),
+        isNull(orderItems.vendorReadyAt)
       )
     )
-  return { ok: true, markedCount: res?.[0]?.affectedRows ?? 0 }
+  const markedCount = res?.[0]?.affectedRows ?? 0
+  return { ok: true, markedCount, alreadyReady: markedCount === 0 }
 }
 
 /**
@@ -702,9 +711,13 @@ export async function cancelVendorItemsTx(
     )
     const remainingAllReady =
       remainingActive.length > 0 && remainingActive.every((it) => it.vendorReadyAt != null)
+    const promotedToShipped =
+      !result.allCancelled &&
+      remainingAllReady &&
+      ['processing', 'accepted'].includes(order.status)
     const nextOrderStatus = result.allCancelled
       ? 'cancelled'
-      : remainingAllReady && ['processing', 'accepted'].includes(order.status)
+      : promotedToShipped
         ? 'shipped'
         : order.status
 
@@ -739,6 +752,7 @@ export async function cancelVendorItemsTx(
       cumulativeRefund,
       wasPaidQris,
       nextOrderStatus,
+      promotedToShipped,
     }
   }).catch((err: unknown) => {
     if ((err as Error)?.message === 'CANCEL_RACE_CONFLICT') {
@@ -754,7 +768,14 @@ export async function cancelVendorItemsTx(
     return { ok: false, error: txOutcome.error }
   }
 
-  const { order, result, cumulativeRefund, wasPaidQris, nextOrderStatus } = txOutcome
+  const {
+    order,
+    result,
+    cumulativeRefund,
+    wasPaidQris,
+    nextOrderStatus,
+    promotedToShipped,
+  } = txOutcome
 
   let courierPhone: string | null = null
   if (order.courierId) {
@@ -786,6 +807,8 @@ export async function cancelVendorItemsTx(
       wasPaidQris && result.refundAmount > 0 ? 'refund_pending' : order.paymentStatus,
     wasPaidQris,
     status: nextOrderStatus,
+    previousStatus: order.status,
+    promotedToShipped,
     cancelledBy,
     reason: cleanReason,
     remainingDusuns: result.remainingDusuns,

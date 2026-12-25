@@ -24,7 +24,9 @@ import {
   patchOrder,
   getOrderVendorReadiness,
   cancelVendorItemsTx,
+  fetchLifecycleOrder,
 } from '@/db/orderRepository'
+import { notifyCourierOrderReadyAfterPartialCancel } from '@/lib/orderNotifications'
 import { syncDailyCourierSettlements } from '@/lib/courierSettlementSync'
 import { computeOrderFinanceSnapshot, resolveFinanceConfig } from '@/lib/courierFinanceEngine'
 import {
@@ -591,6 +593,7 @@ export async function runOrderSopEvaluation(options: {
             readiness.unreadyVendorIds.length > 0
           ) {
             let totalCancelled = 0
+            let anyPromotedToShipped = false
             let lastResult: Awaited<ReturnType<typeof cancelVendorItemsTx>> | null = null
             for (const unreadyVendorId of readiness.unreadyVendorIds) {
               const resPartial = await cancelVendorItemsTx(
@@ -601,6 +604,7 @@ export async function runOrderSopEvaluation(options: {
               )
               if (resPartial.ok) {
                 totalCancelled += resPartial.cancelledCount ?? 0
+                anyPromotedToShipped = anyPromotedToShipped || Boolean(resPartial.promotedToShipped)
                 lastResult = resPartial
               }
             }
@@ -613,17 +617,30 @@ export async function runOrderSopEvaluation(options: {
                     orderNumber: item.orderNumber,
                     customerName: item.customerName,
                     headline: 'SEBAGIAN PESANAN DIBATALKAN OTOMATIS',
-                    body: `${totalCancelled} item dibatalkan karena toko tidak merespons melewati batas waktu. Barang dari toko yang sudah siap tetap diproses (total baru Rp${Math.round(lastResult.newTotalAmount ?? 0).toLocaleString('id-ID')}).`,
+                    body: `${totalCancelled} item dibatalkan karena toko tidak merespons melewati batas waktu. Barang dari toko yang sudah siap tetap diproses (total baru Rp${Math.round(lastResult.newTotalAmount ?? 0).toLocaleString('id-ID')})${anyPromotedToShipped ? ' dan siap diambil kurir' : ''}.`,
                   })
                 )
                 waSent++
               }
               if (lastResult.courierPhone) {
-                await sendWhatsAppNotification(
-                  lastResult.courierPhone,
-                  `*PAWON PONDOKREJO - Penyesuaian Pesanan Multi-Toko*\nPesanan ${item.orderNumber} berkurang ${totalCancelled} item karena toko tidak merespons melewati batas waktu. Silakan ambil barang dari toko yang sudah siap.`
-                )
-                waSent++
+                if (anyPromotedToShipped) {
+                  const freshOrder = await fetchLifecycleOrder(item.orderNumber)
+                  if (freshOrder) {
+                    const sentReady = await notifyCourierOrderReadyAfterPartialCancel({
+                      baseUrl,
+                      order: freshOrder,
+                      cancelledCount: totalCancelled,
+                      reason: 'Sebagian toko tidak merespons melewati batas waktu',
+                    })
+                    if (sentReady) waSent++
+                  }
+                } else {
+                  await sendWhatsAppNotification(
+                    lastResult.courierPhone,
+                    `*PAWON PONDOKREJO - Penyesuaian Pesanan Multi-Toko*\nPesanan ${item.orderNumber} berkurang ${totalCancelled} item karena toko tidak merespons melewati batas waktu. Silakan ambil barang dari toko yang sudah siap.`
+                  )
+                  waSent++
+                }
               }
               if (lastResult.wasPaidQris && qrisAlertPhone) {
                 await sendWhatsAppNotification(

@@ -23,6 +23,7 @@ import {
   buildBuyerStatusMessage,
   buildAdminRefundAlertMessage,
 } from '@/lib/whatsapp'
+import { notifyCourierOrderReadyAfterPartialCancel } from '@/lib/orderNotifications'
 
 function cleanId(id: string): string {
   return id.replace(/^drafts\./, '')
@@ -345,16 +346,20 @@ export async function cancelVendorItems(
       // pembeli harus tahu total yang sudah ia berhak, bukan hanya putaran ini.
       const totalRefund = result.totalRefundAmount ?? result.refundAmount!
       const buyerBody = result.allCancelled
-        ? `Penjual membatalkan pesanan Anda.\nAlasan: ${result.reason}\n\nDana sebesar ${rupiah(totalRefund)} akan dikembalikan${
-            result.paymentMethod === 'qris'
-              ? ' setelah Admin memverifikasi pembatalan.'
-              : ' saat pembayaran.'
+        ? `Mohon maaf, penjual membatalkan pesanan Anda.\nAlasan: ${result.reason}${
+            result.wasPaidQris
+              ? `\n\nDana QRIS sebesar ${rupiah(totalRefund)} masuk antrean refund Admin PAWON Pondokrejo.`
+              : '\n\nAnda dapat memilih produk serupa di etalase PAWON.'
           }`
         : `Penjual membatalkan ${result.cancelledCount} item pada pesanan Anda (toko lain tetap diproses).\nAlasan: ${result.reason}\n\nRefund putaran ini ${rupiah(result.refundAmount!)}, total refund Anda ${rupiah(totalRefund)}${
             result.shippingRefund! > 0
               ? ` (termasuk selisih ongkir ${rupiah(result.shippingRefund!)})`
               : ''
-          }.\nTotal pesanan baru: ${rupiah(result.newTotalAmount!)}`
+          }.\nTotal pesanan baru: ${rupiah(result.newTotalAmount!)}${
+            result.promotedToShipped
+              ? '\n\nBarang tersisa dari toko lain sudah siap diambil kurir.'
+              : ''
+          }`
 
       await sendWhatsAppNotification(
         result.customerPhone!,
@@ -369,14 +374,31 @@ export async function cancelVendorItems(
         })
       )
 
-      // Kurir yang sudah ditugasi: kritis — tugasnya berkurang
+      // Kurir yang sudah ditugasi: kritis — tugasnya berkurang / batal / siap jemput
       if (result.courierPhone) {
-        await sendWhatsAppNotification(
-          result.courierPhone,
-          `*PAWON PONDOKREJO - Penjual Membatalkan Sebagian Pesanan*\n` +
-            `Pesanan ${result.orderNumber} berkurang ${result.cancelledCount} item atas permintaan penjual.\n` +
-            `Silakan sesuaikan jumlah barang saat jemput.`
-        )
+        if (result.allCancelled) {
+          await sendWhatsAppNotification(
+            result.courierPhone,
+            `*PAWON PONDOKREJO - PESANAN DIBATALKAN*\n--------------------------------\nNo. Pesanan : ${result.orderNumber}\n\nPesanan atas nama ${result.customerName || 'Pelanggan'} dibatalkan penjual dan pengantaran tidak perlu dilanjutkan.`
+          )
+        } else if (result.promotedToShipped) {
+          const freshOrder = await fetchLifecycleOrder(result.orderNumber!)
+          if (freshOrder) {
+            await notifyCourierOrderReadyAfterPartialCancel({
+              baseUrl,
+              order: freshOrder,
+              cancelledCount: result.cancelledCount ?? 0,
+              reason: result.reason || 'Dibatalkan oleh penjual.',
+            })
+          }
+        } else {
+          await sendWhatsAppNotification(
+            result.courierPhone,
+            `*PAWON PONDOKREJO - Penjual Membatalkan Sebagian Pesanan*\n` +
+              `Pesanan ${result.orderNumber} berkurang ${result.cancelledCount} item atas permintaan penjual.\n` +
+              `Silakan sesuaikan jumlah barang saat jemput.`
+          )
+        }
       }
 
       // Alert kritis refund QRIS paid -> kirim ke Admin 2 (atau Admin Pusat), tanpa dobel log info
@@ -468,8 +490,21 @@ export async function markMyItemsReady(
     if (!result.ok) {
       return { success: false, error: result.error || 'Gagal menandai kesiapan barang.' }
     }
-    if ((result.markedCount ?? 0) === 0) {
+    if ((result.markedCount ?? 0) === 0 && !result.alreadyReady) {
       return { success: false, error: 'Tidak ada item milik toko ini yang bisa ditandai.' }
+    }
+    if ((result.markedCount ?? 0) > 0) {
+      const { logActivity } = await import('@/lib/activityLogger')
+      await logActivity({
+        actorRole: 'vendor',
+        actorId: vendorIdClean,
+        actorName: `Vendor #${vendorIdClean}`,
+        action: 'order.vendor_ready',
+        entityType: 'order',
+        entityId: orderNumber,
+        summary: `Penjual #${vendorIdClean} menandai barang siap pada ${orderNumber}`,
+        metadata: { vendorId: vendorIdClean, markedCount: result.markedCount },
+      })
     }
     const readiness = await getOrderVendorReadiness(orderNumber)
     if (

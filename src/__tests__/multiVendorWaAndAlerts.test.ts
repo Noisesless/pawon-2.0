@@ -1,10 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi, afterEach } from 'vitest'
 import {
   buildOrderActionUrl,
   createOrderActionToken,
   verifyOrderActionToken,
 } from '@/lib/actionToken'
 import { buildSellerOrderMessage } from '@/lib/whatsapp'
+import {
+  notifyCourierOrderReadyAfterPartialCancel,
+  notifyVendorsGrouped,
+} from '@/lib/orderNotifications'
 import { collectNewOrderIds } from '@/lib/orderAlertSound'
 import { hashPushEndpoint, isValidPushEndpoint } from '@/lib/webPush'
 
@@ -89,5 +93,112 @@ describe('In-app order alerts & Web Push guards (ISS-061)', () => {
     const h2 = hashPushEndpoint('https://fcm.googleapis.com/fcm/send/abc123')
     expect(h1).toBe(h2)
     expect(h1).toHaveLength(64)
+  })
+})
+
+describe('Multi-vendor edge-case notification regressions', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('sends distinct vendorId WA links even when two vendor accounts share the same phone', async () => {
+    process.env.FONNTE_TOKEN = 'dummy-token'
+    const sent: Array<{ target: string; message: string }> = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const params = init.body as URLSearchParams
+        sent.push({
+          target: params.get('target') || '',
+          message: params.get('message') || '',
+        })
+        return { ok: true, json: async () => ({ status: true, id: ['1'] }) } as any
+      })
+    )
+
+    await notifyVendorsGrouped(
+      'https://pawon.pondokrejo.id',
+      'ORD-SHARED-PHONE',
+      'Rina',
+      'Adi',
+      [
+        {
+          name: 'Nasi Goreng',
+          quantity: 1,
+          price: 15000,
+          vendorId: '101',
+          vendorName: 'Warung Satu',
+          vendorPhone: '081234567890',
+        },
+        {
+          name: 'Es Jeruk',
+          quantity: 1,
+          price: 5000,
+          vendorId: '102',
+          vendorName: 'Warung Dua',
+          vendorPhone: '6281234567890',
+        },
+      ],
+      '089999999999',
+      false
+    )
+
+    expect(sent).toHaveLength(2)
+    expect(sent[0].message).toContain('vendorId=101')
+    expect(sent[1].message).toContain('vendorId=102')
+  })
+
+  it('sends courier pickup link when partial cancel promotes order to shipped (accepted vs offered)', async () => {
+    process.env.FONNTE_TOKEN = 'dummy-token'
+    const sent: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const params = init.body as URLSearchParams
+        sent.push(params.get('message') || '')
+        return { ok: true, json: async () => ({ status: true, id: ['2'] }) } as any
+      })
+    )
+
+    await notifyCourierOrderReadyAfterPartialCancel({
+      baseUrl: 'https://pawon.pondokrejo.id',
+      order: {
+        orderNumber: 'ORD-PROMO-1',
+        customerName: 'Siti',
+        deliveryAddress: 'Glagahombo',
+        paymentMethod: 'cod',
+        totalAmount: 21000,
+        productSubtotal: 15000,
+        courierOfferedAt: null,
+        courier: { _id: '4', name: 'Adi', phone: '081111222233' },
+        items: [{ quantity: 1, price: 15000, sellerPrice: 15000, product: { name: 'Bakmi', vendor: { name: 'Warung A' } } }],
+      },
+      cancelledCount: 1,
+      reason: 'Stok habis',
+    })
+
+    await notifyCourierOrderReadyAfterPartialCancel({
+      baseUrl: 'https://pawon.pondokrejo.id',
+      order: {
+        orderNumber: 'ORD-PROMO-2',
+        customerName: 'Siti',
+        deliveryAddress: 'Glagahombo',
+        paymentMethod: 'qris',
+        totalAmount: 21000,
+        productSubtotal: 15000,
+        courierOfferedAt: new Date().toISOString(),
+        courier: { _id: '4', name: 'Adi', phone: '081111222233' },
+        items: [{ quantity: 1, price: 15000, sellerPrice: 15000, product: { name: 'Bakmi', vendor: { name: 'Warung A' } } }],
+      },
+      cancelledCount: 1,
+      reason: 'Stok habis',
+    })
+
+    expect(sent).toHaveLength(2)
+    expect(sent[0]).toContain('status=delivering')
+    expect(sent[0]).toContain('1 item dibatalkan (Stok habis)')
+    expect(sent[1]).toContain('status=accepted')
+    expect(sent[1]).toContain('status=reject')
   })
 })

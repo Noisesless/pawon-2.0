@@ -1,7 +1,7 @@
 # Pelacak Isu & Catatan Teknis (Issues Tracker)
 
 **Pasar Warga Pondokrejo — Pelacakan Masalah, Bug, & Riwayat Penyelesaian**
-*Terakhir disinkronkan: 2026-12-25 (`ISS-062` tombol WA Admin bantuan di `/track`, fix `showPendingQrisBox` refund, guard WA kurir, & hapus duplikat WA produk mobile)*
+*Terakhir disinkronkan: 2026-12-25 (`ISS-063` perbaikan 5 temuan audit lanjutan alur multi-toko WA, `/lapak`, `orderSopEngine`, `PushNotifyToggle` iOS)*
 
 ---
 
@@ -46,6 +46,17 @@
 - **Solusi**: Ganti 4 ekspresi SQL `|| ' (Arsip)'` menjadi parameter string terikat di `adminRepository.ts` dan `portalRepository.ts`, serta tambah pengecekan & fallback `ER_DUP_ENTRY` menjadi `UPDATE` status `settled` pada baris `(courier_id, period_key)` yang sudah ada.
 
 ## OPEN ISSUES (Dalam Pemantauan)
+
+### [ISS-063] 5 Perbaikan Audit Lanjutan Multi-Toko WA, `/lapak`, SOP, & Petunjuk iOS PWA (2026-12-25)
+- **Status**: RESOLVED *(verifikasi penuh lokal `25/25` file / `133/133` test + commit & deploy Nargaroth)*
+- **Komponen**: `src/db/orderRepository.ts`, `src/lib/orderNotifications.ts`, `src/lib/orderSopEngine.ts`, `src/app/actions/{order,vendor-portal}.ts`, `src/components/PushNotifyToggle.tsx`, `src/__tests__/multiVendorWaAndAlerts.test.ts`
+- **Solusi**:
+  1. `cancelVendorItems` (`/lapak`): selaraskan pesan WA pembeli saat `allCancelled` menggunakan `wasPaidQris` (tidak lagi menyebut refund pada COD/QRIS `unpaid`) dan pesan WA kurir menjadi instruksi pengantaran dibatalkan.
+  2. `cancelVendorItemsTx` + helper bersama `notifyCourierOrderReadyAfterPartialCancel`: saat pembatalan sebagian toko terakhir menaikkan status ke `shipped`, kurir tetap menerima 1 WA dengan tautan `Ambil & Mulai Antar` (atau `Terima`/`Tolak` bila `courierOfferedAt` aktif) serta item/nominal tersisa yang akurat (dipakai `order.ts`, `vendor-portal.ts`, `orderSopEngine.ts`; `whatsapp.ts` tidak disentuh).
+  3. `PushNotifyToggle.tsx`: ganti `hidden md:inline-block` menjadi tombol ringkas `iOS` yang tampil di layar iPhone (`< 768px`) dengan popover petunjuk `Bagikan -> Tambah ke Layar Utama`.
+  4. `notifyVendorsGrouped`: dedup per `${targetPhone}|${vendorId || vendorName}` agar 1 pemilik dengan 2 toko berbeda bernomor WA sama tetap menerima kedua tautan `[1]`/`[2]`.
+  5. `markVendorItemsReadyTx`: tambah `isNull(orderItems.vendorReadyAt)` + flag `alreadyReady`, sehingga klik ulang tautan `[1]` maupun delegasi `markMyItemsReady -> updateOrderStatus` tidak mencatat log `order.vendor_ready` duplikat.
+- **Verifikasi**: `tsc --noEmit` 0 error, `eslint` 0 error file tersentuh, `vitest` **25/25 file (133/133 test)**, `CI=true npm run build` (`31/31` route), `src/lib/whatsapp.ts` tidak tersentuh, `check-secrets.sh all` 0 hit.
 
 ### [ISS-062] Celah Tombol WA Bantuan Admin, Guard WA Kurir, & QRIS Refund di `/track` (2026-12-25)
 - **Status**: RESOLVED *(terverifikasi lokal; commit & deploy Nargaroth)*

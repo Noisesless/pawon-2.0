@@ -31,6 +31,7 @@ export default function PushNotifyToggle({
 }: PushNotifyToggleProps) {
   const [supported, setSupported] = useState(false)
   const [iosNeedsInstall, setIosNeedsInstall] = useState(false)
+  const [iosTipOpen, setIosTipOpen] = useState(false)
   const [publicKey, setPublicKey] = useState<string | null>(null)
   const [subscribed, setSubscribed] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -80,12 +81,23 @@ export default function PushNotifyToggle({
 
   if (iosNeedsInstall) {
     return (
-      <span
-        className="text-[11px] font-bold text-[var(--vibe-text-sub)] px-2 py-1 rounded-lg bg-[var(--vibe-surface-sub)] hidden md:inline-block"
-        title="Di iPhone/iPad, pasang PAWON ke Layar Utama terlebih dahulu agar notifikasi push aktif."
-      >
-        Pasang PWA utk Notif iOS
-      </span>
+      <div className="relative inline-flex flex-col items-end shrink-0">
+        <button
+          type="button"
+          onClick={() => setIosTipOpen((v) => !v)}
+          aria-expanded={iosTipOpen}
+          title="Di iPhone/iPad, pasang PAWON ke Layar Utama terlebih dahulu agar notifikasi push aktif."
+          className="min-h-[36px] px-2.5 py-2 rounded-xl text-[11px] font-black inline-flex items-center justify-center gap-1 border border-[var(--vibe-border)] bg-[var(--vibe-surface-sub)] text-[var(--vibe-text-sub)] shrink-0"
+        >
+          <BellOff className="w-3.5 h-3.5 shrink-0" />
+          <span>iOS</span>
+        </button>
+        {iosTipOpen && (
+          <div className="absolute right-0 top-11 z-50 w-56 rounded-xl border border-[var(--vibe-border)] bg-white p-2.5 text-[11px] font-bold text-slate-700 leading-snug shadow-lg">
+            Untuk notifikasi push di iPhone/iPad, ketuk ikon Bagikan di Safari lalu pilih Tambah ke Layar Utama.
+          </div>
+        )}
+      </div>
     )
   }
 
