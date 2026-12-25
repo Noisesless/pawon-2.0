@@ -110,17 +110,6 @@ export default async function MobileProductPage({ params }: Props) {
                 <p className="text-slate-300 text-xs font-medium">{displayAddress}</p>
               </div>
             </div>
-            {waPhone && (
-              <a
-                href={`https://wa.me/${waPhone}?text=${encodeURIComponent(`Halo, saya tertarik dengan produk ${displayProductName} di Pasar Pondokrejo.`)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 text-xs font-bold text-green-400 hover:text-green-300"
-              >
-                <MessageCircle className="w-4 h-4" />
-                Tanya Penjual via WhatsApp
-              </a>
-            )}
           </div>
           <div className="absolute top-0 right-0 w-24 h-24 bg-red-500/10 blur-xl rounded-full -mr-12 -mt-12"></div>
         </div>
@@ -137,6 +126,7 @@ export default async function MobileProductPage({ params }: Props) {
             href={`https://wa.me/${waPhone}?text=${encodeURIComponent(`Halo, saya ingin bertanya tentang ${displayProductName}`)}`}
             target="_blank"
             rel="noopener noreferrer"
+            aria-label="Tanya penjual via WhatsApp"
             className="p-4 bg-slate-100 rounded-2xl active:scale-90 transition-all flex items-center justify-center"
           >
             <MessageCircle className="w-6 h-6 text-slate-700" />

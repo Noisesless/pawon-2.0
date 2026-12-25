@@ -6,6 +6,7 @@ import { notFound } from 'next/navigation'
 import {
   MapPin,
   Phone,
+  MessageCircle,
   User,
   Clock,
   PackageCheck,
@@ -154,11 +155,12 @@ export default async function OrderResultPage({ params }: Props) {
 
   const showPendingQrisBox =
     order.paymentMethod === 'qris' &&
-    order.paymentStatus !== 'paid' &&
+    !['paid', 'refund_pending', 'refunded'].includes(order.paymentStatus) &&
     order.status !== 'cancelled'
 
-  const qrisSettingsRes = showPendingQrisBox ? await getPublicPaymentSettings() : null
+  const qrisSettingsRes = await getPublicPaymentSettings()
   const qrisConfig = qrisSettingsRes?.data
+  const supportAdminWaDigits = formatWhatsAppNumber(qrisConfig?.supportAdminPhone)
 
   const reviewVendorMap = new Map<string, { vendorId: string; vendorName: string }>()
   if (order.serviceItem?.vendor?._id) {
@@ -420,17 +422,21 @@ export default async function OrderResultPage({ params }: Props) {
                                 .join(' • ')}
                             </p>
                           )}
-                          {formatWhatsAppNumber(order.courier.phone) && (
+                          {courierConfirmed && formatWhatsAppNumber(order.courier.phone) ? (
                             <a
                               href={`https://wa.me/${formatWhatsAppNumber(order.courier.phone)}`}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className={`text-xs font-black hover:underline inline-block mt-1 ${
-                                courierConfirmed ? 'text-green-600' : 'text-amber-800'
-                              }`}
+                              className="text-xs font-black hover:underline inline-block mt-1 text-green-600"
                             >
                               Hubungi Kurir (WA)
                             </a>
+                          ) : (
+                            !courierConfirmed && (
+                              <p className="text-[11px] font-bold text-amber-800/80 mt-1">
+                                Nomor kurir muncul setelah kurir menerima pesanan.
+                              </p>
+                            )
                           )}
                         </div>
                       </div>
@@ -582,6 +588,23 @@ export default async function OrderResultPage({ params }: Props) {
                   }
                   hasSubmittedReview={Boolean(order.hasSubmittedReview)}
                 />
+              )}
+
+              {!showPendingQrisBox && supportAdminWaDigits && (
+                <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
+                  <p className="text-xs font-bold text-slate-600">
+                    Butuh bantuan terkait pesanan ini?
+                  </p>
+                  <a
+                    href={`https://wa.me/${supportAdminWaDigits}?text=${encodeURIComponent(`Halo Admin PAWON, saya butuh bantuan untuk pesanan ${order.orderNumber} (status: ${currentStatus.label}).`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-green-600 px-3.5 py-2 text-xs font-black text-white hover:bg-green-700 transition-colors"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    Chat Admin PAWON
+                  </a>
+                </div>
               )}
             </div>
           </div>

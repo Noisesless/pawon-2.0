@@ -16,6 +16,7 @@ export interface PublicPaymentSettings {
   shippingMaxFee: number
   qrisTimeoutMinutes: number
   qrisAdminPhone: string
+  supportAdminPhone: string
 }
 
 /**
@@ -58,6 +59,7 @@ export async function getPublicPaymentSettings(): Promise<{ success: boolean; da
         shippingMaxFee: settings.shippingMaxFee,
         qrisTimeoutMinutes: Math.max(1, Number(settings.sopQrisTimeoutMinutes) || 20),
         qrisAdminPhone: (settings.adminPhone2 || settings.adminPhone || '+62895325586281').trim(),
+        supportAdminPhone: (settings.adminPhone || settings.adminPhone2 || '+62895325586281').trim(),
       },
     }
   } catch (err) {
@@ -78,6 +80,7 @@ export async function getPublicPaymentSettings(): Promise<{ success: boolean; da
         shippingMaxFee: 15000,
         qrisTimeoutMinutes: 20,
         qrisAdminPhone: '+62895325586281',
+        supportAdminPhone: '+62895325586281',
       },
     }
   }

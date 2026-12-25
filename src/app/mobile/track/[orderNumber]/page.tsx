@@ -6,6 +6,7 @@ import { notFound } from 'next/navigation'
 import {
   MapPin,
   Phone,
+  MessageCircle,
   User,
   Clock,
   PackageCheck,
@@ -105,10 +106,11 @@ export default async function MobileOrderDetailPage({ params }: Props) {
   const StatusIcon = status.icon
   const showPendingQrisBox =
     order.paymentMethod === 'qris' &&
-    order.paymentStatus !== 'paid' &&
+    !['paid', 'refund_pending', 'refunded'].includes(order.paymentStatus) &&
     order.status !== 'cancelled'
-  const qrisSettingsRes = showPendingQrisBox ? await getPublicPaymentSettings() : null
+  const qrisSettingsRes = await getPublicPaymentSettings()
   const qrisConfig = qrisSettingsRes?.data
+  const supportAdminWaDigits = formatWhatsAppNumber(qrisConfig?.supportAdminPhone)
 
   const reviewVendorMap = new Map<string, { vendorId: string; vendorName: string }>()
   if (order.serviceItem?.vendor?._id) {
@@ -369,7 +371,7 @@ export default async function MobileOrderDetailPage({ params }: Props) {
                         </p>
                       </div>
                     </div>
-                    {formatWhatsAppNumber(order.courier.phone) && (
+                    {courierConfirmed && formatWhatsAppNumber(order.courier.phone) ? (
                       <a
                         href={`https://wa.me/${formatWhatsAppNumber(order.courier.phone)}`}
                         target="_blank"
@@ -379,6 +381,12 @@ export default async function MobileOrderDetailPage({ params }: Props) {
                         <Phone className="w-4 h-4" />
                         Hubungi Kurir
                       </a>
+                    ) : (
+                      !courierConfirmed && (
+                        <p className="text-xs font-bold text-amber-200/90">
+                          Nomor kurir muncul setelah kurir menerima pesanan.
+                        </p>
+                      )
                     )}
                   </div>
                   <div className="absolute top-0 right-0 w-32 h-32 bg-green-500/10 blur-2xl rounded-full -mr-16 -mt-16" />
@@ -430,6 +438,23 @@ export default async function MobileOrderDetailPage({ params }: Props) {
               }
               hasSubmittedReview={Boolean(order.hasSubmittedReview)}
             />
+          )}
+
+          {!showPendingQrisBox && supportAdminWaDigits && (
+            <div className="rounded-[2rem] border border-slate-200 bg-slate-50 p-5 flex items-center justify-between gap-3">
+              <p className="text-xs font-bold text-slate-600 leading-snug">
+                Butuh bantuan terkait pesanan ini?
+              </p>
+              <a
+                href={`https://wa.me/${supportAdminWaDigits}?text=${encodeURIComponent(`Halo Admin PAWON, saya butuh bantuan untuk pesanan ${order.orderNumber} (status: ${status.label}).`)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-green-600 px-4 py-2.5 text-xs font-black text-white active:scale-95 transition-all"
+              >
+                <MessageCircle className="w-4 h-4" />
+                Chat Admin
+              </a>
+            </div>
           )}
         </div>
       </main>

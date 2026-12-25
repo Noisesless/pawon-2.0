@@ -1,7 +1,7 @@
 # Pelacak Isu & Catatan Teknis (Issues Tracker)
 
 **Pasar Warga Pondokrejo — Pelacakan Masalah, Bug, & Riwayat Penyelesaian**
-*Terakhir disinkronkan: 2026-12-25 (`ISS-060` multi-toko WA + 6 fix audit + `ISS-061` suara/push notif `pawon-v5`; siap commit & deploy ke Nargaroth)*
+*Terakhir disinkronkan: 2026-12-25 (`ISS-062` tombol WA Admin bantuan di `/track`, fix `showPendingQrisBox` refund, guard WA kurir, & hapus duplikat WA produk mobile)*
 
 ---
 
@@ -46,6 +46,17 @@
 - **Solusi**: Ganti 4 ekspresi SQL `|| ' (Arsip)'` menjadi parameter string terikat di `adminRepository.ts` dan `portalRepository.ts`, serta tambah pengecekan & fallback `ER_DUP_ENTRY` menjadi `UPDATE` status `settled` pada baris `(courier_id, period_key)` yang sudah ada.
 
 ## OPEN ISSUES (Dalam Pemantauan)
+
+### [ISS-062] Celah Tombol WA Bantuan Admin, Guard WA Kurir, & QRIS Refund di `/track` (2026-12-25)
+- **Status**: RESOLVED *(terverifikasi lokal; commit & deploy Nargaroth)*
+- **Komponen**: `src/lib/paymentSettings.ts`, `src/app/track/[orderNumber]/page.tsx`, `src/app/mobile/track/[orderNumber]/page.tsx`, `src/app/mobile/product/[...slug]/page.tsx`
+- **Solusi**:
+  1. Pisahkan `supportAdminPhone` (`adminPhone || adminPhone2`) dari `qrisAdminPhone` (`adminPhone2 || adminPhone`) pada `getPublicPaymentSettings()`.
+  2. Tampilkan 1 tombol **Chat Admin PAWON** di `/track/[orderNumber]` (desktop & mobile) saat `!showPendingQrisBox` (mencakup COD, QRIS `paid`, `cancelled`, `refund_pending`, `refunded`) dengan pesan otomatis berisi `orderNumber` + status saat ini; tidak dobel dengan `TrackQrisPaymentBox`.
+  3. Perbaiki `showPendingQrisBox` menjadi `!['paid', 'refund_pending', 'refunded'].includes(order.paymentStatus) && order.status !== 'cancelled'` agar QR tagihan tidak muncul kembali pada order aktif yang direfund sebagian.
+  4. Guard tombol WA kurir dengan `courierConfirmed && formatWhatsAppNumber(order.courier.phone)` agar pembeli tidak menghubungi kurir yang belum menerima pesanan.
+  5. Hapus tombol WA penjual duplikat pada kartu toko `/mobile/product/[...slug]` (pertahankan 1 ikon ringkas dengan `aria-label` di bar bawah).
+- **Verifikasi**: `tsc --noEmit` 0 error, `eslint` 0 error file tersentuh, `vitest` 25/25 file (`131/131` lulus), `next build` `31/31` route. Tanpa perubahan DB, `order.ts`, `orderRepository.ts`, `whatsapp.ts`, `partialCancel.ts`, maupun `actionToken.ts`.
 
 ### [ISS-060] Link WA Penjual Tidak Membawa `vendorId` — 1 Toko Membatalkan/Mengubah Status Seluruh Order Multi-Toko (2026-12-25)
 - **Status**: RESOLVED *(diimplementasikan & lolos verifikasi lokal + audit ulang; siap commit & deploy Nargaroth)*
