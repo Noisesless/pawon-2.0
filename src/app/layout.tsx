@@ -8,9 +8,11 @@ import InstallGuideDialog from "@/components/InstallGuideDialog";
 import OutOfServiceBanner from "@/components/OutOfServiceBanner";
 import Link from "next/link";
 import Image from "next/image";
-import { BookOpen } from "lucide-react";
+import { BookOpen, MessageCircle } from "lucide-react";
 import { headers } from "next/headers";
 import Script from "next/script";
+import { getPublicPaymentSettings } from "@/lib/paymentSettings";
+import { formatWhatsAppNumber } from "@/lib/formatDisplay";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -119,6 +121,14 @@ export default async function RootLayout({
   const headerList = await headers();
   const isMobile = headerList.get("x-is-mobile") === "true";
   const hideFooter = isMobile || headerList.get("x-hide-footer") === "true";
+  const csWaDigits = !hideFooter
+    ? await getPublicPaymentSettings()
+        .then((res) => formatWhatsAppNumber(res?.data?.supportAdminPhone))
+        .catch(() => "")
+    : "";
+  const csWaHref = csWaDigits
+    ? `https://wa.me/${csWaDigits}?text=${encodeURIComponent("Halo Admin PAWON Pondokrejo, saya ingin bertanya.")}`
+    : null;
 
   const orgJsonLd = {
     "@context": "https://schema.org",
@@ -225,6 +235,19 @@ export default async function RootLayout({
                           <span>Panduan Kurir</span>
                         </Link>
                       </li>
+                      {csWaHref && (
+                        <li>
+                          <a
+                            href={csWaHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-2 text-green-700 hover:text-green-800 transition-colors"
+                          >
+                            <MessageCircle className="w-4 h-4 shrink-0" />
+                            <span>Hubungi Admin (WA)</span>
+                          </a>
+                        </li>
+                      )}
                       <li>
                         <InstallGuideDialog />
                       </li>

@@ -9,6 +9,7 @@ import {
   Package,
   MapPin,
   Wallet,
+  BellRing,
 } from 'lucide-react'
 
 export const metadata: Metadata = {
@@ -34,8 +35,8 @@ export default function CourierManualPage() {
             Panduan Kurir Desa
           </h1>
           <p className="text-base sm:text-lg text-slate-500 font-medium">
-            Prosedur penerimaan tugas, rute jemput-antar 1-link, kas awal, dan tutup buku harian di PAWON
-            Pondokrejo.
+            Cara menerima tugas, menjemput barang dari 1 atau banyak toko, kas awal, dan tutup buku harian di
+            PAWON Pondokrejo.
           </p>
         </div>
 
@@ -58,9 +59,10 @@ export default function CourierManualPage() {
                     lalu masukkan Nomor WhatsApp terdaftar dan PIN. Sesi login tersimpan otomatis{' '}
                     <strong>selama 14 hari</strong> di HP atau aplikasi PWA Anda. Aktifkan saklar{' '}
                     <strong>Status Saya</strong> lalu tekan <strong>Simpan Status</strong> untuk masuk giliran
-                    antrean order otomatis (<em>Round-Robin</em>). Matikan saklar saat sedang istirahat.
+                    antrean order otomatis. Matikan saklar saat sedang istirahat.
                     Pastikan data <strong>padukuhan dan titik lokasi</strong> Anda sudah dilengkapi oleh Admin
                     agar prioritas antrean zona dekat (1,5 km) berjalan maksimal.
+                    Daftar tugas di portal juga memperbarui sendiri setiap <strong>20 detik</strong>.
                   </p>
                 </div>
               </div>
@@ -91,9 +93,10 @@ export default function CourierManualPage() {
                       . Jika pesan mencantumkan <strong>Belum pakai GPS</strong>, periksa alamat teks pembeli dan
                       konfirmasi ke Admin bila lokasi berada di luar Pondokrejo. Tekan{' '}
                       <strong>&quot;Terima Order&quot;</strong> (atau tolak jika berhalangan). Konfirmasi di
-                      portal tampil langsung di dalam aplikasi agar lancar di HP maupun PWA. Setelah diterima,
-                      nama, foto, jenis kendaraan, dan plat nomor Anda tampil di halaman Lacak Pembeli &amp;
-                      Penjual.
+                      portal tampil langsung di dalam aplikasi agar lancar di HP maupun PWA. Selama Anda belum
+                      menekan Terima, nomor WA Anda belum tampil di halaman pembeli supaya pembeli tidak salah
+                      menghubungi. Setelah diterima, nama, foto, jenis kendaraan, dan plat nomor Anda tampil di
+                      halaman Lacak Pembeli &amp; Penjual.
                     </p>
                   </div>
                   <div>
@@ -115,10 +118,12 @@ export default function CourierManualPage() {
                     </h4>
                     <p className="text-slate-600 leading-relaxed text-sm">
                       Pada pesanan dari beberapa toko, salah satu toko boleh membatalkan barangnya selama Anda
-                      belum menekan <strong>&quot;Ambil &amp; Mulai Antar&quot;</strong>. Daftar tugas, tagihan,
-                      dan upah Anda ikut menyusut otomatis; halaman ini memuat ulang data sendiri begitu Anda
-                      kembali membuka aplikasi, jadi jangan berpatok pada daftar yang terbuka lama. Bila semua
-                      barang dibatalkan setelah Anda berangkat, hubungi Admin untuk penyelesaian kas.
+                      belum menekan <strong>&quot;Ambil &amp; Mulai Antar&quot;</strong>. Jika semua toko
+                      lainnya sudah siap, Anda otomatis mendapat pesan WA terbaru berisi daftar barang aktif
+                      tersisa dan tautan ambil barang supaya tidak perlu bolak-balik. Daftar tugas, tagihan, dan
+                      upah Anda ikut menyesuaikan otomatis; bila <strong>semua toko batal</strong>, pesanan
+                      berhenti dan Anda tidak perlu mengantar. Bila pembatalan terjadi setelah Anda berangkat,
+                      hubungi Admin untuk penyelesaian kas.
                     </p>
                   </div>
                 </div>
@@ -201,13 +206,24 @@ export default function CourierManualPage() {
                   <strong>Tagihan Tutup Buku</strong> kapan saja di bagian atas Dasbor Kurir.
                 </p>
               </div>
+              <div className="bg-blue-50 p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-blue-100 flex items-start gap-3">
+                <BellRing className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
+                <p className="text-blue-900 text-sm leading-relaxed">
+                  <strong>Suara Notif &amp; Notif HP:</strong> Nyalakan tombol <strong>Suara Notif</strong> di
+                  atas Dasbor Kurir agar berbunyi saat tugas baru masuk selama halaman terbuka, dan{' '}
+                  <strong>Notif HP</strong> agar tetap masuk saat layar mati. Khusus pengguna{' '}
+                  <strong>iPhone/iPad</strong>, buka PAWON di Safari lalu pilih{' '}
+                  <strong>Bagikan &rarr; Tambah ke Layar Utama</strong> dulu supaya tombol Notif HP muncul.
+                </p>
+              </div>
             </div>
           </section>
         </div>
 
         <div className="mt-16 pt-8 border-t border-slate-100 flex flex-col md:flex-row items-center justify-between gap-6">
           <p className="text-sm font-bold text-slate-500">
-            Terima kasih telah menjadi penggerak ekonomi warga Pondokrejo!
+            Ada kendala saat pengantaran? Hubungi Admin lewat tombol Hubungi Admin (WA) di bagian bawah halaman
+            utama.
           </p>
           <Link
             href="/kurir"

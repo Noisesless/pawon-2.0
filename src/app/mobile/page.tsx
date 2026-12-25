@@ -12,7 +12,9 @@ import { Product, Banner, Category, Service, Article } from "@/types";
 import { Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { BadgeCheck, Store, Truck, Search, Rocket, LayoutGrid, Tag, Flame, Wrench, ShieldCheck, Newspaper } from "lucide-react";
+import { getPublicPaymentSettings } from "@/lib/paymentSettings";
+import { formatWhatsAppNumber } from "@/lib/formatDisplay";
+import { BadgeCheck, Store, Truck, Search, Rocket, LayoutGrid, Tag, Flame, Wrench, ShieldCheck, Newspaper, MessageCircle } from "lucide-react";
 
 interface Props {
   searchParams: Promise<{ q?: string }>;
@@ -23,7 +25,7 @@ export const dynamic = "force-dynamic";
 export default async function MobileHome({ searchParams }: Props) {
   const { q: search } = await searchParams;
 
-  const [products, banners, orderFreqRows, promoProducts, categories, services, articles] = await Promise.all([
+  const [products, banners, orderFreqRows, promoProducts, categories, services, articles, paymentSettings] = await Promise.all([
     getProducts({ search: search || null }),
     getBanners(),
     getOrderProductFrequency(),
@@ -31,7 +33,12 @@ export default async function MobileHome({ searchParams }: Props) {
     getCategories(),
     getServices(),
     getLatestArticles(),
+    getPublicPaymentSettings().catch(() => null),
   ]);
+  const csWaDigits = formatWhatsAppNumber(paymentSettings?.data?.supportAdminPhone);
+  const csWaHref = csWaDigits
+    ? `https://wa.me/${csWaDigits}?text=${encodeURIComponent("Halo Admin PAWON Pondokrejo, saya ingin bertanya.")}`
+    : null;
 
   const bestSellers = computeDynamicBestSellers(products, orderFreqRows, 8);
   const activeCategories = getActiveStorefrontCategories(categories || []);
@@ -328,6 +335,31 @@ export default async function MobileHome({ searchParams }: Props) {
               </div>
               <div className="mt-3">
                 <InstallGuideDialog variant="card" hideWhenStandalone />
+              </div>
+              {csWaHref && (
+                <a
+                  href={csWaHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-3 flex items-center gap-3 rounded-2xl border border-green-200 bg-green-50 p-4 text-green-900 active:scale-95 transition-all"
+                >
+                  <div className="w-10 h-10 rounded-xl bg-green-600 text-white flex items-center justify-center shrink-0">
+                    <MessageCircle className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-black text-sm leading-tight">Hubungi Admin / CS PAWON</p>
+                    <p className="text-[11px] font-bold text-green-800/90 mt-0.5">
+                      Tanya pesanan, produk, atau kendala lewat WhatsApp
+                    </p>
+                  </div>
+                </a>
+              )}
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] font-bold text-slate-500">
+                <Link href="/manual/pembeli" className="hover:text-red-600">Panduan Pembeli</Link>
+                <span aria-hidden="true">·</span>
+                <Link href="/manual/penjual" className="hover:text-red-600">Panduan Penjual</Link>
+                <span aria-hidden="true">·</span>
+                <Link href="/manual/kurir" className="hover:text-red-600">Panduan Kurir</Link>
               </div>
             </section>
           </>

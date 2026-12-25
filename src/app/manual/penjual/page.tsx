@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   MapPin,
   MessageCircle,
+  BellRing,
 } from 'lucide-react'
 
 export const metadata: Metadata = {
@@ -114,10 +115,15 @@ export default function SellerManualPage() {
                 </p>
                 <ul className="list-disc ml-5 text-sm text-slate-600 space-y-2">
                   <li>
+                    <strong>Pesan Sesuai Toko Sendiri:</strong> Pada pesanan gabungan dari beberapa toko, tiap
+                    toko menerima pesan WhatsApp sendiri yang <strong>hanya berisi barang milik tokonya</strong>.
+                    Jika 1 pemilik punya 2 toko dengan nomor WA yang sama, tetap masuk 2 pesan berbeda.
+                  </li>
+                  <li>
                     <strong>Konfirmasi Ketersediaan:</strong> Tekan tombol <strong>Siap Diambil Kurir</strong>{' '}
                     di tab <strong>Pesanan</strong> (atau tautan WhatsApp) bila barang lapak Anda sudah siap.
-                    Pada pesanan dari beberapa toko, tombol ini hanya menandai barang milik toko Anda dan tidak
-                    mengunci pembatalan toko lain.
+                    Pada pesanan dari beberapa toko, tombol ini hanya menandai barang toko Anda; sistem
+                    menunggu toko lain selesai dulu sebelum memberi kabar siap antar ke kurir dan pembeli.
                   </li>
                   <li>
                     <strong>Info Kurir Penjemput:</strong> Setelah kurir resmi menerima tugas, nama, foto,
@@ -129,14 +135,31 @@ export default function SellerManualPage() {
                     konfirmasi harga &amp; pengerjaan, lalu selesaikan sesuai kesepakatan.
                   </li>
                   <li>
-                    <strong>Batalkan Barang Sendiri Saja:</strong> Pada pesanan dari beberapa toko, tombol{' '}
-                    <strong>Batalkan Item Saya</strong> hanya mencoret barang milik lapak Anda: toko lain
-                    tetap diproses. Isi alasan pembatalan, lalu ongkir dihitung ulang dan selisihnya dikembalikan
-                    ke pembeli. Tombol ini terbuka sampai kurir benar-benar mengambil barang; setelah itu
-                    pembatalan tidak lagi bisa dilakukan sendiri dan harus lewat Admin. Item yang sudah batal
-                    juga tidak ikut dihitung dalam <strong>Riwayat Hari Ini</strong> toko Anda.
+                    <strong>Batalkan Barang Sendiri Saja:</strong> Baik dari tautan WhatsApp maupun tombol{' '}
+                    <strong>Batalkan Item Saya</strong> di portal <code>/lapak</code>, pembatalan hanya mencoret
+                    barang milik toko Anda: <strong>toko lain tetap diproses</strong>. Isi alasan pembatalan
+                    singkat; ongkir dihitung ulang otomatis dan selisihnya dikembalikan ke pembeli. Bila semua
+                    toko batal dan pembayaran memakai COD atau QRIS belum lunas, tidak ada pesan pengembalian
+                    dana. Tombol ini terbuka sampai kurir mengambil barang; setelah itu harus lewat Admin. Item
+                    yang sudah batal tidak ikut dihitung dalam <strong>Riwayat Hari Ini</strong> toko Anda.
+                  </li>
+                  <li>
+                    <strong>Toko yang Lama Tidak Merespons:</strong> Jika pada pesanan gabungan ada toko lain
+                    yang sudah siap lalu toko Anda diam melewati batas waktu otomatis (48 jam), hanya barang
+                    toko yang diam yang dibatalkan.
                   </li>
                 </ul>
+              </div>
+              <div className="bg-blue-50 p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-blue-100 flex items-start gap-3">
+                <BellRing className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
+                <p className="text-blue-900 text-sm leading-relaxed">
+                  <strong>Suara Notif &amp; Notif HP:</strong> Nyalakan tombol <strong>Suara Notif</strong> di
+                  atas Portal Lapak agar berbunyi saat pesanan baru masuk selama halaman terbuka, dan{' '}
+                  <strong>Notif HP</strong> agar tetap masuk saat layar mati. Daftar pesanan juga memperbarui
+                  diri otomatis setiap <strong>20 detik</strong>. Khusus pengguna{' '}
+                  <strong>iPhone/iPad</strong>, buka PAWON di Safari lalu pilih{' '}
+                  <strong>Bagikan &rarr; Tambah ke Layar Utama</strong> dulu supaya tombol Notif HP muncul.
+                </p>
               </div>
             </div>
           </section>
@@ -178,7 +201,8 @@ export default function SellerManualPage() {
 
         <div className="mt-16 pt-8 border-t border-slate-100 flex flex-col md:flex-row items-center justify-between gap-6">
           <p className="text-sm font-bold text-slate-500">
-            Perlu bantuan perubahan data usaha atau PIN? Hubungi Admin Kalurahan.
+            Perlu bantuan perubahan data usaha atau PIN? Klik <strong>Hubungi Admin (WA)</strong> di bagian
+            bawah halaman utama.
           </p>
           <Link
             href="/lapak"
