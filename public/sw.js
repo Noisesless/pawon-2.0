@@ -1,5 +1,5 @@
-const CACHE_NAME = 'pawon-v5';
-const PRECACHE_URLS = ['/manifest.json', '/icon-192.png', '/apple-touch-icon.png'];
+const CACHE_NAME = 'pawon-v6';
+const PRECACHE_URLS = ['/manifest.json', '/icon-192.png?v=2', '/apple-touch-icon.png?v=2'];
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -49,8 +49,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: '/icon-192.png',
-      badge: '/favicon.png',
+      icon: '/icon-192.png?v=2',
+      badge: '/favicon.png?v=2',
       tag: payload.tag,
       renotify: true,
       vibrate: [200, 100, 200],
