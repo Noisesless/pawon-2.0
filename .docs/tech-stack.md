@@ -1,26 +1,26 @@
 # Tech Stack & Dependency Security Inventory
 
-> **Last Scan:** 2026-12-24T07:55:51+07:00 | **OSV Source:** live OSV.dev | **Lockfile Fingerprint:** `4c319580d23b8947`
+> **Last Scan:** 2026-12-25T22:00:20+07:00 | **OSV Source:** live OSV.dev | **Lockfile Fingerprint:** `e22e9d625b39`
 
 ## 1. Runtime & Core Stack
 | Layer / Manifest | Component / Package | Count / Version | Source |
 |---|---|---|---|
 | Framework Web | `next` (Turbopack, App Router) | `^16.5.1` | `package.json` |
 | UI Library | `react` / `react-dom` | `19.2.4` | `package.json` |
-| Database (SSOT) | `drizzle-orm` / `mysql2` (MariaDB) | `^0.45.4` / `^3.26.6` (18 tabel) | `package.json` |
+| Database (SSOT) | `drizzle-orm` / `mysql2` (MariaDB) | `^0.45.4` / `^3.26.6` (19 tabel) | `package.json` |
 | Styling | `tailwindcss` / `@tailwindcss/postcss` | `^4` (`--vibe-*`, `--bp-android-*`) | `package.json` |
-| UI, Peta, QR, Rich-Text | `lucide-react`, `leaflet`, `qrcode.react`, `@portabletext/react` | `^1.16.0`, `^1.9.4`, `^4.2.0`, `^6.2.0` | `package.json` |
-| PWA | `@ducanh2912/next-pwa` (`public/sw.js` `pawon-v4`) | `^10.2.9` | `package.json` |
-| Testing & Toolchain | `vitest`, `typescript`, `eslint`, `@testing-library/react` | `^4.1.6` (24 berkas / 126 unit), `^5`, `^9`, `^16.3.2` | `package.json` |
-| Manifest Summary | `olshop` | 10 direct deps, 13 devDeps (`ignore-scripts=true` di `.npmrc`) | `package-lock.json` |
-| Lockfile SHA-256 | `package-lock.json` | `52e7474e573450dd9982cce6d55199d90928df1a192120457173da69ec594caa` | `sha256sum` |
+| UI, Peta, QR, Rich-Text, Push | `lucide-react`, `leaflet`, `qrcode.react`, `@portabletext/react`, `web-push` | `^1.16.0`, `^1.9.4`, `^4.2.0`, `^6.2.0`, `^4.0.0` | `package.json` |
+| PWA | `@ducanh2912/next-pwa` (`public/sw.js` `pawon-v5`) | `^10.2.9` | `package.json` |
+| Testing & Toolchain | `vitest`, `typescript`, `eslint`, `@testing-library/react`, `@types/web-push` | `^4.1.6` (25 berkas / 131 unit), `^5`, `^9`, `^16.3.2`, `^3.6.4` | `package.json` |
+| Manifest Summary | `olshop` | 11 direct deps, 14 devDeps (`ignore-scripts=true` di `.npmrc`) | `package-lock.json` |
+| Lockfile SHA-256 | `package-lock.json` | `e22e9d625b399089133d66648907f232b46162788c7b06b557ad71c7bd12a8c6` | `sha256sum` |
 
 ### Inline Engines (Zero Third-Party Bloat)
 - `src/lib/qrisEngine.ts` (EMVCo TLV + Tag `54` + CRC-16) & `src/components/DynamicQrisCard.tsx` (PNG `<img>`, Share `{ files }` iOS).
 - `src/lib/actionToken.ts` (HMAC `?k=` & sesi portal 14 hari di `/admin`, `/lapak`, `/kurir`, `/track`, `customer.ts`).
 - `src/lib/shippingCalculator.ts` (multi-padukuhan + jarak pembeli, `shipping_road_factor` dinamis `1.30`, `LUAR_PONDOKREJO`, `detectOutsidePondokrejoAddress`, pembulatan `Rp500`).
 - `src/lib/partialCancel.ts` (`computePartialCancel`, `resolveRefundDue`), `src/lib/orderStatus.ts`, `src/lib/orderSopEngine.ts`, `src/lib/sopClassifier.ts`.
-- `src/lib/courierFinanceEngine.ts`, `src/lib/courierSettlementSync.ts`, `src/lib/courierAssigner.ts`, `src/lib/activityLogger.ts`, `src/lib/imageOptimizer.ts`, `src/lib/formatDisplay.ts`, `src/lib/incompletePartners.ts`, `src/lib/slug.ts`, `src/lib/dbRetry.ts`, `src/lib/chunkRecovery.ts`, `src/lib/pwaInstall.ts`.
+- `src/lib/courierFinanceEngine.ts`, `src/lib/courierSettlementSync.ts`, `src/lib/courierAssigner.ts`, `src/lib/activityLogger.ts`, `src/lib/imageOptimizer.ts`, `src/lib/formatDisplay.ts`, `src/lib/incompletePartners.ts`, `src/lib/orderAlertSound.ts`, `src/lib/webPush.ts`, `src/lib/slug.ts`, `src/lib/dbRetry.ts`, `src/lib/chunkRecovery.ts`, `src/lib/pwaInstall.ts`.
 
 ## 2. Production Dependencies (`prod` = 1404, `dev` = 366)
 | Scope | Ecosystem | Package | Version | Lockfile |
@@ -128,4 +128,4 @@
 
 ## 4. Mitigated-In-Code Exceptions (`[MITIGATED-IN-CODE: <ADVID>]`)
 <!-- Catat ID CVE/advisory yang dimitigasi via kode/config agar tidak memicu false-block deploy tanpa upgrade major breaking -->
-- Catatan `ISS-030`: hasil `check-deps.sh sync-docs` (2026-12-24, 1770 paket) mencatat `0 blocking prod issues` (34 non-strict prod-high pada dependensi transitif seperti `tar@7.5.23`, `adm-zip@0.5.18`, `js-yaml@3.13.1`, `serialize-javascript@6.0.2`, `parse5@7.3.0`, `domutils@3.2.2`, serta 3 dev-only warn). Dipantau berkala tanpa *blind major upgrade*.
+- Catatan `ISS-030`: hasil `check-deps.sh quick` (2026-12-25, **1783 paket** pasca tambah `web-push@4.0.0`, 0 OSV vulns pada `web-push`) mencatat `0 blocking prod issues` (34 non-strict prod-high pada dependensi transitif seperti `tar@7.5.23`, `adm-zip@0.5.18`, `js-yaml@3.13.1`, `serialize-javascript@6.0.2`, `parse5@7.3.0`, `domutils@3.2.2`, serta 3 dev-only warn). Dipantau berkala tanpa *blind major upgrade*.

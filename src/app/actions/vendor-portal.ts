@@ -14,12 +14,14 @@ import {
   markVendorItemsReadyTx,
   fetchLifecycleOrder,
   verifyVendorOwnsOrder,
+  getOrderVendorReadiness,
 } from '@/db/orderRepository'
 import { getAppSettings } from '@/db/queries'
 import {
   sendWhatsAppNotification,
   sendAdminLogNotification,
   buildBuyerStatusMessage,
+  buildAdminRefundAlertMessage,
 } from '@/lib/whatsapp'
 
 function cleanId(id: string): string {
@@ -176,12 +178,16 @@ function filterOrdersForVendor(rawOrders: any[], cleanVendorId: string) {
 /**
  * Mengambil daftar pesanan aktif yang memiliki produk/jasa milik vendor ini.
  */
-export async function getVendorOrders(vendorId: string) {
+export async function getVendorOrders(vendorId: string, sessionToken?: string) {
+  const vendorIdClean = cleanId(vendorId)
+  if (!sessionToken || !verifyPortalSessionToken(sessionToken, 'vendor', vendorIdClean)) {
+    return { success: false, error: 'Sesi penjual tidak valid. Silakan login kembali.' }
+  }
   try {
     const repo = await import('@/db/portalRepository')
-    const rawOrders = await repo.fetchVendorPortalOrders(vendorId)
+    const rawOrders = await repo.fetchVendorPortalOrders(vendorIdClean)
 
-    return { success: true, data: filterOrdersForVendor(rawOrders, cleanId(vendorId)) }
+    return { success: true, data: filterOrdersForVendor(rawOrders, vendorIdClean) }
   } catch (error) {
     console.error('Fetch vendor orders failed:', error)
     return { success: false, error: 'Gagal memuat pesanan masuk toko.' }
@@ -191,15 +197,23 @@ export async function getVendorOrders(vendorId: string) {
 /**
  * Mengambil ringkasan transaksi harian (selesai & batal hari ini WIB) milik lapak penjual.
  */
-export async function getVendorDailyHistory(vendorId: string, nowMs = Date.now()) {
+export async function getVendorDailyHistory(
+  vendorId: string,
+  nowMs = Date.now(),
+  sessionToken?: string
+) {
+  const vendorIdClean = cleanId(vendorId)
+  if (!sessionToken || !verifyPortalSessionToken(sessionToken, 'vendor', vendorIdClean)) {
+    return { success: false, error: 'Sesi penjual tidak valid. Silakan login kembali.' }
+  }
   try {
     const wibDateKey = getWibParts(nowMs).dateKey
     const startOfDayIso = wibDateHourToIso(wibDateKey, 0)
 
     const repo = await import('@/db/portalRepository')
-    const rawOrders = await repo.fetchVendorTodayOrders(vendorId, startOfDayIso)
+    const rawOrders = await repo.fetchVendorTodayOrders(vendorIdClean, startOfDayIso)
 
-    const matched = filterOrdersForVendor(rawOrders, cleanId(vendorId)).map((ord: any) => {
+    const matched = filterOrdersForVendor(rawOrders, vendorIdClean).map((ord: any) => {
       const vendorSubtotal =
         ord.orderCategory === 'service'
           ? Number(ord.serviceItem?.price ?? ord.totalPrice ?? ord.totalAmount ?? 0)
@@ -278,10 +292,17 @@ export async function vendorOrderTransition(
       error: transition.reason || 'Transisi status tidak diizinkan untuk penjual.',
     }
   }
-  const sellerToken = createOrderActionToken(orderNumber, 'seller', nextStatus)
+  const sellerToken = createOrderActionToken(
+    orderNumber,
+    'seller',
+    nextStatus,
+    undefined,
+    vendorIdClean
+  )
   return await updateOrderStatus(orderNumber, nextStatus, note, undefined, undefined, {
     role: 'seller',
     token: sellerToken,
+    vendorId: vendorIdClean,
   })
 }
 
@@ -358,8 +379,23 @@ export async function cancelVendorItems(
         )
       }
 
-      // Log admin: lewat gate agar hemat kuota (default OFF)
-      if (settings.adminPhone) {
+      // Alert kritis refund QRIS paid -> kirim ke Admin 2 (atau Admin Pusat), tanpa dobel log info
+      if (result.wasPaidQris) {
+        const qrisRefundPhone = (settings.adminPhone2 || settings.adminPhone || '').trim()
+        if (qrisRefundPhone) {
+          await sendWhatsAppNotification(
+            qrisRefundPhone,
+            buildAdminRefundAlertMessage({
+              baseUrl,
+              orderNumber: result.orderNumber!,
+              customerName: result.customerName || 'Pelanggan',
+              totalAmount: totalRefund,
+              reason: result.reason || 'Dibatalkan oleh penjual.',
+            })
+          )
+        }
+      } else if (settings.adminPhone) {
+        // Log admin: lewat gate agar hemat kuota (default OFF)
         await sendAdminLogNotification(
           settings.adminPhone,
           `Info pembatalan sebagian:\n` +
@@ -370,6 +406,26 @@ export async function cancelVendorItems(
           settings.isAdminWaLogEnabled === true
         )
       }
+
+      const { logActivity } = await import('@/lib/activityLogger')
+      await logActivity({
+        actorRole: 'vendor',
+        actorId: vendorIdClean,
+        actorName: `Vendor #${vendorIdClean}`,
+        action: result.allCancelled ? 'order.cancel' : 'order.vendor_cancel',
+        entityType: 'order',
+        entityId: result.orderNumber!,
+        summary: result.allCancelled
+          ? `Penjual #${vendorIdClean} membatalkan seluruh pesanan ${result.orderNumber}`
+          : `Penjual #${vendorIdClean} membatalkan ${result.cancelledCount} item pada ${result.orderNumber}`,
+        metadata: {
+          vendorId: vendorIdClean,
+          reason: result.reason,
+          allCancelled: result.allCancelled,
+          refundAmount: result.refundAmount,
+          totalRefundAmount: totalRefund,
+        },
+      })
     } catch (notifyError) {
       // Notifikasi gagal tidak membatalkan pembatalan yang sudah tersimpan
       console.error('Notify partial cancel failed:', notifyError)
@@ -414,6 +470,28 @@ export async function markMyItemsReady(
     }
     if ((result.markedCount ?? 0) === 0) {
       return { success: false, error: 'Tidak ada item milik toko ini yang bisa ditandai.' }
+    }
+    const readiness = await getOrderVendorReadiness(orderNumber)
+    if (
+      readiness &&
+      readiness.allReady &&
+      ['processing', 'accepted'].includes(readiness.status)
+    ) {
+      const sellerToken = createOrderActionToken(
+        orderNumber,
+        'seller',
+        'shipped',
+        undefined,
+        vendorIdClean
+      )
+      await updateOrderStatus(
+        orderNumber,
+        'shipped',
+        'Seluruh toko sudah selesai menyiapkan pesanan',
+        undefined,
+        undefined,
+        { role: 'seller', token: sellerToken, vendorId: vendorIdClean }
+      ).catch(() => {})
     }
     return { success: true, data: { markedCount: result.markedCount } }
   } catch (error) {

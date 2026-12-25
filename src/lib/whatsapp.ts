@@ -245,6 +245,8 @@ export function buildSellerOrderMessage(params: {
   courierName?: string | null
   courierConfirmed?: boolean
   sellerSubtotal?: number
+  vendorId?: string
+  vendorCount?: number
   items: WaItemSummary[]
 }): string {
   const courierText = params.courierName
@@ -274,33 +276,40 @@ export function buildSellerOrderMessage(params: {
       ? `\nTotal Barang: Rp${Math.round(computedSubtotal).toLocaleString('id-ID')} (Dibayar tunai kurir saat ambil)`
       : '\nPembayaran  : Dibayar tunai kurir saat ambil barang'
 
+  const isMultiVendor = Number(params.vendorCount || 1) > 1
+  const multiVendorNote = isMultiVendor
+    ? `\nCatatan     : Pesanan gabungan dari ${params.vendorCount} toko. Tombol di bawah hanya berlaku untuk barang toko Anda.`
+    : ''
+
   const shippedUrl = buildOrderActionUrl(params.baseUrl, {
     orderNumber: params.orderNumber,
     role: 'seller',
     status: 'shipped',
-    label: 'Pesanan Siap Diambil Kurir',
+    label: isMultiVendor ? 'Barang Toko Saya Siap Diambil' : 'Pesanan Siap Diambil Kurir',
+    vendorId: params.vendorId,
   })
   const cancelUrl = buildOrderActionUrl(params.baseUrl, {
     orderNumber: params.orderNumber,
     role: 'seller',
     status: 'cancelled',
-    label: 'Stok Kosong / Batalkan Pesanan',
+    label: isMultiVendor ? 'Batalkan Barang Toko Saya' : 'Stok Kosong / Batalkan Pesanan',
+    vendorId: params.vendorId,
   })
 
   return `*PAWON PONDOKREJO - PESANAN MASUK PENJUAL*
 ${LINE}
 No. Pesanan : ${params.orderNumber}
 Pemesan     : ${params.customerName}
-Kurir       : ${courierText}${paymentSummaryLine}
+Kurir       : ${courierText}${paymentSummaryLine}${multiVendorNote}
 ${LINE}
 Barang yang perlu disiapkan:
 ${itemLines}
 
 Pilihan tindakan penjual:
-[1] Pesanan Siap / Diserahkan ke Kurir:
+[1] ${isMultiVendor ? 'Barang Toko Saya Siap Diambil' : 'Pesanan Siap / Diserahkan ke Kurir'}:
 ${shippedUrl}
 
-[2] Stok Kosong / Batalkan Pesanan:
+[2] ${isMultiVendor ? 'Stok Kosong / Batalkan Barang Toko Saya' : 'Stok Kosong / Batalkan Pesanan'}:
 ${cancelUrl}`
 }
 

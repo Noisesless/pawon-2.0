@@ -2,7 +2,11 @@
 
 import { fetchOrderOwnerById } from '@/db/orderRepository'
 import { updateOrderStatus } from './order'
-import { getPhoneLookupVariants, verifyPortalSessionToken } from '@/lib/actionToken'
+import {
+  createOrderActionToken,
+  getPhoneLookupVariants,
+  verifyPortalSessionToken,
+} from '@/lib/actionToken'
 import { evaluateProductOrderTransition } from '@/lib/orderStatus'
 
 export async function completeOrder(orderId: string, sessionToken?: string) {
@@ -43,10 +47,14 @@ export async function completeOrder(orderId: string, sessionToken?: string) {
       }
     }
 
+    const buyerToken = createOrderActionToken(owner.orderNumber, 'buyer', 'completed')
     return await updateOrderStatus(
       owner.orderNumber,
       'completed',
-      'Dikonfirmasi selesai oleh Pembeli melalui halaman Lacak Pesanan'
+      'Dikonfirmasi selesai oleh Pembeli melalui halaman Lacak Pesanan',
+      undefined,
+      undefined,
+      { role: 'buyer', token: buyerToken }
     )
   } catch (error: any) {
     console.error('Failed to complete order:', error)

@@ -1,7 +1,7 @@
 # Pelacak Isu & Catatan Teknis (Issues Tracker)
 
 **Pasar Warga Pondokrejo — Pelacakan Masalah, Bug, & Riwayat Penyelesaian**
-*Terakhir disinkronkan: 2026-12-24 (`0487b4b` — panduan `/manual/*`, proteksi `/manual/admin`, modal mitra, fix `dusun`, & SEO — live di Nargaroth)*
+*Terakhir disinkronkan: 2026-12-25 (`ISS-060` multi-toko WA + 6 fix audit + `ISS-061` suara/push notif `pawon-v5`; siap commit & deploy ke Nargaroth)*
 
 ---
 
@@ -46,6 +46,34 @@
 - **Solusi**: Ganti 4 ekspresi SQL `|| ' (Arsip)'` menjadi parameter string terikat di `adminRepository.ts` dan `portalRepository.ts`, serta tambah pengecekan & fallback `ER_DUP_ENTRY` menjadi `UPDATE` status `settled` pada baris `(courier_id, period_key)` yang sudah ada.
 
 ## OPEN ISSUES (Dalam Pemantauan)
+
+### [ISS-060] Link WA Penjual Tidak Membawa `vendorId` — 1 Toko Membatalkan/Mengubah Status Seluruh Order Multi-Toko (2026-12-25)
+- **Status**: RESOLVED *(diimplementasikan & lolos verifikasi lokal + audit ulang; siap commit & deploy Nargaroth)*
+- **Prioritas**: Tinggi
+- **Komponen**: `src/lib/actionToken.ts`, `src/lib/orderNotifications.ts`, `src/lib/whatsapp.ts` (`buildSellerOrderMessage` saja; engine kirim Fonnte tidak disentuh), `src/db/orderRepository.ts`, `src/app/actions/{order,vendor-portal,courier-portal,buyer-order,admin}.ts`, `src/lib/orderSopEngine.ts`, `src/app/{order,mobile/order}/[orderNumber]/action/page.tsx`
+- **Bukti Produksi (`pawondb`, 2026-12-25, read-only)**:
+  - `ORD-XOF5VPS3N` (`id: 82`, 2026-12-25 20:12 WIB, 2 toko: `Nasi Goreng 26` + `Seblak dan tomyam Kedai Safiyya`): `cancellation_reason = "Diperbarui oleh Penjual melalui tautan konfirmasi"` meski status saat ini `delivered` (`21:06 WIB`, kedua item `picked_up_at = 20:44 WIB`) karena sempat dibatalkan penuh lewat link WA penjual lalu dipulihkan Admin (`adminUpdateOrderDirect` tidak mengosongkan `cancellation_reason`). Perlu konfirmasi klien apakah kedua barang benar sudah sampai.
+  - `ORD-AB6196K8Z` (`id: 62`, 2026-12-17, 2 toko: `Nasi Goreng 26` + `Ratu Pepes`): batal penuh **50 detik** setelah order dibuat, semua `order_items.cancelled_at = NULL`.
+  - `ORD-6OQ3K92WM` (`id: 6`, 2026-12-11, 2 toko): pola serupa.
+  - **0 baris** di seluruh `order_items` produksi pernah mengisi `cancelled_at` atau `vendor_ready_at` — penjual di lapangan memakai tautan WA, bukan Portal `/lapak`.
+  - Tidak ada order multi-toko yang terkena `auto_cancel_stuck` 48 jam (`ORD-NMG3QFICY` 1 toko).
+  - *Catatan sampingan:* `ORD-GGM0MDGTK` (`id: 80`, 2026-12-24, `Rp201.000`, `Nasi Goreng 26`) berstatus `completed` dengan `courier_id = NULL`.
+- **Solusi & Hardening Audit Ulang**:
+  1. `vendorId` opsional ditambahkan ke HMAC `createOrderActionToken` / `verifyOrderActionToken` / `buildOrderActionUrl` (kompatibel mundur untuk kurir/pembeli/admin) dan diteruskan lewat `notifyVendorsGrouped` + `buildSellerOrderMessage` (catatan multi-toko; engine kirim Fonnte tidak berubah).
+  2. `role=seller` (`cancelled` & `shipped`) di `updateOrderStatus` diproses per toko via `cancelVendorItemsTx` / `markVendorItemsReadyTx` (1 toko tetap didukung; link WA lama tanpa `vendorId` ditolak aman di multi-toko; klik ganda `[1]` saat `status === 'shipped'` mengirim 0 WA ulang; refund kritis QRIS ke `adminPhone2 || adminPhone`).
+  3. Kotak alasan batal singkat pada halaman konfirmasi WA desktop & mobile; `adminUpdateOrderDirect` membersihkan `cancellationReason`/`autoResolutionReason` saat memulihkan order dan mencatat `order.admin_update`; `auto_cancel_stuck` 48 jam hanya membatalkan toko yang belum siap bila >=1 toko sudah `vendorReadyAt`.
+  4. **6 temuan audit ulang ditutup**: `updateOrderStatus` mewajibkan `actionGuard` + HMAC di semua pemanggilan (jalur admin/pembeli/kurir ikut ditandatangani); `createOrder` memvalidasi keranjang kosong, `quantity` bulat `1..999`, dan `productId` DB (harga otoritatif DB); `cancelVendorItemsTx` dibungkus satu `db.transaction` dengan `.for('update')` + cek `affectedRows` (cegah race refund ganda, fallback `products.vendorId`, `courierOfferedAt: null` saat `allCancelled`); `getVendorOrders`/`getVendorDailyHistory` wajib `sessionToken` HMAC; `courierOrderTransition` memeriksa ownership + allowlist status kurir; `buildSellerOrderMessage` guard duplikat `shipped`.
+- **Jaminan Fonnte**: `git diff -- src/lib/whatsapp.ts` memastikan blok pengirim (`WA_MIN_SPACING_MS = 600`, `WA_DEDUP_WINDOW_MS = 60_000`, `delay: '2-5'`, `typing: 'true'`, `sendAdminLogNotification` default OFF) **tidak tersentuh**.
+- **Verifikasi**: `tsc --noEmit` 0 error, `vitest run --dir src` **25/25 file (131/131 test)**, `CI=true npm run build` (`31/31` route), `check-secrets.sh all` 0 hit.
+
+### [ISS-061] Belum Ada Push Notif & Suara Notif pada Portal Penjual, Kurir, Admin, dan Pembeli (2026-12-25)
+- **Status**: RESOLVED *(Tingkat 1 + Tingkat 2 selesai diimplementasikan & diaktifkan dengan VAPID di Nargaroth)*
+- **Prioritas**: Sedang
+- **Komponen**: `src/lib/{orderAlertSound,webPush}.ts`, `src/components/{SoundAlertToggle,PushNotifyToggle,TrackOrderLiveWatcher}.tsx`, `src/app/api/push/subscribe/route.ts`, `public/sw.js` (`pawon-v5`), `src/db/schema.ts` & `db/init.sql` (`push_subscriptions`), `VendorDashboard.tsx`, `CourierDashboard.tsx`, `admin/page.tsx`, `track/[orderNumber]/page.tsx`, `mobile/track/[orderNumber]/page.tsx`
+- **Solusi**:
+  - **Tingkat 1 (0 library baru, 0 WA Fonnte):** auto-polling 20s di `/lapak` & `/kurir` (30s di `/admin`), Web Audio chime + `navigator.vibrate`, toast in-app, serta live watcher status pesanan di `/track` desktop/mobile.
+  - **Tingkat 2 (Web Push PWA, fail-safe):** `web-push@4.0.0` (verified 0 OSV vulns, `--ignore-scripts`), tabel `push_subscriptions` (`UNIQUE endpoint_hash`), endpoint `/api/push/subscribe` (GET key, POST/DELETE HTTPS + HMAC `'admin-root'`/`vendor`/`courier`/buyer token atau `ORD-...`), auto-hapus endpoint `404`/`410`, `public/sw.js` (`pawon-v5`) dengan listener `push` & `notificationclick`, serta deteksi `isStandalone` pada `PushNotifyToggle.tsx` agar PWA iOS 16.4+ bisa berlangganan.
+- **Sisa Catatan**: `POST /api/push/subscribe` untuk `role: 'buyer'` memakai capability `ORD-...` (payload hanya status singkat tanpa data pribadi) dan belum memiliki batas jumlah subscription per order.
 
 ### [ISS-001] Peringatan Konvensi Next.js 16 (`middleware.ts` ➜ `proxy.ts`)
 - **Status**: OPEN

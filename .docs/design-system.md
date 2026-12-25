@@ -1,7 +1,7 @@
 # Sistem Desain Visual PAWON (Design System)
 
 **Pasar Warga Pondokrejo — Single Source of Truth Visual & Token Komponen**
-*Terakhir disinkronkan: 2026-12-24 (`0487b4b` — `AdminIncompletePartnersModal` `<dialog>` native responsif, banner mitra belum lengkap, & `public/og-image.jpg` `1200×630`)*
+*Terakhir disinkronkan: 2026-12-25 (`ISS-060` + `ISS-061` — tambah tombol `SoundAlertToggle`, `PushNotifyToggle`, & input alasan batal singkat di halaman aksi WA)*
 
 ---
 

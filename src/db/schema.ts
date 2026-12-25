@@ -493,3 +493,26 @@ export const activityLogs = mysqlTable(
     index('activity_entity_idx').on(t.entityType, t.entityId),
   ]
 )
+
+// ---------------------------------------------------------------------------
+// Push Subscriptions (Web Push PWA — Android, Desktop, iOS 16.4+ PWA)
+// ---------------------------------------------------------------------------
+export const pushSubscriptions = mysqlTable(
+  'push_subscriptions',
+  {
+    id: int('id').autoincrement().primaryKey(),
+    role: varchar('role', { length: 16 }).notNull(),
+    subjectId: varchar('subject_id', { length: 64 }).notNull(),
+    endpoint: varchar('endpoint', { length: 512 }).notNull(),
+    endpointHash: varchar('endpoint_hash', { length: 64 }).notNull(),
+    p256dh: varchar('p256dh', { length: 255 }).notNull(),
+    auth: varchar('auth', { length: 255 }).notNull(),
+    userAgent: varchar('user_agent', { length: 255 }),
+    createdAt: datetime('created_at').notNull(),
+    updatedAt: datetime('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('push_sub_endpoint_hash_uq').on(t.endpointHash),
+    index('push_sub_role_subject_idx').on(t.role, t.subjectId),
+  ]
+)

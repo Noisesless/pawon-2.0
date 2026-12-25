@@ -1,7 +1,7 @@
 # Peta Rute & Middleware PAWON
 
 **Pasar Warga Pondokrejo — Navigasi Halaman, API, & Device Routing**
-*Terakhir disinkronkan: 2026-12-24 (`0487b4b` — proteksi `/manual/admin` + `Disallow: /manual/admin`, 4 panduan terbaru, & metadata SEO halaman daftar utama)*
+*Terakhir disinkronkan: 2026-12-25 (`ISS-060` + `ISS-061` + 6 fix audit — tambah `/api/push/subscribe`, live alert suara/push di portal & `/track`, serta `pawon-v5`)*
 
 ---
 
@@ -21,7 +21,7 @@
 | `/lapak` | `src/app/lapak/page.tsx` | Portal Penjual: Latar login `/hero.jpg`, pesanan masuk (nominal bersih penjual `seller_price`, catatan per item, **tombol "Batalkan Item Saya"** untuk order multi-toko), riwayat transaksi hari ini (tanpa item batal), manajemen produk/jasa (`ImageCropModal` `1:1`, petunjuk harga bersih, Force Delete snapshot), GPS lapak, tombol **Beranda** | Penjual WA + PIN (HMAC 14 hari) | STABLE |
 | `/manual/admin` | `src/app/manual/admin/page.tsx` + `AdminManualClient.tsx` | Panduan operasional internal 8-tab `/admin` (hanya diakses dari header internal setelah login; `noindex, nofollow` & `Disallow` di `robots.txt`) | Sesi Admin | STABLE |
 | `/manual/kurir`, `/manual/pembeli`, `/manual/penjual` | `src/app/manual/*/page.tsx` | Buku panduan operasional responsif mobile (`360px`+) & desktop (sinkron ongkir jarak, QRIS 20m + klaim darurat, crop `1:1`, & `Siap Diambil Kurir` per toko) | Sesuai peran | STABLE |
-| `/order/[orderNumber]/action` | `src/app/order/[orderNumber]/action/page.tsx` | Eksekusi Magic Link aksi pesanan via WhatsApp (token `?k=`) | HMAC Token | STABLE |
+| `/order/[orderNumber]/action` | `src/app/order/[orderNumber]/action/page.tsx` | Eksekusi Magic Link aksi pesanan via WhatsApp (token `?k=`, `vendorId` opsional, input alasan batal singkat penjual) | HMAC Token | STABLE |
 | `/products`, `/product/[slug]` | `src/app/product...` | Katalog (`stock > 0`, harga inklusif `kalurahanItemFee`, `force-dynamic`, `loading.tsx` skeleton, pencarian contains `%keyword%`, filter kategori `prefetch={false}`) & detail produk UMKM + tombol `Stok Habis` nonaktif saat `stock <= 0` + marquee **Produk Sejenis & Terlaris** (`RelatedProductsMarquee`, `PwaInstallToast` tersembunyi) | Publik | STABLE |
 | `/register-courier`, `/register-vendor` | `src/app/register-...` | Registrasi mitra kurir & lapak UMKM baru | Publik | STABLE |
 | `/services`, `/service/[slug]` | `src/app/service...` | Katalog & detail layanan jasa warga | Publik | STABLE |
@@ -55,6 +55,7 @@
 | `GET` | `/api/version` (`src/app/api/version/route.ts`) | Publik | Versi runtime & timestamp server |
 | `GET` | `/api/debug-couriers` (`src/app/api/debug-couriers/route.ts`) | Dev-only + `CRON_SECRET` (`404` di prod) | Diagnostik kurir aktif di lingkungan dev (terkunci di production) |
 | `GET` | `/api/cron/order-sop` (`src/app/api/cron/order-sop/route.ts`) | `CRON_SECRET` (*fail-closed* `500` di prod bila kosong) | Trigger eksternal `runOrderSopEvaluation()` |
+| `GET/POST/DELETE` | `/api/push/subscribe` (`src/app/api/push/subscribe/route.ts`) | Publik (GET key); HMAC atau `ORD-...` buyer (POST/DELETE) | Langganan Web Push PWA (`push_subscriptions`) |
 | `register()` | `src/instrumentation.ts` | Startup Worker (`production`) | Worker otomatis: `1m` (`runCourierTimeoutCheck` + `runQrisTimeoutCheck` 20m — CAS SQL), `5m` (`syncDailyCourierSettlements` via `courierSettlementSync.ts`), `10m` (`runOrderSopEvaluation`) |
 
 ---

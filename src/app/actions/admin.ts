@@ -26,6 +26,7 @@ import { resolveRefundDue } from '@/lib/partialCancel'
 import { resolveLocationPoint, resolveDusunName } from '@/lib/shippingCalculator'
 import { sanitizeSlug } from '@/lib/slug'
 import {
+  createOrderActionToken,
   createPortalSessionToken,
   verifyPortalSessionToken,
   normalizePhoneTo62,
@@ -862,11 +863,19 @@ export async function adminConfirmAndAssignOrder(params: {
       await patchOrder(cleanId, { courierNotes: params.courierNotes })
     }
 
+    const adminToken = createOrderActionToken(
+      params.orderNumber,
+      'admin',
+      params.actionMode,
+      params.courierId || undefined
+    )
     const res = await updateOrderStatus(
       params.orderNumber,
       params.actionMode,
       'Dikonfirmasi via Pusat Kendali Admin',
-      params.courierId || undefined
+      params.courierId || undefined,
+      undefined,
+      { role: 'admin', token: adminToken }
     )
     return res
   } catch (error: any) {
@@ -914,12 +923,32 @@ export async function adminUpdateOrderDirect(params: {
     ) {
       updates.courierOfferedAt = null
     }
+    if (
+      ['pending', 'processing', 'accepted', 'shipped', 'delivering', 'delivered', 'completed'].includes(
+        params.status
+      )
+    ) {
+      updates.cancellationReason = null
+      if (params.status !== 'completed') {
+        updates.autoResolutionReason = null
+      }
+    }
 
     const { patchOrder } = await import('@/db/orderRepository')
     const patchRes = await patchOrder(cleanId, updates)
     if (!patchRes.ok) {
       return { success: false, error: 'Pesanan tidak ditemukan.' }
     }
+    const { logActivity } = await import('@/lib/activityLogger')
+    await logActivity({
+      actorRole: 'admin',
+      actorName: 'Admin Kalurahan',
+      action: 'order.admin_update',
+      entityType: 'order',
+      entityId: params.orderNumber,
+      summary: `Admin mengubah status ${params.orderNumber} ke ${params.status} (${params.paymentStatus})`,
+      metadata: { status: params.status, paymentStatus: params.paymentStatus, courierId: params.courierId || null },
+    })
     return { success: true }
   } catch (error: any) {
     console.error('adminUpdateOrderDirect error:', error)
@@ -1318,7 +1347,11 @@ export async function adminQuickOrderTransition(
   note: string
 ) {
   await requireAdminSession()
-  return await updateOrderStatus(orderNumber, newStatus, note)
+  const adminToken = createOrderActionToken(orderNumber, 'admin', newStatus)
+  return await updateOrderStatus(orderNumber, newStatus, note, undefined, undefined, {
+    role: 'admin',
+    token: adminToken,
+  })
 }
 
 /**

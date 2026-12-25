@@ -57,13 +57,22 @@ vi.mock('@/db/orderRepository', () => ({
 
 describe('Order Server Action', () => {
   it('should generate an order number correctly', async () => {
+    vi.mocked(fetchProductOrderMeta).mockResolvedValueOnce([
+      {
+        id: 1,
+        name: 'Produk 1',
+        stock: 10,
+        price: 10000,
+        vendor: { id: 1, name: 'UMKM', phone: '08123456789', isOpen: true } as any,
+      },
+    ])
     const formData = {
       name: 'Budi',
       phone: '08123',
       address: 'Pondokrejo'
     }
     const items = [
-      { _id: 'p1', name: 'Produk 1', price: 10000, quantity: 2, image: {} as any, vendorName: 'UMKM' }
+      { _id: '1', name: 'Produk 1', price: 10000, quantity: 2, image: {} as any, vendorName: 'UMKM' }
     ]
     
     const result = await createOrder(formData, items, 25000, 5000)
@@ -71,6 +80,38 @@ describe('Order Server Action', () => {
     expect(result.success).toBe(true)
     expect(result.orderNumber).toMatch(/^ORD-/)
     expect(result.orderId).toBe('mock-order-id')
+  })
+
+  it('rejects empty cart, invalid quantities, and unknown product IDs', async () => {
+    const formData = { name: 'Budi', phone: '08123', address: 'Pondokrejo' }
+
+    const emptyRes = await createOrder(formData, [], 0, 0)
+    expect(emptyRes.success).toBe(false)
+
+    const negQtyRes = await createOrder(
+      formData,
+      [{ _id: '1', name: 'Produk 1', price: 10000, quantity: -2, image: {} as any, vendorName: 'UMKM' }],
+      0,
+      6000
+    )
+    expect(negQtyRes.success).toBe(false)
+
+    const floatQtyRes = await createOrder(
+      formData,
+      [{ _id: '1', name: 'Produk 1', price: 10000, quantity: 1.5, image: {} as any, vendorName: 'UMKM' }],
+      21000,
+      6000
+    )
+    expect(floatQtyRes.success).toBe(false)
+
+    vi.mocked(fetchProductOrderMeta).mockResolvedValueOnce([])
+    const fakeProdRes = await createOrder(
+      formData,
+      [{ _id: '9999', name: 'Palsu', price: 1, quantity: 1, image: {} as any, vendorName: 'X' }],
+      6001,
+      6000
+    )
+    expect(fakeProdRes.success).toBe(false)
   })
 
   it('rejects checkout when product stock is 0 or insufficient', async () => {

@@ -27,14 +27,16 @@ export async function notifyVendorsGrouped(
 ): Promise<string[]> {
   const byVendor = new Map<
     string,
-    { phone: string; vendorName: string; items: WaItemSummary[] }
+    { vendorId?: string; phone: string; vendorName: string; items: WaItemSummary[] }
   >()
 
   for (const it of rawItems) {
     const cleanPhone = normalizePhoneTo62(it.vendorPhone || '')
-    const key = it.vendorId || cleanPhone || it.vendorName || 'umkm'
+    const cleanVendorId = it.vendorId ? String(it.vendorId).replace(/^drafts\./, '') : undefined
+    const key = cleanVendorId || cleanPhone || it.vendorName || 'umkm'
     if (!byVendor.has(key)) {
       byVendor.set(key, {
+        vendorId: cleanVendorId,
         phone: cleanPhone,
         vendorName: it.vendorName || 'Penjual UMKM',
         items: [],
@@ -51,6 +53,7 @@ export async function notifyVendorsGrouped(
 
   const notifiedPhones = new Set<string>()
   const sellerNames: string[] = []
+  const vendorCount = byVendor.size
 
   for (const group of byVendor.values()) {
     sellerNames.push(group.vendorName)
@@ -60,6 +63,8 @@ export async function notifyVendorsGrouped(
       customerName,
       courierName,
       courierConfirmed,
+      vendorId: group.vendorId,
+      vendorCount,
       items: group.items,
     })
     const targetPhone = group.phone || normalizePhoneTo62(adminFallbackPhone)
@@ -67,6 +72,26 @@ export async function notifyVendorsGrouped(
       notifiedPhones.add(targetPhone)
       await sendWhatsAppNotification(targetPhone, msg)
     }
+  }
+
+  // Kirim Web Push PWA non-blocking ke setiap vendor (0 kuota WA; fail-safe bila VAPID belum disetel)
+  const vendorIds = Array.from(byVendor.values())
+    .map((g) => g.vendorId)
+    .filter((id): id is string => Boolean(id))
+  if (vendorIds.length > 0) {
+    import('@/lib/webPush')
+      .then((m) =>
+        m.sendWebPushToVendors({
+          vendorIds,
+          payload: {
+            title: 'Pesanan Baru Masuk',
+            body: `${orderNumber} dari ${customerName}. Segera siapkan barang.`,
+            url: '/lapak',
+            tag: `vendor-order-${orderNumber}`,
+          },
+        })
+      )
+      .catch(() => {})
   }
 
   return Array.from(new Set(sellerNames))

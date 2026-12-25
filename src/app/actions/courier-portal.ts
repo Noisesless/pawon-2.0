@@ -5,6 +5,7 @@ import {
   getPhoneLookupVariants,
   createPortalSessionToken,
   verifyPortalSessionToken,
+  createOrderActionToken,
 } from '@/lib/actionToken'
 import { getAppSettings } from '@/db/queries'
 import {
@@ -239,4 +240,45 @@ export async function getCourierDailyHistory(
     console.error('Fetch courier daily history failed:', error)
     return { success: false, error: 'Gagal memuat riwayat pengantaran hari ini.' }
   }
+}
+
+const ALLOWED_COURIER_STATUSES = new Set([
+  'accepted',
+  'reject',
+  'shipped',
+  'delivering',
+  'delivered',
+])
+
+/**
+ * Transisi status pesanan oleh kurir melalui Portal Kurir (tervalidasi token sesi HMAC + kepemilikan).
+ */
+export async function courierOrderTransition(
+  orderNumber: string,
+  nextStatus: string,
+  note: string,
+  courierId: string,
+  sessionToken?: string
+) {
+  const cleanCourierId = requireCourierToken(courierId, sessionToken)
+  if (!cleanCourierId) {
+    return { success: false, error: 'Sesi kurir tidak valid. Silakan login kembali.' }
+  }
+  if (!ALLOWED_COURIER_STATUSES.has(nextStatus)) {
+    return { success: false, error: 'Aksi status tidak diizinkan untuk kurir.' }
+  }
+  const { fetchLifecycleOrder } = await import('@/db/orderRepository')
+  const currentOrd = await fetchLifecycleOrder(orderNumber)
+  if (!currentOrd) {
+    return { success: false, error: 'Pesanan tidak ditemukan.' }
+  }
+  if (!currentOrd.courier?._id || currentOrd.courier._id !== cleanCourierId) {
+    return { success: false, error: 'Pesanan ini bukan tugas pengantaran Anda.' }
+  }
+  const { updateOrderStatus } = await import('./order')
+  const token = createOrderActionToken(orderNumber, 'courier', nextStatus, cleanCourierId)
+  return await updateOrderStatus(orderNumber, nextStatus, note, cleanCourierId, undefined, {
+    role: 'courier',
+    token,
+  })
 }

@@ -1,9 +1,9 @@
 # Skema Database: MySQL/Drizzle (SSOT) & Dokumen Sanity (Legacy)
 
 **Pasar Warga Pondokrejo — Desain Skema Relasional & Dokumen**
-*Terakhir disinkronkan: 2026-12-24 (`0487b4b` — tanpa perubahan skema DB; hanya panduan, proteksi `/manual/admin`, modal mitra, fix `dusun` toggle cepat, & SEO)*
+*Terakhir disinkronkan: 2026-12-25 (`ISS-060` + `ISS-061` + 6 fix audit — tambah tabel #19 `push_subscriptions` & transaction locking `cancelVendorItemsTx`)*
 
-Mulai Fase 0 (ADR-008), **MariaDB/MySQL + Drizzle ORM** adalah sumber kebenaran untuk order, keuangan, kurir, katalog publik, dan pengaturan aplikasi. Skema didefinisikan di `src/db/schema.ts` (18 tabel), inisialisasi via `db/init.sql`, dan data awal dari snapshot `published.ndjson` (`scripts/import-published.mjs`). **Sanity.io telah dicabut sepenuhnya di Fase 4** — seluruh read/write aplikasi berjalan via Drizzle; dokumen Sanity legacy hanya menjadi arsip snapshot `published.ndjson`.
+Mulai Fase 0 (ADR-008), **MariaDB/MySQL + Drizzle ORM** adalah sumber kebenaran untuk order, keuangan, kurir, katalog publik, dan pengaturan aplikasi. Skema didefinisikan di `src/db/schema.ts` (19 tabel), inisialisasi via `db/init.sql`, dan data awal dari snapshot `published.ndjson` (`scripts/import-published.mjs`). **Sanity.io telah dicabut sepenuhnya di Fase 4** — seluruh read/write aplikasi berjalan via Drizzle; dokumen Sanity legacy hanya menjadi arsip snapshot `published.ndjson`.
 
 ---
 
@@ -29,6 +29,7 @@ Mulai Fase 0 (ADR-008), **MariaDB/MySQL + Drizzle ORM** adalah sumber kebenaran 
 | `incubator_settings` | `incubatorSettings` | Singleton pengaturan inkubator |
 | `app_settings` | `appSettings` | Singleton: `admin_phone` (Pusat), **`admin_phone_2`** (Konfirmasi QRIS), tarif ongkir Opsi A (`default_shipping_fee=6000`, `courier_commission_amount=4000`, `kalurahan_fee_amount=2000`, `kalurahan_item_fee=0`, **`shipping_road_factor=1.30`**), keuangan kurir, QRIS, SOP (`sop_*`, `sop_qris_timeout_minutes=20`, `sop_delivered_complete_hours=2`, `sop_courier_timeout_minutes=5`), jam operasional, `admin_pin`, `is_maintenance`, `is_admin_wa_log_enabled` (default `0`) |
 | `activity_logs` | `activityLogs` | Audit trail aktivitas & keamanan (aktor, `action`, `entity_type/id`, `ip_address`, `user_agent`, `metadata` tersanitasi tanpa rahasia, retensi 90 hari) |
+| `push_subscriptions` | `pushSubscriptions` | Langganan Web Push PWA (`role`, `subject_id`, `endpoint`, `UNIQUE endpoint_hash`, `p256dh`, `auth`, `user_agent`, timestamp); endpoint `404`/`410` dibersihkan otomatis |
 
 **Konvensi write-path (`src/db/orderRepository.ts`)**:
 - Pengganti CAS `_rev` Sanity: guard `WHERE status = <expected>` (`patchOrder`) dan klaim atomik CAS (`claimCourierTimeoutSkip` pada `courier_offered_at`, `cancelPendingQrisOrder`, `pickNextRoundRobinCourierSql` pada `last_assigned_at`, `markOrderReviewed` sebelum `insertReview`).
@@ -41,7 +42,7 @@ Mulai Fase 0 (ADR-008), **MariaDB/MySQL + Drizzle ORM** adalah sumber kebenaran 
 
 ### Pembatalan Sebagian per Toko (`cancelVendorItemsTx`)
 
-Order multi-toko bisa dibatalkan **per penjual**, bukan seluruh order. Satu transaksi ACID menandai item milik satu vendor, lalu menulis ulang order:
+Order multi-toko bisa dibatalkan **per penjual**, bukan seluruh order. Seluruh alur berjalan dalam **satu `db.transaction`** dengan lock baris `.for('update')` pada `orders` & `order_items`, cek `affectedRows`, serta fallback `products.vendorId` untuk data lama (mencegah race condition double-refund):
 
 | Kolom | Peran |
 |---|---|
@@ -55,7 +56,8 @@ Order multi-toko bisa dibatalkan **per penjual**, bukan seluruh order. Satu tran
 **Aturan hitung** (`src/lib/partialCancel.ts`):
 - `refundAmount` = subtotal barang batal + selisih ongkir (bila ongkir turun).
 - Ongkir **tidak pernah naik** setelah pembatalan: `min(hasil_hitung_ulang, ongkir_lama)`.
-- Bila semua item batal → `status = 'cancelled'`, `total_amount = 0`, refund = total awal.
+- Bila semua item batal → `status = 'cancelled'`, `courier_offered_at = NULL`, `total_amount = 0`, refund = total awal. Jika masih ada toko aktif dan seluruhnya sudah `vendor_ready_at`, status naik otomatis ke `'shipped'`.
+- `wasPaidQris` memeriksa `['paid', 'refund_pending', 'refunded']`; bila nominal refund baru `> 0`, `payment_status` disetel ke `'refund_pending'`.
 - Guard: vendor tanpa item aktif (celah IDOR), alasan kosong, dan order `completed`/`cancelled` semuanya ditolak.
 - Pembatalan tetap terbuka setelah kurir menerima order; hanya `picked_up_at` yang menolaknya (`Barang sudah diambil kurir`).
 

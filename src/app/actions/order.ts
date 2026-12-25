@@ -38,6 +38,9 @@ import {
   fetchOrderForPickup,
   fetchLockingCourierOrders,
   markOrderItemsPickedUpTx,
+  markVendorItemsReadyTx,
+  cancelVendorItemsTx,
+  getOrderVendorReadiness,
 } from '@/db/orderRepository'
 import { evaluateProductOrderTransition } from '@/lib/orderStatus'
 import {
@@ -231,15 +234,49 @@ export async function createOrder(
       }
     }
 
-    const productIds = items.map((i) => i._id)
+    if (!Array.isArray(items) || items.length === 0) {
+      return { success: false, error: 'Keranjang belanja masih kosong.' }
+    }
+
+    const sanitizedItems = items.map((it) => {
+      const qtyNum = Number(it.quantity)
+      return {
+        ...it,
+        cleanProdId: String(it._id || '').replace(/^drafts\./, ''),
+        cleanQty: qtyNum,
+      }
+    })
+    for (const it of sanitizedItems) {
+      if (!it.cleanProdId || !Number.isInteger(it.cleanQty) || it.cleanQty < 1 || it.cleanQty > 999) {
+        return {
+          success: false,
+          error: `Jumlah pesanan untuk "${it.name || 'produk'}" tidak valid.`,
+        }
+      }
+    }
+
+    const productIds = sanitizedItems.map((i) => i.cleanProdId)
     const productsWithVendorStatus = await fetchProductOrderMeta(productIds)
 
+    const productMetaById = new Map<string, ProductOrderMeta>()
+    for (const p of productsWithVendorStatus) {
+      productMetaById.set(String(p.id), p)
+    }
+
+    for (const it of sanitizedItems) {
+      if (!productMetaById.has(it.cleanProdId)) {
+        return {
+          success: false,
+          error: `Produk "${it.name || 'pilihan Anda'}" sudah tidak tersedia. Silakan muat ulang keranjang.`,
+        }
+      }
+    }
+
     const requestedQtyByProductId = new Map<string, number>()
-    for (const it of items) {
-      const pidKey = String(it._id).replace(/^drafts\./, '')
+    for (const it of sanitizedItems) {
       requestedQtyByProductId.set(
-        pidKey,
-        (requestedQtyByProductId.get(pidKey) || 0) + Math.max(1, Number(it.quantity) || 1)
+        it.cleanProdId,
+        (requestedQtyByProductId.get(it.cleanProdId) || 0) + it.cleanQty
       )
     }
 
@@ -266,38 +303,27 @@ export async function createOrder(
       }
     }
 
-    const productMetaById = new Map<string, ProductOrderMeta>()
-    for (const p of productsWithVendorStatus) {
-      productMetaById.set(String(p.id), p)
-    }
-
     const orderNumber = `ORD-${Math.random().toString(36).substr(2, 9).toUpperCase()}`
     const itemFee =
       typeof (settings as any)?.kalurahanItemFee === 'number'
         ? Math.max(0, Number((settings as any).kalurahanItemFee))
         : 0
-    const resolvedItems = items.map((item) => {
+    const resolvedItems = sanitizedItems.map((item) => {
       const cleanNote = sanitizeItemNote(item.note)
-      const cleanProdId = String(item._id).replace(/^drafts\./, '')
-      const prodNum = Number(cleanProdId)
-      const prodMeta = productMetaById.get(cleanProdId)
-      const hasMetaPrice = typeof prodMeta?.price === 'number' && Number.isFinite(prodMeta.price)
-      const sellerUnitPrice = hasMetaPrice
-        ? Math.max(0, Number(prodMeta!.price))
-        : Math.max(0, Number(item.price || 0) - itemFee)
-      const buyerUnitPrice = hasMetaPrice
-        ? toStorefrontProductPrice(sellerUnitPrice, itemFee)
-        : Math.max(0, Number(item.price || 0))
+      const prodNum = Number(item.cleanProdId)
+      const prodMeta = productMetaById.get(item.cleanProdId)!
+      const sellerUnitPrice = Math.max(0, Number(prodMeta.price ?? 0))
+      const buyerUnitPrice = toStorefrontProductPrice(sellerUnitPrice, itemFee)
       return {
         productId: Number.isFinite(prodNum) ? prodNum : null,
-        quantity: item.quantity,
+        quantity: item.cleanQty,
         price: buyerUnitPrice,
         sellerPrice: sellerUnitPrice,
         ...(cleanNote ? { note: cleanNote } : {}),
-        productName: item.name,
-        vendorName: item.vendorName,
+        productName: prodMeta.name || item.name,
+        vendorName: prodMeta.vendor.name || item.vendorName,
         // Disimpan agar pembatalan sebagian per toko bisa dikelompokkan setelah produk dihapus
-        vendorId: prodMeta?.vendor.id ?? null,
+        vendorId: prodMeta.vendor.id,
       }
     })
 
@@ -485,6 +511,21 @@ export async function createOrder(
         const qrisAdminPhone = settings?.adminPhone2?.trim() || adminPhone
         await sendWhatsAppNotification(qrisAdminPhone, adminQrisMsg)
 
+        import('@/lib/webPush')
+          .then((m) =>
+            m.sendWebPushToTarget({
+              role: 'admin',
+              subjectId: 'admin',
+              payload: {
+                title: 'Verifikasi QRIS Baru',
+                body: `${orderNumber} - Rp${effectiveTotalAmount.toLocaleString('id-ID')} (${formData.name})`,
+                url: '/admin',
+                tag: `admin-qris-${orderNumber}`,
+              },
+            })
+          )
+          .catch(() => {})
+
         const buyerQrisMsg = buildBuyerStatusMessage({
           baseUrl,
           orderNumber,
@@ -543,6 +584,21 @@ export async function createOrder(
             destination: persistedCoords,
           })
           await sendWhatsAppNotification(roundRobinResult.courier.phone, courierMsg)
+
+          import('@/lib/webPush')
+            .then((m) =>
+              m.sendWebPushToTarget({
+                role: 'courier',
+                subjectId: roundRobinResult.courier!._id,
+                payload: {
+                  title: 'Tugas Pengantaran Baru',
+                  body: `${orderNumber} untuk ${formData.name}. Segera terima tugas.`,
+                  url: '/kurir',
+                  tag: `courier-offer-${orderNumber}`,
+                },
+              })
+            )
+            .catch(() => {})
 
           const adminLogMsg = buildAdminCodLogMessage({
             baseMessage: baseOrderMessage,
@@ -610,7 +666,7 @@ export async function updateOrderStatus(
   note?: string,
   courierId?: string,
   courierPhoneParam?: string,
-  actionGuard?: { role: string; token?: string | null }
+  actionGuard?: { role: string; token?: string | null; vendorId?: string | null }
 ) {
   try {
     const [order, settings] = await Promise.all([
@@ -623,20 +679,26 @@ export async function updateOrderStatus(
       return { success: false, error: 'Pesanan tidak ditemukan.' }
     }
 
-    // Validasi token pengaman bila dipanggil dari tautan WA (/order/[orderNumber]/action)
-    if (actionGuard) {
-      const valid = verifyOrderActionToken(
-        actionGuard.token,
-        orderNumber,
-        actionGuard.role,
-        newStatus,
-        courierId
-      )
-      if (!valid) {
-        return {
-          success: false,
-          error: 'Tautan aksi tidak valid atau sudah tidak berlaku.',
-        }
+    // Wajibkan token pengaman pada seluruh panggilan updateOrderStatus
+    // agar endpoint Server Action tidak dapat dipanggil langsung tanpa otorisasi.
+    if (!actionGuard || !actionGuard.token) {
+      return {
+        success: false,
+        error: 'Akses ditolak. Gunakan tautan konfirmasi atau portal resmi PAWON.',
+      }
+    }
+    const valid = verifyOrderActionToken(
+      actionGuard.token,
+      orderNumber,
+      actionGuard.role,
+      newStatus,
+      courierId,
+      actionGuard.vendorId || undefined
+    )
+    if (!valid) {
+      return {
+        success: false,
+        error: 'Tautan aksi tidak valid atau sudah tidak berlaku.',
       }
     }
 
@@ -686,6 +748,177 @@ export async function updateOrderStatus(
     }
 
     const baseUrl = await resolveRuntimeBaseUrl()
+
+    // Penjual pada pesanan produk (tautan WA / Portal Lapak): wajib scope per toko
+    // agar 1 toko tidak pernah membatalkan atau menaikkan status global order multi-toko.
+    if (
+      actionGuard?.role === 'seller' &&
+      order.orderCategory !== 'service' &&
+      (newStatus === 'cancelled' || newStatus === 'shipped')
+    ) {
+      const readiness = await getOrderVendorReadiness(orderNumber)
+      const explicitVendorId = actionGuard.vendorId
+        ? String(actionGuard.vendorId).replace(/^drafts\./, '')
+        : ''
+
+      if (!explicitVendorId && readiness?.isMultiVendor) {
+        return {
+          success: false,
+          error:
+            'Pesanan ini gabungan beberapa toko. Silakan kelola barang toko Anda melalui Portal Lapak (/lapak) atau hubungi Admin.',
+        }
+      }
+
+      const targetVendorId =
+        explicitVendorId ||
+        (readiness && readiness.activeVendorIds.length === 1
+          ? readiness.activeVendorIds[0]
+          : '')
+
+      if (newStatus === 'cancelled' && targetVendorId) {
+        const cleanCancelReason = (note || '').trim() || 'Stok habis / berhalangan'
+        const cancelRes = await cancelVendorItemsTx(
+          orderNumber,
+          targetVendorId,
+          cleanCancelReason,
+          'penjual'
+        )
+        if (!cancelRes.ok) {
+          return { success: false, error: cancelRes.error || 'Gagal membatalkan item toko.' }
+        }
+
+        const rupiah = (v: number) => `Rp${Math.round(v || 0).toLocaleString('id-ID')}`
+        const totalRefund = cancelRes.totalRefundAmount ?? cancelRes.refundAmount ?? 0
+        const buyerBody = cancelRes.allCancelled
+          ? `Mohon maaf, penjual membatalkan pesanan Anda (${cancelRes.reason}).${
+              cancelRes.wasPaidQris
+                ? ` Dana QRIS sebesar ${rupiah(totalRefund)} masuk antrean refund Admin PAWON Pondokrejo.`
+                : ' Anda dapat memilih produk serupa di etalase PAWON.'
+            }`
+          : `Penjual membatalkan ${cancelRes.cancelledCount} item pada pesanan Anda (toko lain tetap diproses).\nAlasan: ${cancelRes.reason}\n\nRefund putaran ini ${rupiah(cancelRes.refundAmount!)}, total refund Anda ${rupiah(totalRefund)}${
+              (cancelRes.shippingRefund ?? 0) > 0
+                ? ` (termasuk selisih ongkir ${rupiah(cancelRes.shippingRefund!)})`
+                : ''
+            }.\nTotal pesanan baru: ${rupiah(cancelRes.newTotalAmount!)}`
+
+        await sendWhatsAppNotification(
+          cancelRes.customerPhone || order.customerPhone,
+          buildBuyerStatusMessage({
+            baseUrl,
+            orderNumber,
+            customerName: cancelRes.customerName || order.customerName,
+            headline: cancelRes.allCancelled
+              ? 'PESANAN DIBATALKAN PENJUAL'
+              : 'SEBAGIAN PESANAN DIBATALKAN PENJUAL',
+            body: buyerBody,
+          })
+        )
+
+        if (cancelRes.courierPhone) {
+          await sendWhatsAppNotification(
+            cancelRes.courierPhone,
+            cancelRes.allCancelled
+              ? `*PAWON PONDOKREJO - PESANAN DIBATALKAN*\n--------------------------------\nNo. Pesanan : ${orderNumber}\n\nPesanan atas nama ${cancelRes.customerName || order.customerName} dibatalkan penjual dan pengantaran tidak perlu dilanjutkan.`
+              : `*PAWON PONDOKREJO - Penjual Membatalkan Sebagian Pesanan*\nPesanan ${orderNumber} berkurang ${cancelRes.cancelledCount} item atas permintaan penjual.\nSilakan sesuaikan jumlah barang saat jemput.`
+          )
+        }
+
+        if (cancelRes.wasPaidQris) {
+          const qrisRefundPhone = (settings?.adminPhone2 || adminPhone).trim()
+          await sendWhatsAppNotification(
+            qrisRefundPhone,
+            buildAdminRefundAlertMessage({
+              baseUrl,
+              orderNumber,
+              customerName: cancelRes.customerName || order.customerName,
+              totalAmount: totalRefund,
+              reason: cleanCancelReason,
+            })
+          )
+        } else {
+          await sendAdminLogNotification(
+            adminPhone,
+            buildAdminProgressLogMessage({
+              orderNumber,
+              customerName: cancelRes.customerName || order.customerName,
+              stageLabel: cancelRes.allCancelled
+                ? 'Pesanan Dibatalkan Penjual'
+                : 'Pembatalan Sebagian Penjual',
+              detail: `Vendor ID ${targetVendorId}: ${cancelRes.cancelledCount} item batal. Alasan: ${cleanCancelReason}. Total baru: ${rupiah(cancelRes.newTotalAmount ?? 0)}.`,
+            }),
+            settings?.isAdminWaLogEnabled === true
+          )
+        }
+
+        const { logActivity } = await import('@/lib/activityLogger')
+        await logActivity({
+          actorRole: 'vendor',
+          actorId: targetVendorId,
+          actorName: `Vendor #${targetVendorId}`,
+          action: cancelRes.allCancelled ? 'order.cancel' : 'order.vendor_cancel',
+          entityType: 'order',
+          entityId: orderNumber,
+          summary: cancelRes.allCancelled
+            ? `Penjual #${targetVendorId} membatalkan seluruh pesanan ${orderNumber}`
+            : `Penjual #${targetVendorId} membatalkan ${cancelRes.cancelledCount} item pada ${orderNumber}`,
+          metadata: {
+            vendorId: targetVendorId,
+            reason: cleanCancelReason,
+            allCancelled: cancelRes.allCancelled,
+            refundAmount: cancelRes.refundAmount,
+            totalRefundAmount: totalRefund,
+          },
+        })
+
+        return {
+          success: true,
+          message: cancelRes.allCancelled
+            ? `Pesanan ${orderNumber} dibatalkan (seluruh item kosong).`
+            : `Barang toko Anda (${cancelRes.cancelledCount} item) dibatalkan. Toko lain pada pesanan ${orderNumber} tetap diproses.`,
+        }
+      }
+
+      if (newStatus === 'shipped' && targetVendorId) {
+        const readyRes = await markVendorItemsReadyTx(orderNumber, targetVendorId)
+        if (!readyRes.ok) {
+          return { success: false, error: readyRes.error || 'Gagal menandai kesiapan barang.' }
+        }
+        if ((readyRes.markedCount ?? 0) === 0) {
+          return {
+            success: false,
+            error: 'Tidak ada item aktif milik toko Anda yang dapat ditandai siap.',
+          }
+        }
+        const { logActivity } = await import('@/lib/activityLogger')
+        await logActivity({
+          actorRole: 'vendor',
+          actorId: targetVendorId,
+          actorName: `Vendor #${targetVendorId}`,
+          action: 'order.vendor_ready',
+          entityType: 'order',
+          entityId: orderNumber,
+          summary: `Penjual #${targetVendorId} menandai barang siap pada ${orderNumber}`,
+          metadata: { vendorId: targetVendorId, markedCount: readyRes.markedCount },
+        })
+
+        const afterReadiness = await getOrderVendorReadiness(orderNumber)
+        if (afterReadiness && afterReadiness.isMultiVendor && !afterReadiness.allReady) {
+          // Hemat kuota WA: jangan kirim kabar prematur ke pembeli/kurir sebelum semua toko siap
+          return {
+            success: true,
+            message: `Barang toko Anda sudah ditandai siap (${afterReadiness.readyVendorIds.length}/${afterReadiness.activeVendorIds.length} toko siap). Pesanan menunggu toko lain selesai menyiapkan.`,
+          }
+        }
+        // Cegah kirim WA ulang bila status pesanan sudah 'shipped' (klik ganda >60 detik)
+        if (order.status === 'shipped') {
+          return {
+            success: true,
+            message: 'Pesanan sudah berstatus siap diambil kurir sebelumnya.',
+          }
+        }
+      }
+    }
+
     const cleanItems: WaItemSummary[] = (order.items || []).map((i: any) => ({
       name: i.product?.name || 'Produk',
       quantity: i.quantity || 1,
@@ -820,7 +1053,37 @@ export async function updateOrderStatus(
           destination: orderDestination,
         })
         await sendWhatsAppNotification(rr.courier.phone, courierOffer)
+
+        import('@/lib/webPush')
+          .then((m) =>
+            m.sendWebPushToTarget({
+              role: 'courier',
+              subjectId: rr.courier!._id,
+              payload: {
+                title: 'Tugas Pengantaran Baru',
+                body: `${orderNumber} untuk ${order.customerName}. Segera terima tugas.`,
+                url: '/kurir',
+                tag: `courier-offer-${orderNumber}`,
+              },
+            })
+          )
+          .catch(() => {})
       }
+
+      import('@/lib/webPush')
+        .then((m) =>
+          m.sendWebPushToTarget({
+            role: 'buyer',
+            subjectId: orderNumber,
+            payload: {
+              title: newStatus === 'paid' ? 'Pembayaran QRIS Dikonfirmasi' : 'Pesanan COD Diproses',
+              body: `Pesanan ${orderNumber} sedang disiapkan penjual.`,
+              url: `/track/${orderNumber}`,
+              tag: `buyer-order-${orderNumber}`,
+            },
+          })
+        )
+        .catch(() => {})
 
       // Log WA ke Admin (tanpa link)
       if (rr.courier) {
@@ -905,6 +1168,21 @@ export async function updateOrderStatus(
           destination: orderDestination,
         })
         await sendWhatsAppNotification(rrNext.courier.phone, nextOfferMsg)
+
+        import('@/lib/webPush')
+          .then((m) =>
+            m.sendWebPushToTarget({
+              role: 'courier',
+              subjectId: rrNext.courier!._id,
+              payload: {
+                title: 'Tugas Pengantaran Dialihkan',
+                body: `${orderNumber} untuk ${order.customerName}. Segera konfirmasi.`,
+                url: '/kurir',
+                tag: `courier-offer-${orderNumber}`,
+              },
+            })
+          )
+          .catch(() => {})
 
         const adminLog = buildAdminProgressLogMessage({
           orderNumber,
@@ -1046,6 +1324,21 @@ export async function updateOrderStatus(
         })
       )
 
+      import('@/lib/webPush')
+        .then((m) =>
+          m.sendWebPushToTarget({
+            role: 'buyer',
+            subjectId: orderNumber,
+            payload: {
+              title: 'Kurir Menjemput Pesanan',
+              body: `${activeCourierName} menuju penjual untuk ${orderNumber}.`,
+              url: `/track/${orderNumber}`,
+              tag: `buyer-order-${orderNumber}`,
+            },
+          })
+        )
+        .catch(() => {})
+
       await sendAdminLogNotification(
         adminPhone,
         buildAdminProgressLogMessage({
@@ -1186,6 +1479,21 @@ export async function updateOrderStatus(
         })
       )
 
+      import('@/lib/webPush')
+        .then((m) =>
+          m.sendWebPushToTarget({
+            role: 'buyer',
+            subjectId: orderNumber,
+            payload: {
+              title: 'Kurir Menuju Alamat Anda',
+              body: `${activeCourierName} sedang mengantar pesanan ${orderNumber}.`,
+              url: `/track/${orderNumber}`,
+              tag: `buyer-order-${orderNumber}`,
+            },
+          })
+        )
+        .catch(() => {})
+
       if (order.courier?.phone) {
         await sendWhatsAppNotification(
           order.courier.phone,
@@ -1239,6 +1547,21 @@ export async function updateOrderStatus(
           includeCompletionLinks: true,
         })
       )
+
+      import('@/lib/webPush')
+        .then((m) =>
+          m.sendWebPushToTarget({
+            role: 'buyer',
+            subjectId: orderNumber,
+            payload: {
+              title: 'Pesanan Telah Diserahkan',
+              body: `Pesanan ${orderNumber} sudah diserahkan kurir. Konfirmasi diterima di halaman lacak.`,
+              url: `/track/${orderNumber}`,
+              tag: `buyer-order-${orderNumber}`,
+            },
+          })
+        )
+        .catch(() => {})
 
       await sendAdminLogNotification(
         adminPhone,
@@ -1367,6 +1690,24 @@ export async function updateOrderStatus(
           })
         )
       }
+      const { logActivity } = await import('@/lib/activityLogger')
+      await logActivity({
+        actorRole:
+          actionGuard?.role === 'vendor' || actionGuard?.role === 'seller'
+            ? 'vendor'
+            : actionGuard?.role === 'courier'
+              ? 'courier'
+              : actionGuard?.role === 'buyer'
+                ? 'buyer'
+                : 'admin',
+        actorId: actionGuard?.vendorId || courierId || undefined,
+        actorName: actionGuard?.role || 'system',
+        action: 'order.cancel',
+        entityType: 'order',
+        entityId: orderNumber,
+        summary: `Pesanan ${orderNumber} dibatalkan (${note || 'tanpa keterangan'})`,
+        metadata: { role: actionGuard?.role || 'system', isPaidQrisRefund },
+      })
     } else {
       await atomicPatch(patchUpdates)
     }
@@ -1457,6 +1798,21 @@ export async function claimQrisPayment(orderNumber: string) {
     })
 
     await sendWhatsAppNotification(targetAdminPhone, urgentMsg)
+
+    import('@/lib/webPush')
+      .then((m) =>
+        m.sendWebPushToTarget({
+          role: 'admin',
+          subjectId: 'admin',
+          payload: {
+            title: `Klaim Transfer QRIS (${res.order.qrisClaimCount}/3)`,
+            body: `${res.order.orderNumber} - Rp${Number(res.order.totalAmount).toLocaleString('id-ID')} (${res.order.customerName})`,
+            url: '/admin',
+            tag: `admin-qris-claim-${res.order.orderNumber}`,
+          },
+        })
+      )
+      .catch(() => {})
 
     const { logActivity } = await import('@/lib/activityLogger')
     await logActivity({

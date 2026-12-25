@@ -27,8 +27,11 @@ export default function MobileOrderActionPage({ params }: Props) {
   const label = searchParams.get('label')
   const courierId = searchParams.get('courierId')
   const courierPhone = searchParams.get('courierPhone')
+  const vendorId = searchParams.get('vendorId')
   const token = searchParams.get('k')
 
+  const isSellerCancel = role === 'seller' && status === 'cancelled'
+  const [cancelReason, setCancelReason] = useState('Stok habis')
   const [loading, setLoading] = useState(false)
   const [done, setDone] = useState(false)
   const [doneMessage, setDoneMessage] = useState<string | null>(null)
@@ -104,13 +107,16 @@ export default function MobileOrderActionPage({ params }: Props) {
 
     setLoading(true)
     const roleName = ROLE_LABEL[role] || 'Petugas'
+    const finalNote = isSellerCancel
+      ? cancelReason.trim() || 'Stok habis / berhalangan'
+      : `Diperbarui oleh ${roleName} melalui tautan konfirmasi`
     const res = await updateOrderStatus(
       orderNumber,
       status,
-      `Diperbarui oleh ${roleName} melalui tautan konfirmasi`,
+      finalNote,
       courierId || undefined,
       courierPhone || undefined,
-      { role, token }
+      { role, token, vendorId: vendorId || undefined }
     )
 
     if (res.success) {
@@ -169,6 +175,25 @@ export default function MobileOrderActionPage({ params }: Props) {
             Tindakan yang Dipilih:
           </p>
           <p className="text-lg font-black text-slate-800">{label || 'Perbarui Status'}</p>
+          {isSellerCancel && (
+            <div className="mt-4 text-left">
+              <label
+                htmlFor="mobile-seller-cancel-reason"
+                className="block text-xs font-bold text-slate-600 mb-1.5"
+              >
+                Alasan pembatalan (khusus barang toko Anda bila pesanan gabungan)
+              </label>
+              <input
+                id="mobile-seller-cancel-reason"
+                type="text"
+                maxLength={200}
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                placeholder="Mis. Stok habis / toko tutup mendadak"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-bold text-slate-800 outline-none focus:border-red-500"
+              />
+            </div>
+          )}
         </div>
 
         {renderPickupSummary()}

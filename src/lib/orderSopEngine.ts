@@ -22,6 +22,8 @@ import {
   updateSopLastRunAt,
   pickNextRoundRobinCourierSql,
   patchOrder,
+  getOrderVendorReadiness,
+  cancelVendorItemsTx,
 } from '@/db/orderRepository'
 import { syncDailyCourierSettlements } from '@/lib/courierSettlementSync'
 import { computeOrderFinanceSnapshot, resolveFinanceConfig } from '@/lib/courierFinanceEngine'
@@ -146,6 +148,21 @@ export async function runCourierTimeoutCheck(options: {
             : null,
       })
       await sendWhatsAppNotification(rrNext.courier.phone, offerMsg)
+
+      import('@/lib/webPush')
+        .then((m) =>
+          m.sendWebPushToTarget({
+            role: 'courier',
+            subjectId: rrNext.courier!._id,
+            payload: {
+              title: 'Tugas Pengantaran Dialihkan',
+              body: `${ord.orderNumber} untuk ${ord.customerName}. Segera konfirmasi.`,
+              url: '/kurir',
+              tag: `courier-offer-${ord.orderNumber}`,
+            },
+          })
+        )
+        .catch(() => {})
 
       const noteText = `${currentCourierName} tidak merespons (${timeoutMinutes} menit), tugas dialihkan ke ${rrNext.courier.name}.`
       alerts.push(`${ord.orderNumber}: ${noteText}`)
@@ -563,6 +580,69 @@ export async function runOrderSopEvaluation(options: {
           waSent++
         }
       } else {
+        // Perlindungan multi-toko: jika sebagian toko sudah menandai barang siap,
+        // hanya batalkan item milik toko yang belum merespons melewati batas SOP.
+        if (item.action === 'auto_cancel_stuck') {
+          const readiness = await getOrderVendorReadiness(item.orderNumber)
+          if (
+            readiness &&
+            readiness.isMultiVendor &&
+            readiness.readyVendorIds.length > 0 &&
+            readiness.unreadyVendorIds.length > 0
+          ) {
+            let totalCancelled = 0
+            let lastResult: Awaited<ReturnType<typeof cancelVendorItemsTx>> | null = null
+            for (const unreadyVendorId of readiness.unreadyVendorIds) {
+              const resPartial = await cancelVendorItemsTx(
+                item.orderNumber,
+                unreadyVendorId,
+                'Toko tidak merespons melewati batas waktu',
+                'sistem'
+              )
+              if (resPartial.ok) {
+                totalCancelled += resPartial.cancelledCount ?? 0
+                lastResult = resPartial
+              }
+            }
+            if (lastResult && sendWaForRecent && !item.isLegacySilent) {
+              if (item.customerPhone) {
+                await sendWhatsAppNotification(
+                  item.customerPhone,
+                  buildBuyerStatusMessage({
+                    baseUrl,
+                    orderNumber: item.orderNumber,
+                    customerName: item.customerName,
+                    headline: 'SEBAGIAN PESANAN DIBATALKAN OTOMATIS',
+                    body: `${totalCancelled} item dibatalkan karena toko tidak merespons melewati batas waktu. Barang dari toko yang sudah siap tetap diproses (total baru Rp${Math.round(lastResult.newTotalAmount ?? 0).toLocaleString('id-ID')}).`,
+                  })
+                )
+                waSent++
+              }
+              if (lastResult.courierPhone) {
+                await sendWhatsAppNotification(
+                  lastResult.courierPhone,
+                  `*PAWON PONDOKREJO - Penyesuaian Pesanan Multi-Toko*\nPesanan ${item.orderNumber} berkurang ${totalCancelled} item karena toko tidak merespons melewati batas waktu. Silakan ambil barang dari toko yang sudah siap.`
+                )
+                waSent++
+              }
+              if (lastResult.wasPaidQris && qrisAlertPhone) {
+                await sendWhatsAppNotification(
+                  qrisAlertPhone,
+                  buildAdminRefundAlertMessage({
+                    baseUrl,
+                    orderNumber: item.orderNumber,
+                    customerName: item.customerName,
+                    totalAmount: lastResult.totalRefundAmount ?? lastResult.refundAmount ?? 0,
+                    reason: 'Sebagian toko tidak merespons melewati batas waktu SOP.',
+                  })
+                )
+                waSent++
+              }
+            }
+            continue
+          }
+        }
+
         const isPaidQrisRefund =
           item.paymentMethod === 'qris' && item.paymentStatus === 'paid'
         const prevRefund = Number(fullOrd?.refundAmount) || 0

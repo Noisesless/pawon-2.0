@@ -28,6 +28,13 @@ import {
 } from '@/app/actions/admin'
 import { formatWibDateTime } from '@/lib/formatDisplay'
 import { findIncompletePartners, type IncompletePartnerItem } from '@/lib/incompletePartners'
+import SoundAlertToggle from '@/components/SoundAlertToggle'
+import PushNotifyToggle from '@/components/PushNotifyToggle'
+import {
+  isSoundAlertEnabled,
+  playOrderAlertChime,
+  vibrateAlert,
+} from '@/lib/orderAlertSound'
 import AdminOrdersTab from './_components/AdminOrdersTab'
 import AdminFinanceTab from './_components/AdminFinanceTab'
 import AdminPartnersTab from './_components/AdminPartnersTab'
@@ -62,6 +69,8 @@ export default function AdminDashboardPage() {
   const [loading, setLoading] = useState(true)
   const [dashboardLoaded, setDashboardLoaded] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
+  const [adminToken, setAdminToken] = useState<string | undefined>(undefined)
+  const prevNeedsActionRef = useRef<number | null>(null)
   const [togglingService, setTogglingService] = useState(false)
   const [incompleteModalOpen, setIncompleteModalOpen] = useState(false)
   const [incompleteChecked, setIncompleteChecked] = useState(false)
@@ -163,6 +172,14 @@ export default function AdminDashboardPage() {
 
     const res = await fetchAdminDashboardData()
     if (res.success && res.data) {
+      const nextNeeds = Number(res.data.needsActionCount || 0)
+      if (prevNeedsActionRef.current !== null && nextNeeds > prevNeedsActionRef.current) {
+        if (isSoundAlertEnabled('admin')) {
+          playOrderAlertChime('new')
+          vibrateAlert([200, 100, 200])
+        }
+      }
+      prevNeedsActionRef.current = nextNeeds
       setDashboardData(res.data)
       setDashboardLoaded(true)
     }
@@ -180,6 +197,7 @@ export default function AdminDashboardPage() {
     }
     verifyAdminSession(savedToken).then((res) => {
       if (res.valid) {
+        setAdminToken(savedToken)
         setIsAuthenticated(true)
       } else {
         localStorage.removeItem('pawon_admin_session')
@@ -208,6 +226,7 @@ export default function AdminDashboardPage() {
     if (res.success) {
       if (res.sessionToken) {
         localStorage.setItem('pawon_admin_session', res.sessionToken)
+        setAdminToken(res.sessionToken)
       }
       setIsAuthenticated(true)
     } else {
@@ -264,6 +283,8 @@ export default function AdminDashboardPage() {
     setDashboardLoaded(false)
     setIncompleteChecked(false)
     setIncompleteModalOpen(false)
+    setAdminToken(undefined)
+    prevNeedsActionRef.current = null
     setIsAuthenticated(false)
     setPinInput('')
   }
@@ -455,6 +476,13 @@ export default function AdminDashboardPage() {
                   : 'Tutup Serentak PAWON'}
               </span>
             </button>
+            <SoundAlertToggle scope="admin" compact />
+            <PushNotifyToggle
+              role="admin"
+              subjectId="admin"
+              sessionToken={adminToken}
+              compact
+            />
             <Link
               href="/manual/admin"
               className="p-2 sm:px-3 sm:py-2 min-w-[36px] min-h-[36px] rounded-xl bg-[var(--vibe-surface-sub)] text-[var(--vibe-text-sub)] hover:text-[var(--vibe-text-main)] text-xs font-black inline-flex items-center justify-center gap-1.5 transition-colors"

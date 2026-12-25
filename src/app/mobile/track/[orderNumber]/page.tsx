@@ -24,6 +24,9 @@ import CompleteOrderButton from '@/components/CompleteOrderButton'
 import TrackQrisPaymentBox from '@/components/TrackQrisPaymentBox'
 import OrderEtaBanner from '@/components/OrderEtaBanner'
 import OrderReviewForm from '@/components/OrderReviewForm'
+import TrackOrderLiveWatcher from '@/components/TrackOrderLiveWatcher'
+import SoundAlertToggle from '@/components/SoundAlertToggle'
+import PushNotifyToggle from '@/components/PushNotifyToggle'
 import { formatDisplayTitle, formatWhatsAppNumber } from '@/lib/formatDisplay'
 import RatingBadge from '@/components/RatingBadge'
 import { getPublicPaymentSettings } from '@/lib/paymentSettings'
@@ -155,6 +158,17 @@ export default async function MobileOrderDetailPage({ params }: Props) {
           </div>
         </div>
 
+        {!['completed', 'cancelled'].includes(order.status) && (
+          <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
+            <TrackOrderLiveWatcher
+              orderNumber={order.orderNumber}
+              initialStatus={order.status}
+              initialPaymentStatus={order.paymentStatus}
+            />
+            <SoundAlertToggle scope="buyer" compact />
+            <PushNotifyToggle role="buyer" subjectId={order.orderNumber} compact />
+          </div>
+        )}
         <OrderEtaBanner compact order={order} />
 
         {showPendingQrisBox && qrisConfig && (

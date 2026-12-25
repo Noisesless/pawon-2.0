@@ -1,7 +1,7 @@
 # Graf Dependensi & Analisis Dampak
 
 **Pasar Warga Pondokrejo — Peta Ketergantungan Modul & Komponen**
-*Terakhir disinkronkan: 2026-12-24 (`0487b4b` — panduan `/manual/*`, proteksi `/manual/admin`, `incompletePartners.ts` + modal mitra, fix `dusun`, & SEO; 24 berkas / 126 unit test)*
+*Terakhir disinkronkan: 2026-12-25 (`ISS-060` + `ISS-061` + 6 fix audit — 19 tabel, `webPush.ts`, `orderAlertSound.ts`, `/api/push/subscribe`; 25 berkas / 131 unit test)*
 
 ---
 
@@ -10,7 +10,7 @@
 | File Path | Tipe Modul | Dampak Jika Berubah |
 |---|---|---|
 | `src/types/index.ts` | TypeScript Core Contracts | Mengubah `Product`, `Vendor`, `Service`, atau `Order` memengaruhi halaman, admin tabs, dan server actions. |
-| `src/db/schema.ts` | Drizzle Schema (18 tabel) | Perubahan kolom memengaruhi seluruh query Drizzle, `db/init.sql`, dan seeder (termasuk `activity_logs` & `courier_settlements.legacy_id` UNIQUE). |
+| `src/db/schema.ts` | Drizzle Schema (19 tabel) | Perubahan kolom memengaruhi seluruh query Drizzle, `db/init.sql`, dan seeder (termasuk `activity_logs`, `push_subscriptions`, & `courier_settlements.legacy_id` UNIQUE). |
 | `src/db/orderRepository.ts` | Write-path SQL + CAS | Semua mutasi order, kurir, settlement, dan worker bergantung pada guard status/claim atomik di sini (`verifyVendorOwnsOrder`, `fetchCourierFloatCash`, `fetchActiveOrderStockItems`, `markOrderReviewed`). |
 | `src/db/index.ts` | Driver & Pool MySQL (`mysql2`) | Konfigurasi `DB_TIMEZONE='Z'`, `enableKeepAlive`, `idleTimeout: 30000`, `maxIdle: 4` untuk mencegah `ECONNRESET`. |
 | `src/db/queries.ts` | Read-path SQL (`getAppSettings`, katalog) | Konfigurasi aplikasi (`kalurahanItemFee` default `0`, ongkir `6000/4000/2000`) & etalase publik (`gt(products.stock, 0)` + `isOpen`); `getStorefrontItemFee` + `toStorefrontProductPrice` pada 5 query produk & offset filter `minPrice`/`maxPrice`; `buildSearchLikePattern` (`%keyword%`) & `withDbRetry`. |
@@ -53,6 +53,8 @@
 | `src/components/RelatedProductsMarquee.tsx` | `lucide-react`, `img.ts`, `formatDisplay.ts`, `globals.css` | `/product/[...slug]`, `/mobile/product/[...slug]` | **Rendah** | Marquee horizontal produk sejenis & terlaris (`aspect-square`, jeda hover/sentuh, kompak untuk desktop & mobile). |
 | `src/components/ImageCropModal.tsx` | Pure `<canvas>` + `lucide-react` | `VendorProductManager.tsx`, `AdminCatalogTab.tsx`, `productionBugFixes.test.ts` | **Rendah** | Pemotong foto produk rasio `1:1` (`1000×1000`, geser & zoom sentuh/mouse) sebelum dikirim ke `imageOptimizer.ts`. |
 | `src/lib/orderStatus.ts` | Pure TS | `order.ts`, `buyer-order.ts`, `/track/[orderNumber]`, `/mobile/track/[orderNumber]`, `productionBugFixes.test.ts` | **Tinggi** | Validasi transisi maju status order & guard `canBuyerCompleteOrder` (pembeli hanya bisa konfirmasi selesai saat `delivering`/`delivered` untuk produk). |
+| `src/lib/orderAlertSound.ts` & `SoundAlertToggle.tsx` & `TrackOrderLiveWatcher.tsx` | Web Audio API + `localStorage` | `VendorDashboard.tsx`, `CourierDashboard.tsx`, `admin/page.tsx`, `/track/[orderNumber]`, `/mobile/track/[orderNumber]` | **Rendah** | Notifikasi Tingkat 1: auto-polling ringan, chime suara, getar, & deteksi baseline order baru (0 library, 0 kuota WA). |
+| `src/lib/webPush.ts` & `PushNotifyToggle.tsx` & `src/app/api/push/subscribe/route.ts` | `web-push`, `db/schema.ts` (`push_subscriptions`), `actionToken.ts` | `public/sw.js` (`pawon-v5`), `order.ts`, `orderNotifications.ts`, `orderSopEngine.ts`, portal `/lapak`, `/kurir`, `/admin`, `/track` | **Sedang** | Web Push PWA fail-safe (skip diam bila VAPID belum disetel, auto-hapus endpoint `404`/`410`, dukung iOS 16.4+ PWA via `isStandalone`). |
 
 ---
 

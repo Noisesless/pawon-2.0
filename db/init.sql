@@ -377,3 +377,18 @@ CREATE TABLE IF NOT EXISTS activity_logs (
   KEY activity_action_created_idx (action, created_at),
   KEY activity_entity_idx (entity_type, entity_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  role VARCHAR(16) NOT NULL,
+  subject_id VARCHAR(64) NOT NULL,
+  endpoint VARCHAR(512) NOT NULL,
+  endpoint_hash VARCHAR(64) NOT NULL,
+  p256dh VARCHAR(255) NOT NULL,
+  auth VARCHAR(255) NOT NULL,
+  user_agent VARCHAR(255),
+  created_at DATETIME NOT NULL,
+  updated_at DATETIME NOT NULL,
+  UNIQUE KEY push_sub_endpoint_hash_uq (endpoint_hash),
+  KEY push_sub_role_subject_idx (role, subject_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

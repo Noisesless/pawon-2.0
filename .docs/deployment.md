@@ -1,7 +1,7 @@
 # Panduan & Strategi Deployment PAWON
 
 **Pasar Warga Pondokrejo — Target Server, Environment, Worker SOP & Prosedur Rollback**
-*Terakhir disinkronkan: 2026-12-24 (`0487b4b` — panduan `/manual/*`, proteksi `/manual/admin`, modal mitra, fix `dusun`, & SEO `og-image.jpg` — live di Nargaroth)*
+*Terakhir disinkronkan: 2026-12-25 (`ISS-060` + `ISS-061` + 6 fix audit — tambah tabel `push_subscriptions` & env VAPID Web Push PWA)*
 
 ---
 
@@ -25,6 +25,9 @@
 | `SEED_FONNTE_TOKEN` | `true` | `true` *(sekali saja saat pertama deploy)* | Flag seed |
 | `CRON_SECRET` | *(Opsional di Dev)* | `<RANDOM_STRONG_SECRET>` | **Rahasia Operasional** |
 | `ENABLE_ORDER_SOP_WORKER` | `false` *(Default nonaktif)* | Tidak perlu diset *(Otomatis aktif di `production`)* | Guard worker SOP |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | *(Opsional)* | `<GENERATED_VAPID_PUBLIC_KEY>` | Publik (Web Push PWA) |
+| `VAPID_PRIVATE_KEY` | *(Opsional)* | `<GENERATED_VAPID_PRIVATE_KEY>` | **Rahasia Server** |
+| `VAPID_SUBJECT` | `mailto:admin@pawon.pondokrejo.id` | `mailto:admin@pawon.pondokrejo.id` | Publik (kontak Web Push) |
 | `TZ` | `Asia/Jakarta` *(via `npm run dev`)* | `Asia/Jakarta` *(env PM2 / CloudPanel)* | Konfigurasi runtime |
 | `NODE_ENV` | `development` | `production` | Flag runtime |
 
@@ -69,7 +72,7 @@ Token dibaca dari DB lebih dulu, lalu jatuh ke `FONNTE_TOKEN` env ([`resolveFonn
 ## 4. Checklist Pra-Deployment
 
 - [ ] Seluruh env rahasia (`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `FONNTE_TOKEN`, `CRON_SECRET`) terpasang aman di server dan `.env*` tidak ter-track Git. Variabel Sanity sudah tidak diperlukan (Fase 4).
-- [x] Database MySQL/MariaDB tersedia dan skema **18 tabel** ter-apply (`db/init.sql`, termasuk `activity_logs` & `UNIQUE` `courier_settlements.legacy_id`). Kolom `app_settings.is_admin_wa_log_enabled` (default `0`) terpasang untuk pengetatan kuota WA admin.
+- [x] Database MySQL/MariaDB tersedia dan skema **19 tabel** ter-apply (`db/init.sql`, termasuk `activity_logs`, `push_subscriptions`, & `UNIQUE` `courier_settlements.legacy_id`). Kolom `app_settings.is_admin_wa_log_enabled` (default `0`) terpasang untuk pengetatan kuota WA admin.
 - [ ] Instalasi di atas basis lama wajib menjalankan migrasi kolom baru sebelum `npm run build`:
   ```sql
   ALTER TABLE order_items
@@ -87,6 +90,21 @@ Token dibaca dari DB lebih dulu, lalu jatuh ke `FONNTE_TOKEN` env ([`resolveFonn
     ADD COLUMN IF NOT EXISTS qris_claim_count INT NOT NULL DEFAULT 0,
     ADD COLUMN IF NOT EXISTS qris_reminder_10_sent_at DATETIME NULL;
 
+  CREATE TABLE IF NOT EXISTS push_subscriptions (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    role VARCHAR(16) NOT NULL,
+    subject_id VARCHAR(64) NOT NULL,
+    endpoint VARCHAR(512) NOT NULL,
+    endpoint_hash VARCHAR(64) NOT NULL,
+    p256dh VARCHAR(255) NOT NULL,
+    auth VARCHAR(255) NOT NULL,
+    user_agent VARCHAR(255),
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL,
+    UNIQUE KEY push_sub_endpoint_hash_uq (endpoint_hash),
+    KEY push_sub_role_subject_idx (role, subject_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
   UPDATE app_settings
   SET default_shipping_fee = 6000,
       courier_commission_amount = 4000,
@@ -97,7 +115,7 @@ Token dibaca dari DB lebih dulu, lalu jatuh ke `FONNTE_TOKEN` env ([`resolveFonn
   Kolom `picked_up_at` dipakai sebagai batas tutup pembatalan penjual; order yang sudah `delivering`/`delivered`/`completed` sebaiknya di-backfill agar pembatalan lama tetap tertutup. Sedangkan `seller_price` aman bernilai `NULL` untuk order historis (fallback otomatis ke `price`).
 - [ ] Hanya 1 instance PM2 (`pawon-app`) aktif agar worker tidak mengirim WA ganda.
 - [ ] `TZ=Asia/Jakarta` terpasang di environment server (PM2 `ecosystem.config.js` / env CloudPanel) agar jam produksi sama dengan jam dev.
-- [x] `npx tsc --noEmit`, `npx vitest run` (**24 berkas / 126 uji unit**), dan `npm run build` (31/31 route) lulus 100% secara lokal serta build produksi Nargaroth (`0487b4b`, **16/16** endpoint & aset termasuk `/og-image.jpg`, `/robots.txt`, `/sitemap.xml`, & `/manual/*` `HTTP 200`).
+- [x] `npx tsc --noEmit`, `npx vitest run` (**25 berkas / 131 uji unit**), dan `npm run build` (`31/31` route termasuk `/api/push/subscribe`) lulus 100% secara lokal.
 - [x] `CRON_SECRET` wajib terisi di lingkungan produksi (`/api/cron/order-sop` *fail-closed* `HTTP 500` bila kosong).
 - [x] Hardening server produksi: `.npmrc` (`ignore-scripts=true`), backup `.env.local.bak-*` dipindah ke `/home/pondokrejo-pawon/env-backups/` (`chmod 600`/`700`), & Nginx memakai `proxy_hide_header` untuk mencegah duplikasi header `X-Frame-Options` / `X-Content-Type-Options` / `Referrer-Policy`.
 - [x] Pengujian go-live selesai (skenario QRIS dinamis, COD >Rp100.000 / dana talangan, reset buku kas, & pemulihan `sopCourierTimeoutMinutes`). Jangan pernah menimpa, me-reset, atau menghapus tabel database MariaDB produksi yang sedang berjalan.

@@ -1,7 +1,7 @@
 # Arsitektur Sistem PAWON
 
 **Pasar Warga Pondokrejo — Platform Marketplace & Layanan Kalurahan**
-*Terakhir disinkronkan: 2026-12-24 (`0487b4b` — panduan `/manual/*` terbaru, proteksi `/manual/admin`, modal data mitra belum lengkap, fix `dusun` toggle cepat, & SEO `og-image.jpg` + canonical daftar; live di Nargaroth)*
+*Terakhir disinkronkan: 2026-12-25 (`ISS-060` + `ISS-061` + 6 fix audit — token WA per toko, suara/polling Tingkat 1, & Web Push PWA `pawon-v5`)*
 
 Dokumen ini mendokumentasikan arsitektur teknis aplikasi **PAWON**, mencakup aliran data makro, alur pembayaran Dynamic QRIS EMVCo beserta timeout otomatis, automasi SOP pesanan (`instrumentation.ts` & cron), strategi multi-device (Desktop vs Mobile `/mobile/*` + PWA), integrasi WhatsApp Fonnte, serta sesi autentikasi 14 hari.
 
@@ -72,7 +72,8 @@ graph TD
      - **Guard**: vendor tanpa item aktif ditolak (celah IDOR), alasan kosong ditolak, order `completed`/`cancelled` ditolak, item yang sudah batal tidak bisa dibatalkan dua kali (idempoten), dan item yang sudah `picked_up_at` ditolak.
      - **Batas waktu pembatalan**: penanda kesiapan per toko (`order_items.vendor_ready_at`, lewat `markVendorItemsReadyTx`) **tidak** mengubah `orders.status`, supaya satu toko yang siap tidak mengunci pembatalan toko lain. Pembatalan baru tertutup saat kurir menandai barang diambil — status `delivering` memanggil `markOrderItemsPickedUpTx` yang mengisi `order_items.picked_up_at`.
      - **Segar data**: portal kurir & penjual memuat ulang saat `visibilitychange`, karena pembatalan bisa terjadi sementara halaman terbuka.
-    - **Hemat kuota WA**: hanya pembeli + kurir yang ditugasi yang menerima pesan kritis; log ke admin lewat gate `is_admin_wa_log_enabled` (default OFF).
+    - **Hemat kuota WA**: hanya pembeli + kurir yang ditugasi yang menerima pesan kritis; log ke admin lewat gate `is_admin_wa_log_enabled` (default OFF). Engine kirim Fonnte (`src/lib/whatsapp.ts`) tidak disentuh; link WA penjual kini membawa `vendorId` opsional agar order multi-toko diproses per toko (hemat 2–4 WA saat penjual klik siap bertahap).
+    - **Notifikasi Real-Time Tingkat 1 & 2 (`ISS-061`)**: Tingkat 1 memakai auto-polling ringan (20s `/lapak` & `/kurir`, 30s `/admin`) + Web Audio chime & getar (`src/lib/orderAlertSound.ts`, `TrackOrderLiveWatcher.tsx`). Tingkat 2 memakai Web Push PWA fail-safe (`src/lib/webPush.ts`, `/api/push/subscribe`, `push_subscriptions`, `public/sw.js` `pawon-v5`) dengan dukungan Android, Desktop, dan iOS 16.4+ installed PWA (`isStandalone`).
    - **Order SOP & Timeout Worker (`src/lib/orderSopEngine.ts`, `src/instrumentation.ts`)**:
      - **Interval 1 menit (`production`)**: `runCourierTimeoutCheck()` (alihkan tawaran kurir tidak merespons melewati `sopCourierTimeoutMinutes`, klaim atomik CAS `courier_offered_at` via `claimCourierTimeoutSkip`) + `runQrisTimeoutCheck()` (batalkan otomatis pesanan QRIS belum dibayar melewati `sopQrisTimeoutMinutes`, default **20 menit**, dapat diubah via `/admin`, dengan guard CAS `cancelPendingQrisOrder` & WA pemberitahuan ke pembeli).
      - **Interval 5 menit**: `syncDailyCourierSettlements()` (`src/lib/courierSettlementSync.ts` — rekap `16:00 WIB` ber-index unik `legacy_id`, blokir antrean `<= 48 jam` & pencabutan blokir otomatis).

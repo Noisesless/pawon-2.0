@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pawon-v4';
+const CACHE_NAME = 'pawon-v5';
 const PRECACHE_URLS = ['/manifest.json', '/icon-192.png', '/apple-touch-icon.png'];
 
 self.addEventListener('install', (event) => {
@@ -18,6 +18,70 @@ self.addEventListener('activate', (event) => {
         Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
       )
       .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('push', (event) => {
+  let payload = {
+    title: 'PAWON Pondokrejo',
+    body: 'Ada pembaruan pesanan baru.',
+    url: '/',
+    tag: 'pawon-order',
+  };
+  try {
+    if (event.data) {
+      const data = event.data.json();
+      if (data && typeof data === 'object') {
+        payload = {
+          title: typeof data.title === 'string' && data.title ? data.title : payload.title,
+          body: typeof data.body === 'string' && data.body ? data.body : payload.body,
+          url: typeof data.url === 'string' && data.url.startsWith('/') ? data.url : '/',
+          tag: typeof data.tag === 'string' && data.tag ? data.tag : payload.tag,
+        };
+      }
+    }
+  } catch {
+    if (event.data) {
+      payload.body = event.data.text() || payload.body;
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: '/icon-192.png',
+      badge: '/favicon.png',
+      tag: payload.tag,
+      renotify: true,
+      vibrate: [200, 100, 200],
+      data: { url: payload.url },
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl =
+    event.notification &&
+    event.notification.data &&
+    typeof event.notification.data.url === 'string' &&
+    event.notification.data.url.startsWith('/')
+      ? event.notification.data.url
+      : '/';
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+          client.navigate(targetUrl).catch(() => {});
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+      return undefined;
+    })
   );
 });
 

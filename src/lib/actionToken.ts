@@ -51,9 +51,11 @@ export function createOrderActionToken(
   orderNumber: string,
   role: string,
   status: string,
-  courierId?: string
+  courierId?: string,
+  vendorId?: string
 ): string {
-  const payload = `${orderNumber}|${role}|${status}|${courierId || ''}`
+  const base = `${orderNumber}|${role}|${status}|${courierId || ''}`
+  const payload = vendorId ? `${base}|${vendorId}` : base
   return crypto
     .createHmac('sha256', getSigningSecret())
     .update(payload)
@@ -69,10 +71,11 @@ export function verifyOrderActionToken(
   orderNumber: string,
   role: string,
   status: string,
-  courierId?: string
+  courierId?: string,
+  vendorId?: string
 ): boolean {
   if (!token) return false
-  const expected = createOrderActionToken(orderNumber, role, status, courierId)
+  const expected = createOrderActionToken(orderNumber, role, status, courierId, vendorId)
   if (token.length !== expected.length) return false
   try {
     return crypto.timingSafeEqual(Buffer.from(token), Buffer.from(expected))
@@ -92,6 +95,7 @@ export function buildOrderActionUrl(
     status: string
     label: string
     courierId?: string
+    vendorId?: string
   }
 ): string {
   const cleanBase = baseUrl.replace(/\/+$/, '')
@@ -103,11 +107,15 @@ export function buildOrderActionUrl(
   if (params.courierId) {
     search.set('courierId', params.courierId)
   }
+  if (params.vendorId) {
+    search.set('vendorId', params.vendorId)
+  }
   const token = createOrderActionToken(
     params.orderNumber,
     params.role,
     params.status,
-    params.courierId
+    params.courierId,
+    params.vendorId
   )
   search.set('k', token)
   return `${cleanBase}/order/${params.orderNumber}/action?${search.toString()}`

@@ -637,6 +637,89 @@ vi.mock('@/db/orderRepository', () => ({
       }))
   },
   markOrderItemsPickedUpTx: async () => ({ ok: true, markedCount: 0 }),
+  markVendorItemsReadyTx: async (orderNumber: string, vendorId: string) => {
+    const ord = Array.from(mockDb.values()).find(
+      (d: any) => d._type === 'order' && d.orderNumber === orderNumber
+    )
+    if (!ord) return { ok: false, error: 'Pesanan tidak ditemukan.' }
+    let count = 0
+    for (const it of ord.items || []) {
+      const prod = mockDb.get(it.product?._ref)
+      const vid = prod?.vendor?._ref || it.vendorId
+      if (!vendorId || String(vid) === String(vendorId)) {
+        it.vendorReadyAt = new Date().toISOString()
+        count++
+      }
+    }
+    return { ok: true, markedCount: count }
+  },
+  getOrderVendorReadiness: async (orderNumber: string) => {
+    const ord = Array.from(mockDb.values()).find(
+      (d: any) => d._type === 'order' && d.orderNumber === orderNumber
+    )
+    if (!ord) return null
+    const map = new Map<string, boolean>()
+    for (const it of ord.items || []) {
+      if (it.cancelledAt) continue
+      const prod = mockDb.get(it.product?._ref)
+      const vid = String(prod?.vendor?._ref || it.vendorId || '')
+      if (!vid) continue
+      const ready = Boolean(it.vendorReadyAt)
+      if (!map.has(vid)) map.set(vid, ready)
+      else if (!ready) map.set(vid, false)
+    }
+    const activeVendorIds = Array.from(map.keys())
+    const readyVendorIds = activeVendorIds.filter((k) => map.get(k))
+    const unreadyVendorIds = activeVendorIds.filter((k) => !map.get(k))
+    return {
+      orderId: 1,
+      status: ord.status,
+      orderCategory: ord.orderCategory || 'product',
+      activeVendorIds,
+      readyVendorIds,
+      unreadyVendorIds,
+      isMultiVendor: activeVendorIds.length > 1,
+      allReady: activeVendorIds.length > 0 && unreadyVendorIds.length === 0,
+    }
+  },
+  cancelVendorItemsTx: async (orderNumber: string, vendorId: string, reason: string) => {
+    const ord = Array.from(mockDb.values()).find(
+      (d: any) => d._type === 'order' && d.orderNumber === orderNumber
+    )
+    if (!ord) return { ok: false, error: 'Pesanan tidak ditemukan.' }
+    let cancelledCount = 0
+    for (const it of ord.items || []) {
+      const prod = mockDb.get(it.product?._ref)
+      const vid = String(prod?.vendor?._ref || it.vendorId || '')
+      if (vid === String(vendorId) && !it.cancelledAt) {
+        it.cancelledAt = new Date().toISOString()
+        it.cancelReason = reason
+        cancelledCount++
+      }
+    }
+    const remaining = (ord.items || []).filter((it: any) => !it.cancelledAt)
+    const allCancelled = remaining.length === 0
+    if (allCancelled) {
+      ord.status = 'cancelled'
+      ord.courierOfferedAt = null
+      ord.cancellationReason = reason
+    }
+    return {
+      ok: true,
+      allCancelled,
+      cancelledCount,
+      refundAmount: allCancelled ? ord.totalAmount : 0,
+      totalRefundAmount: allCancelled ? ord.totalAmount : 0,
+      shippingRefund: 0,
+      newTotalAmount: allCancelled ? 0 : ord.totalAmount,
+      orderNumber: ord.orderNumber,
+      customerName: ord.customerName,
+      customerPhone: ord.customerPhone,
+      paymentMethod: ord.paymentMethod,
+      wasPaidQris: ord.paymentMethod === 'qris' && ord.paymentStatus === 'paid',
+      reason,
+    }
+  },
   upsertCustomer: async (name: string, phone: string, address: string) => {
     const existing = Array.from(mockDb.values()).find(
       (d: any) => d._type === 'customer' && d.phone === phone
@@ -1171,7 +1254,11 @@ import { registerVendor } from '@/app/actions/vendor'
 import { registerCourier } from '@/app/actions/courier'
 import { completeOrder } from '@/app/actions/buyer-order'
 import { runCourierTimeoutCheck } from '@/lib/orderSopEngine'
-import { createPortalSessionToken, normalizePhoneTo62 } from '@/lib/actionToken'
+import {
+  createOrderActionToken,
+  createPortalSessionToken,
+  normalizePhoneTo62,
+} from '@/lib/actionToken'
 
 describe('Factual E2E Simulation: Admin Center, Dynamic QRIS, Courier Sync & WhatsApp Dynamics', () => {
   beforeEach(() => {
@@ -1369,7 +1456,17 @@ describe('Factual E2E Simulation: Admin Center, Dynamic QRIS, Courier Sync & Wha
     waOutbox.length = 0
 
     // 4. Courier starts delivery ('delivering')
-    const delivRes = await updateOrderStatus(orderNumber, 'delivering')
+    const delivRes = await updateOrderStatus(
+      orderNumber,
+      'delivering',
+      undefined,
+      undefined,
+      undefined,
+      {
+        role: 'courier',
+        token: createOrderActionToken(orderNumber, 'courier', 'delivering'),
+      }
+    )
     expect(delivRes.success).toBe(true)
     const buyerDelivWa = waOutbox.find((m) => m.target === '6281277778888')
     expect(buyerDelivWa?.message).toContain('SUDAH LUNAS VIA QRIS')
@@ -1448,7 +1545,10 @@ describe('Factual E2E Simulation: Admin Center, Dynamic QRIS, Courier Sync & Wha
     expect(sellerCodWa?.message).toContain('Lanting Singkong Super Gurih')
 
     // Vendor portal can list the active order
-    const vendorOrdersRes = await getVendorOrders('vendor-1')
+    const vendorOrdersRes = await getVendorOrders(
+      'vendor-1',
+      createPortalSessionToken('vendor', 'vendor-1')
+    )
     expect(vendorOrdersRes.success).toBe(true)
     expect(vendorOrdersRes.data?.some((o: any) => o.orderNumber === ordNum)).toBe(true)
 
@@ -1471,7 +1571,17 @@ describe('Factual E2E Simulation: Admin Center, Dynamic QRIS, Courier Sync & Wha
     expect(buyerWaitWa?.message).toContain('menunggu konfirmasi kurir')
 
     // Courier #1 rejects -> auto-rotates to Courier #2 (courier-resting)
-    const rejectRes = await updateOrderStatus(ordNum, 'reject', 'Ban bocor', 'courier-active')
+    const rejectRes = await updateOrderStatus(
+      ordNum,
+      'reject',
+      'Ban bocor',
+      'courier-active',
+      undefined,
+      {
+        role: 'courier',
+        token: createOrderActionToken(ordNum, 'courier', 'reject', 'courier-active'),
+      }
+    )
     expect(rejectRes.success).toBe(true)
     expect(mockDb.get(ordId).courier._ref).toBe('courier-resting')
     expect(mockDb.get(ordId).rejectedCourierIds).toContain('courier-active')
@@ -1539,7 +1649,10 @@ describe('Factual E2E Simulation: Admin Center, Dynamic QRIS, Courier Sync & Wha
     const ordNum = qrisOrderRes.orderNumber!
     expect(mockDb.get(ordId).shippingDistanceKm).not.toBeUndefined()
 
-    await updateOrderStatus(ordNum, 'paid')
+    await updateOrderStatus(ordNum, 'paid', undefined, undefined, undefined, {
+      role: 'admin',
+      token: createOrderActionToken(ordNum, 'admin', 'paid'),
+    })
     waOutbox.length = 0
 
     // Courier accepts and starts delivering, then stale seller 'shipped' link must NOT regress status
@@ -1560,7 +1673,17 @@ describe('Factual E2E Simulation: Admin Center, Dynamic QRIS, Courier Sync & Wha
 
     // Paid QRIS cancelled by buyer/admin -> paymentStatus becomes refund_pending + alerts buyer & admin
     waOutbox.length = 0
-    const cancelRes = await updateOrderStatus(ordNum, 'cancelled', 'Barang rusak di jalan')
+    const cancelRes = await updateOrderStatus(
+      ordNum,
+      'cancelled',
+      'Barang rusak di jalan',
+      undefined,
+      undefined,
+      {
+        role: 'admin',
+        token: createOrderActionToken(ordNum, 'admin', 'cancelled'),
+      }
+    )
     expect(cancelRes.success).toBe(true)
     expect(mockDb.get(ordId).paymentStatus).toBe('refund_pending')
     expect(mockDb.get(ordId).cancellationReason).toBe('Barang rusak di jalan')
@@ -1865,7 +1988,11 @@ describe('Factual E2E Simulation: Admin Center, Dynamic QRIS, Courier Sync & Wha
       ],
     })
 
-    const vHist = await getVendorDailyHistory('vendor-1', nowRef)
+    const vHist = await getVendorDailyHistory(
+      'vendor-1',
+      nowRef,
+      createPortalSessionToken('vendor', 'vendor-1')
+    )
     expect(vHist.success).toBe(true)
     expect(vHist.data).toHaveLength(2)
     expect(vHist.summary?.completedCount).toBe(1)

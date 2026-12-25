@@ -1,16 +1,24 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import Link from 'next/link'
 import RatingBadge from '@/components/RatingBadge'
 import ConfirmDialog from '@/components/ConfirmDialog'
+import SoundAlertToggle from '@/components/SoundAlertToggle'
+import PushNotifyToggle from '@/components/PushNotifyToggle'
+import {
+  collectNewOrderIds,
+  isSoundAlertEnabled,
+  playOrderAlertChime,
+  vibrateAlert,
+} from '@/lib/orderAlertSound'
 import {
   updateCourierStatus,
   getCourierOrders,
   getCourierFinanceSummary,
   getCourierDailyHistory,
+  courierOrderTransition,
 } from '@/app/actions/courier-portal'
-import { updateOrderStatus } from '@/app/actions/order'
 import { isOrderLockingCourier } from '@/lib/courierAssigner'
 import { formatWhatsAppNumber } from '@/lib/formatDisplay'
 import {
@@ -50,43 +58,75 @@ export default function CourierDashboard({ initialData, onLogout }: Props) {
     label: string
   } | null>(null)
   const [actionError, setActionError] = useState('')
+  const [newTaskToast, setNewTaskToast] = useState<string | null>(null)
+  const [courierToken, setCourierToken] = useState<string | undefined>(undefined)
+  const seenTaskIdsRef = useRef<Set<string>>(new Set())
+  const seenTasksInitRef = useRef(false)
 
-  useEffect(() => {
-    fetchOrders()
-  }, [])
-
-  // Pembatalan toko bisa terjadi saat halaman ini terbuka; segarkan data
-  // setiap kali pengguna kembali ke halaman.
-  useEffect(() => {
-    const refresh = () => {
-      if (document.visibilityState === 'visible') fetchOrders()
-    }
-    document.addEventListener('visibilitychange', refresh)
-    return () => document.removeEventListener('visibilitychange', refresh)
-  }, [])
-
-  const readSessionToken = () => {
+  const readSessionToken = useCallback(() => {
     try {
       const raw = localStorage.getItem('pawon_courier_session')
       return raw ? JSON.parse(raw)?.token || undefined : undefined
     } catch {
       return undefined
     }
-  }
+  }, [])
 
-  const fetchOrders = async () => {
-    setLoading(true)
-    const token = readSessionToken()
-    const [ordRes, finRes, histRes] = await Promise.all([
-      getCourierOrders(initialData._id, token),
-      getCourierFinanceSummary(initialData._id, token),
-      getCourierDailyHistory(initialData._id, Date.now(), token),
-    ])
-    if (ordRes.success) setOrders(ordRes.data)
-    if (finRes.success) setFinance(finRes.data)
-    if (histRes.success && histRes.data) setTodayHistory(histRes.data)
-    setLoading(false)
-  }
+  useEffect(() => {
+    setCourierToken(readSessionToken())
+  }, [readSessionToken])
+
+  const fetchOrders = useCallback(
+    async (isBackground = false) => {
+      if (!isBackground) setLoading(true)
+      const token = readSessionToken()
+      const [ordRes, finRes, histRes] = await Promise.all([
+        getCourierOrders(initialData._id, token),
+        getCourierFinanceSummary(initialData._id, token),
+        getCourierDailyHistory(initialData._id, Date.now(), token),
+      ])
+      if (ordRes.success) {
+        const currentIds = ordRes.data.map((o: any) => String(o.orderNumber || o._id || ''))
+        const fresh = collectNewOrderIds(
+          seenTaskIdsRef.current,
+          currentIds,
+          seenTasksInitRef.current
+        )
+        seenTasksInitRef.current = true
+        if (fresh.length > 0) {
+          setNewTaskToast(`${fresh.length} tugas pengantaran baru masuk`)
+          if (isSoundAlertEnabled('courier')) {
+            playOrderAlertChime('new')
+            vibrateAlert([250, 100, 250])
+          }
+        }
+        setOrders(ordRes.data)
+      }
+      if (finRes.success) setFinance(finRes.data)
+      if (histRes.success && histRes.data) setTodayHistory(histRes.data)
+      if (!isBackground) setLoading(false)
+    },
+    [initialData._id, readSessionToken]
+  )
+
+  useEffect(() => {
+    fetchOrders(false)
+  }, [fetchOrders])
+
+  // Auto-polling ringan 20 detik + segarkan saat kembali ke halaman (0 kuota WA Fonnte)
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') fetchOrders(true)
+    }, 20000)
+    const refresh = () => {
+      if (document.visibilityState === 'visible') fetchOrders(true)
+    }
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [fetchOrders])
 
   const handleStatusUpdate = async () => {
     setUpdating(true)
@@ -113,11 +153,12 @@ export default function CourierDashboard({ initialData, onLogout }: Props) {
     setPendingAction(null)
     if (!action) return
     setUpdating(true)
-    const res = await updateOrderStatus(
+    const res = await courierOrderTransition(
       action.orderNumber,
       action.status,
       `Diperbarui oleh Kurir (${initialData.name}) melalui portal`,
-      initialData._id
+      initialData._id,
+      readSessionToken()
     )
     if (res.success) {
       setActionError('')
@@ -140,20 +181,40 @@ export default function CourierDashboard({ initialData, onLogout }: Props) {
               <RatingBadge compact avg={initialData.ratingAvg} count={initialData.ratingCount} />
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <SoundAlertToggle scope="courier" compact />
+            <PushNotifyToggle
+              role="courier"
+              subjectId={initialData._id}
+              sessionToken={courierToken}
+              compact
+            />
             <Link
               href="/"
               title="Kembali ke Beranda"
-              className="inline-flex items-center gap-1.5 px-3.5 py-3 bg-white text-slate-600 hover:text-green-600 rounded-2xl shadow-sm transition-colors border border-slate-100 text-xs font-black"
+              className="inline-flex items-center gap-1.5 px-3 py-2.5 bg-white text-slate-600 hover:text-green-600 rounded-2xl transition-colors border border-slate-100 text-xs font-black min-h-[36px]"
             >
               <Home className="w-4 h-4" />
               <span className="hidden sm:inline">Beranda</span>
             </Link>
-            <button onClick={onLogout} title="Keluar Portal" className="p-3 bg-white text-slate-400 hover:text-red-600 rounded-2xl shadow-sm transition-colors border border-slate-100">
-              <LogOut className="w-6 h-6" />
+            <button onClick={onLogout} title="Keluar Portal" className="p-2.5 bg-white text-slate-400 hover:text-red-600 rounded-2xl transition-colors border border-slate-100 min-h-[36px] min-w-[36px]">
+              <LogOut className="w-5 h-5" />
             </button>
           </div>
         </div>
+
+        {newTaskToast && (
+          <div className="mb-4 p-3.5 rounded-2xl bg-green-50 border border-green-200 text-green-800 text-xs font-black flex items-center justify-between gap-2">
+            <span>{newTaskToast}</span>
+            <button
+              type="button"
+              onClick={() => setNewTaskToast(null)}
+              className="px-2.5 py-1 rounded-lg bg-white border border-green-200 text-green-700 text-[11px]"
+            >
+              Tutup
+            </button>
+          </div>
+        )}
 
         {actionError && (
           <div className="mb-6 p-4 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs font-bold flex items-start gap-2.5">

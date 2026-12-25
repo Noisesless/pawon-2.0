@@ -1,5 +1,13 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import Link from 'next/link'
+import SoundAlertToggle from '@/components/SoundAlertToggle'
+import PushNotifyToggle from '@/components/PushNotifyToggle'
+import {
+  collectNewOrderIds,
+  isSoundAlertEnabled,
+  playOrderAlertChime,
+  vibrateAlert,
+} from '@/lib/orderAlertSound'
 import {
   updateVendorProfile,
   getVendorOrders,
@@ -72,45 +80,76 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
   }>({ completedCount: 0, cancelledCount: 0, totalRevenue: 0 })
   const [ordersLoading, setOrdersLoading] = useState(true)
   const [busyOrder, setBusyOrder] = useState<string | null>(null)
+  const [newOrderToast, setNewOrderToast] = useState<string | null>(null)
+  const [vendorToken, setVendorToken] = useState<string | undefined>(undefined)
+  const seenOrderIdsRef = useRef<Set<string>>(new Set())
+  const seenInitializedRef = useRef(false)
 
-  const loadOrders = useCallback(async () => {
-    setOrdersLoading(true)
-    const [activeRes, historyRes] = await Promise.all([
-      getVendorOrders(initialData._id),
-      getVendorDailyHistory(initialData._id),
-    ])
-    if (activeRes.success && activeRes.data) {
-      setOrders(activeRes.data)
-    }
-    if (historyRes.success && historyRes.data) {
-      setTodayHistory(historyRes.data)
-      if (historyRes.summary) setHistorySummary(historyRes.summary)
-    }
-    setOrdersLoading(false)
-  }, [initialData._id])
-
-  useEffect(() => {
-    loadOrders()
-  }, [loadOrders])
-
-  // Toko lain pada order yang sama bisa membatalkan item kapan saja;
-  // segarkan data saat pengguna kembali membuka halaman.
-  useEffect(() => {
-    const refresh = () => {
-      if (document.visibilityState === 'visible') loadOrders()
-    }
-    document.addEventListener('visibilitychange', refresh)
-    return () => document.removeEventListener('visibilitychange', refresh)
-  }, [loadOrders])
-
-  const readSessionToken = () => {
+  const readSessionToken = useCallback(() => {
     try {
       const raw = localStorage.getItem('pawon_vendor_session')
       return raw ? JSON.parse(raw)?.token || undefined : undefined
     } catch {
       return undefined
     }
-  }
+  }, [])
+
+  useEffect(() => {
+    setVendorToken(readSessionToken())
+  }, [readSessionToken])
+
+  const loadOrders = useCallback(
+    async (isBackground = false) => {
+      if (!isBackground) setOrdersLoading(true)
+      const token = readSessionToken()
+      const [activeRes, historyRes] = await Promise.all([
+        getVendorOrders(initialData._id, token),
+        getVendorDailyHistory(initialData._id, Date.now(), token),
+      ])
+      if (activeRes.success && activeRes.data) {
+        const currentIds = activeRes.data.map((o: any) => String(o.orderNumber || o._id || ''))
+        const fresh = collectNewOrderIds(
+          seenOrderIdsRef.current,
+          currentIds,
+          seenInitializedRef.current
+        )
+        seenInitializedRef.current = true
+        if (fresh.length > 0) {
+          setNewOrderToast(`${fresh.length} pesanan baru masuk`)
+          if (isSoundAlertEnabled('vendor')) {
+            playOrderAlertChime('new')
+            vibrateAlert([200, 100, 200])
+          }
+        }
+        setOrders(activeRes.data)
+      }
+      if (historyRes.success && historyRes.data) {
+        setTodayHistory(historyRes.data)
+        if (historyRes.summary) setHistorySummary(historyRes.summary)
+      }
+      if (!isBackground) setOrdersLoading(false)
+    },
+    [initialData._id, readSessionToken]
+  )
+
+  useEffect(() => {
+    loadOrders(false)
+  }, [loadOrders])
+
+  // Auto-polling ringan 20 detik + refresh saat kembali ke tab/aplikasi (0 kuota WA Fonnte)
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') loadOrders(true)
+    }, 20000)
+    const refresh = () => {
+      if (document.visibilityState === 'visible') loadOrders(true)
+    }
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [loadOrders])
 
   const handleUpdate = async () => {
     setLoading(true)
@@ -231,11 +270,18 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
               <RatingBadge compact avg={initialData.ratingAvg} count={initialData.ratingCount} />
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <SoundAlertToggle scope="vendor" compact />
+            <PushNotifyToggle
+              role="vendor"
+              subjectId={initialData._id}
+              sessionToken={vendorToken}
+              compact
+            />
             <Link
               href="/"
               title="Kembali ke Beranda"
-              className="inline-flex items-center gap-1.5 px-3.5 py-3 bg-white text-slate-600 hover:text-green-600 rounded-2xl shadow-sm transition-colors border border-slate-100 text-xs font-black"
+              className="inline-flex items-center gap-1.5 px-3 py-2.5 bg-white text-slate-600 hover:text-green-600 rounded-2xl transition-colors border border-slate-100 text-xs font-black min-h-[36px]"
             >
               <Home className="w-4 h-4" />
               <span className="hidden sm:inline">Beranda</span>
@@ -243,12 +289,25 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
             <button
               onClick={onLogout}
               title="Keluar Portal"
-              className="p-3 bg-white text-slate-400 hover:text-red-600 rounded-2xl shadow-sm transition-colors border border-slate-100"
+              className="p-2.5 bg-white text-slate-400 hover:text-red-600 rounded-2xl transition-colors border border-slate-100 min-h-[36px] min-w-[36px]"
             >
-              <LogOut className="w-6 h-6" />
+              <LogOut className="w-5 h-5" />
             </button>
           </div>
         </div>
+
+        {newOrderToast && (
+          <div className="mb-4 p-3.5 rounded-2xl bg-green-50 border border-green-200 text-green-800 text-xs font-black flex items-center justify-between gap-2">
+            <span>{newOrderToast}</span>
+            <button
+              type="button"
+              onClick={() => setNewOrderToast(null)}
+              className="px-2.5 py-1 rounded-lg bg-white border border-green-200 text-green-700 text-[11px]"
+            >
+              Tutup
+            </button>
+          </div>
+        )}
 
         {/* Tab Switcher */}
         <div className="flex gap-2 p-1.5 bg-slate-200/50 rounded-2xl mb-8">
@@ -294,7 +353,7 @@ export default function VendorDashboard({ initialData, onLogout }: Props) {
                 Pesanan Masuk ({orders.length})
               </h3>
               <button
-                onClick={loadOrders}
+                onClick={() => loadOrders(false)}
                 className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-slate-800"
               >
                 <RefreshCw className="w-3.5 h-3.5" />

@@ -15,7 +15,7 @@
   - **Dynamic QRIS**: QRIS dibuat otomatis setelah menekan **Buat Pesanan** (nominal terkunci TLV Tag `54` + CRC-16 + kartu PNG `<img>` yang mendukung **Simpan / Bagikan** via iOS Share Sheet `{ files }`, unduh `Blob` Android/Desktop, dan tekan-lama WebView). Halaman checkout maupun tautan lacak WA (`/track/[orderNumber]` & `/mobile/track/[orderNumber]`) menampilkan QRIS + timer mundur real-time + tombol cek status hingga Admin memverifikasi pembayaran `paid`.
   - **Timeout QRIS Otomatis, Admin 2 & Pengingat Darurat**: Default **20 menit** (tetap 20 menit walau diklaim), dicek tiap 1 menit oleh worker server untuk **1× pengingat otomatis di menit ke-10** dan batal otomatis di menit ke-20. Halaman lacak QRIS dilengkapi tombol **"Saya Sudah Transfer QRIS"** (maks. 3×, cooldown 5 menit, badge prioritas di `/admin`) dan **"Chat WA Admin (Konfirmasi Cepat)"** (`wa.me`) yang mengarah ke **`No. Admin 2`** (`app_settings.admin_phone_2`).
   - **Catatan Pesanan Per Item & Estimasi Waktu/Ulasan**: Pembeli dapat mengisi catatan bebas per item (misalnya tingkat kepedasan atau potongan), melihat perkiraan jam selesai penyiapan & pengiriman (WIB), info kendaraan/plat/WA kurir saat order diterima, serta memberi bintang & ulasan toko/kurir setelah pesanan selesai.
-- **Pembatalan Sebagian per Toko**: Pada order dari beberapa penjual, satu toko yang kehabisan stok hanya membatalkan **item miliknya sendiri** — toko lain tetap diproses. Ongkir dihitung ulang untuk vendor yang tersisa (tidak pernah naik, tetap menjaga tarif luar kalurahan), dan refund proporsional (barang batal + selisih ongkir) dicatat kumulatif di `orders.refund_amount`. Admin tetap dapat menandai selesai refund sebagian pada order aktif/selesai (`refundAmount > 0`), sementara order QRIS yang batal penuh setelah batal sebagian mengakumulasi refund secara penuh. Penjual pembatal memberi alasan, pembeli & kurir diberi tahu lewat WA. Kesiapan tiap toko dicatat terpisah (`order_items.vendor_ready_at`) agar satu toko yang siap tidak mengunci pembatalan toko lain; pembatalan baru tertutup saat kurir menandai barang diambil (`order_items.picked_up_at` terisi pada status `delivering`). Order yang sudah `completed` tidak bisa dibatalkan.
+- **Pembatalan Sebagian & Link WA Per Toko (`ISS-060`)**: Baik melalui portal `/lapak` maupun tautan aksi WhatsApp (kini membawa `vendorId` dalam HMAC token), satu penjual yang kehabisan stok pada order multi-toko hanya membatalkan **item miliknya sendiri** — toko lain tetap diproses. Penjual menandai kesiapan per toko (`order_items.vendor_ready_at`); status global baru naik ke `shipped` setelah semua toko aktif siap (menghemat 2–4 pesan WA). Pembatalan berjalan dalam satu transaksi DB (`FOR UPDATE` anti double-refund), mempertahankan ongkir luar kalurahan, mencatat refund kumulatif di `orders.refund_amount`, dan mengirim alert refund QRIS kritis ke `admin_phone_2 || admin_phone`. Pembatalan baru tertutup saat kurir menandai barang diambil (`order_items.picked_up_at`). Order `completed` tidak bisa dibatalkan.
 - **Konfirmasi Dalam Aplikasi (PWA-Safe)**: Portal kurir memakai `<dialog>` asli (Top Layer) alih-alih `confirm()` bawaan yang tidak menanggapi sentuhan di WebView, plus banner error inline saat aksi gagal. Portal kurir & penjual memuat ulang data saat halaman kembali aktif sehingga pembatalan terbaru langsung terlihat.
 - **Tampilan Publik Terstandar (`formatDisplay.ts`)**: Nama toko/produk, alamat RT/RW desa, dan tautan `wa.me` otomatis dirapikan dan dibersihkan dari ikon emoji mentah tanpa merusak data CMS.
 
@@ -27,7 +27,7 @@
 ### Portal Mandiri, Sesi 14 Hari & Adaptive Mobile (PWA)
 - **Portal Penjual (`/lapak`) & Portal Kurir (`/kurir`)**: Latar login gambar hero (`/hero.jpg`), login WA (`08`/`628`) + PIN sesi persisten 14 hari (seluruh aksi mutasi & unggah `/lapak`, portal `/kurir`, riwayat/PIN pembeli, dan profil pelanggan dilindungi token sesi HMAC), tombol **Kembali ke Beranda**, ringkasan **Riwayat Hari Ini** (memfilter item batal), manajemen produk/jasa, serta info kendaraan/foto/alamat kurir.
 - **Auto-Login Riwayat Pembeli (`/track`)**: Sesi 14 hari otomatis tersimpan saat checkout sehingga riwayat pesanan langsung tampil pada perangkat yang sama.
-- **Adaptive Mobile & PWA (`public/sw.js` `pawon-v4`, `manifest.json`)**: Middleware rewrite ke `/mobile/*`, BottomNav 5 tab, akses cepat portal, dukungan instalasi Android & iOS/iPadOS (panduan manual dengan tombol tutup `X` di semua platform, otomatis tersembunyi di `/cart`, `/checkout`, detail produk/jasa, `/track`, & portal agar tidak menutupi CTA utama + kartu permanen **Cara Pasang Aplikasi PAWON** di beranda mobile maupun footer desktop, `apple-touch-icon.png` 180×180), pemulihan otomatis chunk skew pasca-deploy (`error.tsx`/`global-error.tsx`) + skeleton muat katalog (`loading.tsx`), serta penyajian gambar upload dinamis (`/uploads/[filename]`).
+- **Adaptive Mobile, Suara Notif & Web Push PWA (`public/sw.js` `pawon-v5`, `manifest.json`)**: Middleware rewrite ke `/mobile/*`, BottomNav 5 tab, auto-polling + chime suara/getar in-app di `/lapak`, `/kurir`, `/admin`, & `/track` (0 library, 0 kuota WA), serta Web Push PWA fail-safe (`web-push` + VAPID opsional, mendukung Android, Desktop, & iOS 16.4+ PWA terpasang). Toast instalasi punya tombol `X` di semua platform dan tersembunyi di `/cart`, `/checkout`, detail item, `/track`, & portal; disertai auto-recovery chunk skew (`error.tsx`/`global-error.tsx`) dan skeleton katalog (`loading.tsx`).
 
 ---
 
@@ -36,10 +36,10 @@
 - **Framework**: [Next.js 16](https://nextjs.org/) (App Router + Turbopack, TypeScript 5)
 - **Crop Tool `1:1`, Optimasi Gambar WebP & Aset Hero**: Pemotong foto produk rasio `1:1` berbasis `<canvas>` (`ImageCropModal`) aktif di Portal Penjual & Admin agar kartu `aspect-square` seragam; seluruh unggahan gambar otomatis dikompres ke format `.webp` kualitas `82` (`max 1200px`) via `imageOptimizer.ts`, dan hero beranda memakai `/hero.webp` dengan `sizes` responsif.
 - **Audit Trail Aktivitas (`activity_logs`)**: Mencatat aksi admin, penjual, kurir, pembeli, dan worker beserta IP, User-Agent, & metadata tersanitasi ke tabel `activity_logs` (retensi 90 hari) yang dapat dipantau dari tab Pengaturan `/admin`.
-- **Database**: MariaDB/MySQL + [Drizzle ORM](https://orm.drizzle.team/) + `mysql2` (`src/db/schema.ts`, **18 tabel** termasuk `activity_logs`) — migrasi dari Sanity selesai penuh Fase 0–4 (ADR-008): katalog, checkout, worker SOP & keuangan, Admin Center, portal kurir/vendor, sitemap
+- **Database**: MariaDB/MySQL + [Drizzle ORM](https://orm.drizzle.team/) + `mysql2` (`src/db/schema.ts`, **19 tabel** termasuk `activity_logs` & `push_subscriptions`) — migrasi dari Sanity selesai penuh Fase 0–4 (ADR-008)
 - **Styling**: [Tailwind CSS v4](https://tailwindcss.com/) (`--vibe-*` tokens & Android 3M `--bp-android-*`)
 - **UI, Peta & QR**: [Lucide React](https://lucide.dev/) (0 raw emoji UI), [Leaflet](https://leafletjs.com/), [`qrcode.react`](https://www.npmjs.com/package/qrcode.react)
-- **Testing**: [Vitest v4](https://vitest.dev/) & React Testing Library (**126 uji unit pada 24 berkas** + harness E2E live `npm run test:e2e` yang menguji DB & gateway WA nyata)
+- **Testing**: [Vitest v4](https://vitest.dev/) & React Testing Library (**131 uji unit pada 25 berkas** + harness E2E live `npm run test:e2e` yang menguji DB & gateway WA nyata)
 - **WhatsApp Gateway**: Fonnte API (teks bersih tanpa emoji UI, jeda acak `delay: '2-5'` detik anti-ban; pesan order menyertakan titik GPS tujuan sebagai tautan maps bila koordinat tersedia, atau keterangan jujur `Belum pakai GPS` bila kosong; log progres admin di-gate `is_admin_wa_log_enabled` untuk menghemat kuota — default nonaktif; alert kritis QRIS/refund ikut dikirim ke `admin_phone_2` bila terisi)
 - **Deployment**: Ubuntu VPS (CloudPanel + Nginx Reverse Proxy + PM2)
 
@@ -50,9 +50,9 @@
 1. [Arsitektur Sistem](.docs/architecture.md) — Aliran data makro, hybrid COD/QRIS, worker timeout, & PWA.
 2. [Inventaris Tech Stack](.docs/tech-stack.md) — Paket produksi/dev `package.json`, SHA-256 lockfile, & inline engines.
 3. [Spesifikasi API & Server Actions](.docs/api-spec.md) — Endpoint `/api/*`, library engines, & seluruh Server Actions.
-4. [Skema Database](.docs/database.md) — Skema MySQL/Drizzle (**18 tabel**) & ERD dokumen Sanity legacy.
-5. [Peta Rute & Middleware](.docs/routes.md) — Rute desktop, subpath `/mobile/*`, cron endpoint, & `instrumentation.ts`.
-6. [Tinjauan Kualitas Kode](.docs/quality_review.md) — Hasil `tsc`, Vitest (**24 berkas / 126 uji unit** + 21 uji E2E), pengamanan HMAC endpoint & action, serta catatan modernisasi Next.js 16.
+4. [Skema Database](.docs/database.md) — Skema MySQL/Drizzle (**19 tabel**) & ERD dokumen Sanity legacy.
+5. [Peta Rute & Middleware](.docs/routes.md) — Rute desktop, subpath `/mobile/*`, cron endpoint, `/api/push/subscribe`, & `instrumentation.ts`.
+6. [Tinjauan Kualitas Kode](.docs/quality_review.md) — Hasil `tsc`, Vitest (**25 berkas / 131 uji unit** + 21 uji E2E), pengamanan HMAC endpoint & action, serta catatan modernisasi Next.js 16.
 7. [Graf Dependensi](.docs/dependency-graph.md) — Modul inti dan peta keterikatan komponen.
 8. [Panduan Deployment](.docs/deployment.md) — Mapping env public-safe, worker SOP produksi, & prosedur rollback.
 9. [Pelacak Isu Teknis](.docs/issues.md) — Isu terbuka (`ISS-*`) & riwayat penyelesaian terkini.
@@ -102,6 +102,11 @@ git tag -a v2.1 -m "..." && git push origin v2.1
    FONNTE_TOKEN="<FONNTE_TOKEN>"
    CRON_SECRET="<CRON_SECRET_OPSIONAL>"
    ENABLE_ORDER_SOP_WORKER="false"
+
+   # Web Push Notification PWA (opsional; buat sekali via: npx web-push generate-vapid-keys)
+   NEXT_PUBLIC_VAPID_PUBLIC_KEY=""
+   VAPID_PRIVATE_KEY=""
+   VAPID_SUBJECT="mailto:admin@pawon.pondokrejo.id"
    ```
    Skema DB dibuat via `db/init.sql` + data awal dari `scripts/import-published.mjs` (snapshot `published.ndjson`).
 
