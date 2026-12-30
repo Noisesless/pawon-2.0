@@ -230,7 +230,7 @@ export default function AdminSettingsQrisTab({
 
               <div>
                 <label className="block text-xs font-bold text-[var(--vibe-text-sub)] mb-1">
-                  Nomor WhatsApp Admin 2 (Konfirmasi QRIS)
+                  Nomor WhatsApp Admin 2 (Penerima Alert Kritis)
                 </label>
                 <input
                   type="text"
@@ -242,7 +242,7 @@ export default function AdminSettingsQrisTab({
                   className="w-full p-3 rounded-xl bg-[var(--vibe-surface-sub)] border border-[var(--vibe-border)] text-sm font-bold"
                 />
                 <p className="mt-1 text-[11px] font-medium text-[var(--vibe-text-sub)]">
-                  Dipakai khusus untuk alert verifikasi QRIS, klaim sudah transfer, pengingat menit ke-10, dan tombol Chat WA pembeli. Kosongkan jika memakai nomor Admin Pusat.
+                  Dipakai untuk semua alert kritis admin (verifikasi QRIS, klaim &amp; pengingat QRIS, refund, kendala pesanan, order tanpa kurir, kurir dibekukan 48 jam, dan pendaftaran mitra). Harus berbeda dari Nomor Admin Pusat agar WhatsApp tetap berbunyi.
                 </p>
               </div>
 

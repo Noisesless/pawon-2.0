@@ -1,7 +1,7 @@
 # Peta Rute & Middleware PAWON
 
 **Pasar Warga Pondokrejo — Navigasi Halaman, API, & Device Routing**
-*Terakhir disinkronkan: 2026-12-25 (`ISS-060` + `ISS-061` + 6 fix audit — tambah `/api/push/subscribe`, live alert suara/push di portal & `/track`, serta `pawon-v5`)*
+*Terakhir disinkronkan: 2026-12-30 (`ISS-064` — fallback cookie valid `/api/push/subscribe`, guard anti-spam `register-vendor`/`register-courier`, & badge `refund_pending`/`problem`/produk tanpa kurir di `/admin`)*
 
 ---
 

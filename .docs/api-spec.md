@@ -1,7 +1,7 @@
 # Spesifikasi API & Server Actions PAWON
 
 **Pasar Warga Pondokrejo — Integrasi Endpoint, Engine, & Logika Server**
-*Terakhir disinkronkan: 2026-12-25 (`ISS-060` + `ISS-061` + 6 fix audit — tambah `/api/push/subscribe`, `webPush.ts`, `orderAlertSound.ts`, HMAC wajib di `updateOrderStatus`, `courierOrderTransition`, & `vendorId` token WA)*
+*Terakhir disinkronkan: 2026-12-30 (`ISS-064` — `resolveAdminAlertPhone`, `sendAdminWebPush`, timeout Fonnte 12s, `registrationGuard.ts`, fallback cookie `/api/push/subscribe`, & fix `problem`)*
 
 Aplikasi PAWON mengombinasikan **REST Route Handlers** (diagnostik & cron worker), **Core Library Engines** (`src/lib/*`), dan **Next.js Server Actions** (`'use server'`).
 
@@ -15,7 +15,7 @@ Aplikasi PAWON mengombinasikan **REST Route Handlers** (diagnostik & cron worker
 | `GET /api/version` | `src/app/api/version/route.ts` | Publik | Status aplikasi, versi runtime, dan timestamp anti-cache. |
 | `GET /api/debug-couriers` | `src/app/api/debug-couriers/route.ts` | Dev-only + `CRON_SECRET` (`404` di production) | Diagnostik kurir aktif di lingkungan dev (diblokir di produksi). |
 | `GET /api/cron/order-sop` | `src/app/api/cron/order-sop/route.ts` | `CRON_SECRET` (`Bearer` / `?secret=`, *fail-closed* `500` di produksi bila kosong) | Eksekusi SOP SLA & timeout (`?dryRun=true`, `?force=true`). |
-| `GET/POST/DELETE /api/push/subscribe` | `src/app/api/push/subscribe/route.ts` | Publik (GET public key); HTTPS + HMAC (`admin-root`/`vendor`/`courier`) atau buyer session / `ORD-...` (POST/DELETE) | Kelola langganan Web Push PWA di `push_subscriptions` (`UNIQUE endpoint_hash`). |
+| `GET/POST/DELETE /api/push/subscribe` | `src/app/api/push/subscribe/route.ts` | Publik (GET public key); HTTPS + HMAC (`admin-root` token atau fallback cookie `httpOnly` `pawon_admin_session` / `vendor` / `courier`) atau buyer session / `ORD-...` (POST/DELETE) | Kelola langganan Web Push PWA di `push_subscriptions` (`UNIQUE endpoint_hash`). |
 
 ---
 
@@ -47,7 +47,8 @@ Aplikasi PAWON mengombinasikan **REST Route Handlers** (diagnostik & cron worker
 | `src/lib/dbRetry.ts` | `isTransientDbError`, `withDbRetry` | Deteksi error soket SQL transien (`ECONNRESET`, `PROTOCOL_CONNECTION_LOST`, dkk.) & retry 1x otomatis pada `src/db/queries.ts`. |
 | `src/lib/chunkRecovery.ts` | `isChunkLoadError`, `tryAutoRecoverChunkError` | Deteksi `ChunkLoadError` / mismatch Server Action pasca-deploy & trigger 1x reload aman dengan cooldown `sessionStorage` 15 detik. |
 | `src/lib/orderAlertSound.ts` | `isSoundAlertEnabled`, `setSoundAlertEnabled`, `unlockAlertAudio`, `playOrderAlertChime`, `vibrateAlert`, `collectNewOrderIds` | Suara notifikasi Web Audio API, getar ringan, dan deteksi baseline order baru untuk `/lapak`, `/kurir`, `/admin`, dan `/track`. |
-| `src/lib/webPush.ts` | `hashPushEndpoint`, `isValidPushEndpoint`, `getPublicVapidKey`, `isWebPushConfigured`, `sendWebPushNotification` | Pengirim Web Push PWA lazy-load & fail-safe (skip diam bila VAPID kosong, hapus otomatis endpoint `404`/`410`). |
+| `src/lib/webPush.ts` | `hashPushEndpoint`, `isValidPushEndpoint`, `getPublicVapidKey`, `isWebPushConfigured`, `sendWebPushToTarget`, `sendAdminWebPush`, `sendWebPushToVendors` | Pengirim Web Push PWA lazy-load & fail-safe (`TTL: 3600`, `urgency: 'high'`, skip diam bila VAPID kosong, hapus otomatis endpoint `404`/`410`). |
+| `src/lib/registrationGuard.ts` | `checkPublicRegistrationGuard` | Validasi format WA & anti-spam ringan pendaftaran mitra publik (cooldown `5 menit` per nomor per role, plafon burst `15/jam` per role). |
 
 ---
 

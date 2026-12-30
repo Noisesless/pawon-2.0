@@ -100,7 +100,7 @@ export async function sendWebPushToTarget(params: {
               keys: { p256dh: sub.p256dh, auth: sub.auth },
             },
             serialized,
-            { TTL: 180 }
+            { TTL: 3600, urgency: 'high' }
           )
           sent++
         } catch (err: unknown) {
@@ -123,6 +123,16 @@ export async function sendWebPushToTarget(params: {
     console.warn('[WebPush] skip send due to error:', (err as Error)?.message || err)
     return { sent: 0, failed: 0 }
   }
+}
+
+export async function sendAdminWebPush(
+  payload: PushNotificationPayload
+): Promise<void> {
+  await sendWebPushToTarget({
+    role: 'admin',
+    subjectId: 'admin',
+    payload,
+  }).catch(() => {})
 }
 
 export async function sendWebPushToVendors(params: {

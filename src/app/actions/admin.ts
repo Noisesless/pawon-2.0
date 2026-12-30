@@ -14,6 +14,7 @@ import { syncDailyCourierSettlements } from '@/lib/courierSettlementSync'
 import {
   sendWhatsAppNotification,
   sendAdminLogNotification,
+  resolveAdminAlertPhone,
   buildBuyerStatusMessage,
   buildCourierOfferMessage,
   buildCourierNextStepMessage,
@@ -496,19 +497,26 @@ export async function saveAppSettings(data: {
 
     const rawPhoneInput = (data.adminPhone || '+62895325586281').trim()
     const hasPlus = rawPhoneInput.startsWith('+')
-    let normalizedPhone = rawPhoneInput.replace(/\D/g, '')
-    if (normalizedPhone.startsWith('0')) {
-      normalizedPhone = '62' + normalizedPhone.slice(1)
-    }
+    const normalizedPhone = normalizePhoneTo62(rawPhoneInput)
     const finalAdminPhone = normalizedPhone
       ? (hasPlus ? `+${normalizedPhone}` : normalizedPhone)
       : '+62895325586281'
 
     const rawPhone2Input = (data.adminPhone2 || '').trim()
     const hasPlus2 = rawPhone2Input.startsWith('+')
-    let normalizedPhone2 = rawPhone2Input.replace(/\D/g, '')
-    if (normalizedPhone2.startsWith('0')) {
-      normalizedPhone2 = '62' + normalizedPhone2.slice(1)
+    const normalizedPhone2 = normalizePhoneTo62(rawPhone2Input)
+    if (rawPhone2Input && normalizedPhone2.length < 8) {
+      return {
+        success: false,
+        error: 'Nomor WhatsApp Admin 2 tidak valid (minimal 8 digit).',
+      }
+    }
+    if (normalizedPhone2 && normalizedPhone && normalizedPhone2 === normalizedPhone) {
+      return {
+        success: false,
+        error:
+          'Nomor WhatsApp Admin 2 tidak boleh sama dengan Nomor Admin Pusat agar notifikasi WhatsApp tetap berbunyi.',
+      }
     }
     const finalAdminPhone2 = normalizedPhone2
       ? (hasPlus2 ? `+${normalizedPhone2}` : normalizedPhone2)
@@ -788,7 +796,7 @@ export async function adminDirectAssignCourier(params: {
         order.customerName || 'Warga',
         courierDoc.name || 'Kurir PAWON',
         enrichedForSeller,
-        adminPhone,
+        resolveAdminAlertPhone(settings),
         true
       )
     } else {
@@ -1152,13 +1160,14 @@ export async function adminRecoverCancelledQrisOrder(params: {
       )
     }
 
+    const adminAlertPhone = resolveAdminAlertPhone(settings)
     const sellerNames = await notifyVendorsGrouped(
       baseUrl,
       order.orderNumber,
       order.customerName || 'Warga',
       queuedCourierName,
       enrichedForSeller,
-      adminPhone,
+      adminAlertPhone,
       false
     )
 
@@ -1184,16 +1193,38 @@ export async function adminRecoverCancelledQrisOrder(params: {
       )
     }
 
-    await sendAdminLogNotification(
-      adminPhone,
-      buildAdminProgressLogMessage({
-        orderNumber: order.orderNumber,
-        customerName: order.customerName || 'Warga',
-        stageLabel: 'Pesanan QRIS Dipulihkan Admin',
-        detail: `Penjual: ${sellerNames.join(', ') || '-'}. Kurir giliran: ${queuedCourierName || 'Belum ada kurir aktif'}.`,
-      }),
-      settings.isAdminWaLogEnabled === true
-    )
+    if (!rr.courier) {
+      await Promise.allSettled([
+        import('@/lib/webPush').then((m) =>
+          m.sendAdminWebPush({
+            title: 'Perlu Tugas Kurir Manual',
+            body: `${order.orderNumber} dipulihkan namun belum ada kurir aktif.`,
+            url: '/admin',
+            tag: `admin-no-courier-${order.orderNumber}`,
+          })
+        ),
+        sendWhatsAppNotification(
+          adminAlertPhone,
+          buildAdminProgressLogMessage({
+            orderNumber: order.orderNumber,
+            customerName: order.customerName || 'Warga',
+            stageLabel: 'PERLU TUGAS KURIR MANUAL',
+            detail: `Pesanan QRIS dipulihkan admin (Penjual: ${sellerNames.join(', ') || '-'}), namun belum ada kurir aktif tersedia.`,
+          })
+        ),
+      ])
+    } else {
+      await sendAdminLogNotification(
+        adminPhone,
+        buildAdminProgressLogMessage({
+          orderNumber: order.orderNumber,
+          customerName: order.customerName || 'Warga',
+          stageLabel: 'Pesanan QRIS Dipulihkan Admin',
+          detail: `Penjual: ${sellerNames.join(', ') || '-'}. Kurir giliran: ${queuedCourierName}.`,
+        }),
+        settings.isAdminWaLogEnabled === true
+      )
+    }
 
     return {
       success: true,

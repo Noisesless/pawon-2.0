@@ -632,9 +632,25 @@ ${actionLine}`
  */
 const WA_MIN_SPACING_MS = 600
 const WA_DEDUP_WINDOW_MS = 60_000
+const WA_FETCH_TIMEOUT_MS = 12_000
 let waSendQueueTail: Promise<void> = Promise.resolve()
 let waLastDispatchAt = 0
 const waRecentMessageCache = new Map<string, number>()
+
+/**
+ * Memilih nomor penerima alert kritis admin.
+ * Mengutamakan `adminPhone2` agar tidak mengirim ke nomor device Fonnte sendiri (self-chat WA tidak bunyi),
+ * lalu jatuh ke `adminPhone` bila `adminPhone2` belum diisi.
+ */
+export function resolveAdminAlertPhone(
+  settings?: { adminPhone?: string | null; adminPhone2?: string | null } | null
+): string {
+  return (
+    settings?.adminPhone2?.trim() ||
+    settings?.adminPhone?.trim() ||
+    '+62895325586281'
+  )
+}
 
 export function __resetWhatsAppStateForTesting() {
   waLastDispatchAt = 0
@@ -719,23 +735,31 @@ export async function sendWhatsAppNotification(target: string, message: string) 
         return { success: true, deduplicated: true }
       }
 
-      const response = await fetch('https://api.fonnte.com/send', {
-        method: 'POST',
-        headers: {
-          Authorization: token,
-        },
-        body: new URLSearchParams({
-          target: cleanTarget,
-          message: message,
-          countryCode: '62',
-          delay: '2-5',
-          typing: 'true',
-          duration: '2',
-        }),
-      })
-
-      waLastDispatchAt = Date.now()
-      const data = await response.json()
+      const controller = new AbortController()
+      const timeoutId = setTimeout(() => controller.abort(), WA_FETCH_TIMEOUT_MS)
+      let response: Response
+      let data: any
+      try {
+        response = await fetch('https://api.fonnte.com/send', {
+          method: 'POST',
+          headers: {
+            Authorization: token,
+          },
+          body: new URLSearchParams({
+            target: cleanTarget,
+            message: message,
+            countryCode: '62',
+            delay: '2-5',
+            typing: 'true',
+            duration: '2',
+          }),
+          signal: controller.signal,
+        })
+        data = await response.json()
+      } finally {
+        clearTimeout(timeoutId)
+        waLastDispatchAt = Date.now()
+      }
       console.log(`Fonnte API Response (${cleanTarget}):`, data)
 
       if (response.ok && data?.status) {
@@ -744,9 +768,15 @@ export async function sendWhatsAppNotification(target: string, message: string) 
 
       return { success: Boolean(data?.status), data }
     })
-  } catch (error) {
+  } catch (error: any) {
     console.error(`Fonnte API Error Detail (${cleanTarget}):`, error)
-    return { success: false, error: 'Gagal menghubungi server Fonnte.' }
+    const isTimeout = error?.name === 'AbortError'
+    return {
+      success: false,
+      error: isTimeout
+        ? 'Timeout menghubungi server Fonnte.'
+        : 'Gagal menghubungi server Fonnte.',
+    }
   }
 }
 

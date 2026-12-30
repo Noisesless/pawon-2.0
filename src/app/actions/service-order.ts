@@ -72,8 +72,12 @@ export async function createServiceOrder(data: {
     const orderId = created.orderId
 
     try {
-      const { formatServiceOrderMessage, sendWhatsAppNotification, sendAdminLogNotification } =
-        await import('@/lib/whatsapp')
+      const {
+        formatServiceOrderMessage,
+        sendWhatsAppNotification,
+        sendAdminLogNotification,
+        resolveAdminAlertPhone,
+      } = await import('@/lib/whatsapp')
 
       const settings = await getAppSettings()
       const adminPhone = settings?.adminPhone || '+62895325586281'
@@ -96,7 +100,7 @@ export async function createServiceOrder(data: {
         settings?.isAdminWaLogEnabled === true
       )
 
-      // Kirim tombol Sanggup / Tolak ke Penyedia Jasa
+      // Kirim tombol Sanggup / Tolak ke Penyedia Jasa (atau alert kritis admin jika nomor jasa kosong)
       if (service.vendor?.phone) {
         const acceptUrl = buildOrderActionUrl(baseUrl, {
           orderNumber,
@@ -129,6 +133,22 @@ ${acceptUrl}
 [2] Belum Bisa Menerima (Batalkan):
 ${rejectUrl}`
         await sendWhatsAppNotification(service.vendor.phone, sellerMsg)
+      } else {
+        const adminAlertPhone = resolveAdminAlertPhone(settings)
+        await Promise.allSettled([
+          import('@/lib/webPush').then((m) =>
+            m.sendAdminWebPush({
+              title: 'Pesanan Jasa Tanpa WA Mitra',
+              body: `${orderNumber} (${service.name}) belum memiliki nomor WA penyedia jasa.`,
+              url: '/admin',
+              tag: `admin-service-nophone-${orderNumber}`,
+            })
+          ),
+          sendWhatsAppNotification(
+            adminAlertPhone,
+            `${waMessage}\n*PERLU TINDAK LANJUT ADMIN*\nPenyedia jasa (${service.vendor?.name || 'Mitra Jasa'}) belum memiliki nomor WhatsApp. Mohon hubungi penyedia jasa secara manual.`
+          ),
+        ])
       }
 
       // Kirim konfirmasi bersih ke Pembeli

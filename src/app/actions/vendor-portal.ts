@@ -404,18 +404,28 @@ export async function cancelVendorItems(
       // Alert kritis refund QRIS paid -> kirim ke Admin 2 (atau Admin Pusat), tanpa dobel log info
       if (result.wasPaidQris) {
         const qrisRefundPhone = (settings.adminPhone2 || settings.adminPhone || '').trim()
-        if (qrisRefundPhone) {
-          await sendWhatsAppNotification(
-            qrisRefundPhone,
-            buildAdminRefundAlertMessage({
-              baseUrl,
-              orderNumber: result.orderNumber!,
-              customerName: result.customerName || 'Pelanggan',
-              totalAmount: totalRefund,
-              reason: result.reason || 'Dibatalkan oleh penjual.',
+        await Promise.allSettled([
+          import('@/lib/webPush').then((m) =>
+            m.sendAdminWebPush({
+              title: 'Perlu Refund QRIS',
+              body: `${result.orderNumber} - Rp${Math.round(totalRefund).toLocaleString('id-ID')} (${result.customerName || 'Pelanggan'})`,
+              url: '/admin',
+              tag: `admin-refund-${result.orderNumber}`,
             })
-          )
-        }
+          ),
+          qrisRefundPhone
+            ? sendWhatsAppNotification(
+                qrisRefundPhone,
+                buildAdminRefundAlertMessage({
+                  baseUrl,
+                  orderNumber: result.orderNumber!,
+                  customerName: result.customerName || 'Pelanggan',
+                  totalAmount: totalRefund,
+                  reason: result.reason || 'Dibatalkan oleh penjual.',
+                })
+              )
+            : Promise.resolve(),
+        ])
       } else if (settings.adminPhone) {
         // Log admin: lewat gate agar hemat kuota (default OFF)
         await sendAdminLogNotification(

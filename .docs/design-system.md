@@ -1,7 +1,7 @@
 # Sistem Desain Visual PAWON (Design System)
 
 **Pasar Warga Pondokrejo — Single Source of Truth Visual & Token Komponen**
-*Terakhir disinkronkan: 2026-12-25 (`ISS-060` + `ISS-061` — tambah tombol `SoundAlertToggle`, `PushNotifyToggle`, & input alasan batal singkat di halaman aksi WA)*
+*Terakhir disinkronkan: 2026-12-30 (`ISS-064` — label `admin_phone_2` di `AdminSettingsQrisTab`; tidak ada perubahan token warna/spacing/tipografi)*
 
 ---
 

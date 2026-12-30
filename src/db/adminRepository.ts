@@ -367,7 +367,7 @@ export async function fetchAdminOrdersPage(
 export async function countAdminOrdersNeedingAction(): Promise<number> {
   const [row] = await db
     .select({
-      total: sql<number>`SUM(CASE WHEN (${orders.paymentMethod} = 'qris' AND ${orders.paymentStatus} = 'unpaid' AND ${orders.status} <> 'cancelled') OR ${orders.status} = 'pending' THEN 1 ELSE 0 END)`,
+      total: sql<number>`SUM(CASE WHEN (${orders.paymentMethod} = 'qris' AND ${orders.paymentStatus} = 'unpaid' AND ${orders.status} <> 'cancelled') OR ${orders.status} = 'pending' OR ${orders.paymentStatus} = 'refund_pending' OR ${orders.status} = 'problem' OR (${orders.status} IN ('processing', 'shipped') AND ${orders.courierId} IS NULL AND COALESCE(${orders.orderCategory}, 'product') <> 'service') THEN 1 ELSE 0 END)`,
     })
     .from(orders)
   return Number(row?.total ?? 0)

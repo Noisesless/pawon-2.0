@@ -1,7 +1,7 @@
 # Graf Dependensi & Analisis Dampak
 
 **Pasar Warga Pondokrejo — Peta Ketergantungan Modul & Komponen**
-*Terakhir disinkronkan: 2026-12-25 (`ISS-060` + `ISS-061` + 6 fix audit — 19 tabel, `webPush.ts`, `orderAlertSound.ts`, `/api/push/subscribe`; 25 berkas / 131 unit test)*
+*Terakhir disinkronkan: 2026-12-30 (`ISS-064` — 19 tabel, `registrationGuard.ts`, `resolveAdminAlertPhone`, `sendAdminWebPush`; 25 berkas / 136 unit test)*
 
 ---
 
@@ -14,7 +14,8 @@
 | `src/db/orderRepository.ts` | Write-path SQL + CAS | Semua mutasi order, kurir, settlement, dan worker bergantung pada guard status/claim atomik di sini (`verifyVendorOwnsOrder`, `fetchCourierFloatCash`, `fetchActiveOrderStockItems`, `markOrderReviewed`). |
 | `src/db/index.ts` | Driver & Pool MySQL (`mysql2`) | Konfigurasi `DB_TIMEZONE='Z'`, `enableKeepAlive`, `idleTimeout: 30000`, `maxIdle: 4` untuk mencegah `ECONNRESET`. |
 | `src/db/queries.ts` | Read-path SQL (`getAppSettings`, katalog) | Konfigurasi aplikasi (`kalurahanItemFee` default `0`, ongkir `6000/4000/2000`) & etalase publik (`gt(products.stock, 0)` + `isOpen`); `getStorefrontItemFee` + `toStorefrontProductPrice` pada 5 query produk & offset filter `minPrice`/`maxPrice`; `buildSearchLikePattern` (`%keyword%`) & `withDbRetry`. |
-| `src/lib/whatsapp.ts` | Notification Formatter & Fonnte Client | Format pesan WA multi-channel bebas emoji & alamat jemput penjual ke `https://api.fonnte.com/send`, plus `sendAdminLogNotification` (gate kuota log admin via `is_admin_wa_log_enabled`). (Dipindah dari `src/sanity/lib/whatsapp.ts` — Fase 4.) |
+| `src/lib/whatsapp.ts` | Notification Formatter & Fonnte Client | Format pesan WA multi-channel bebas emoji & alamat jemput penjual ke `https://api.fonnte.com/send`, timeout `AbortController` `12s`, `resolveAdminAlertPhone(settings)` (`admin_phone_2 \|\| admin_phone`), plus `sendAdminLogNotification` (gate kuota log admin via `is_admin_wa_log_enabled`). |
+| `src/lib/registrationGuard.ts` | Public Registration Anti-Spam Guard | Validasi nomor WA, cooldown `5 menit` per nomor per role, dan plafon burst `15/jam` per role pada `registerVendor` & `registerCourier`. |
 | `src/context/CartContext.tsx` | Global State Management | State keranjang (`localStorage`), sanitasi `sanitizeStoredCart` (tahan payload korup/era Sanity), & estimasi ongkir. |
 | ~~`src/sanity/lib/client.ts` & `live.ts`~~ | *(dihapus — Fase 4)* Sanity Client & No-Store Fetch | Tidak lagi dipakai; seluruh read/write via Drizzle. |
 | ~~`src/sanity/lib/queries.ts`~~ | *(dihapus — Fase 4)* GROQ Query Library | Digantikan `src/db/queries.ts` (Drizzle). |

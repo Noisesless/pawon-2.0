@@ -8,6 +8,7 @@ import {
   formatOrderMessage,
   sendWhatsAppNotification,
   sendAdminLogNotification,
+  resolveAdminAlertPhone,
   buildAdminCodLogMessage,
   buildAdminQrisVerifyMessage,
   buildAdminProgressLogMessage,
@@ -116,7 +117,7 @@ export async function getPublicPaymentSettings() {
         shippingExtraFeePerKm: settings?.shippingExtraFeePerKm ?? 1500,
         shippingMaxFee: settings?.shippingMaxFee ?? 20000,
         qrisTimeoutMinutes: Math.max(1, Number(settings?.sopQrisTimeoutMinutes) || 20),
-        qrisAdminPhone: (settings?.adminPhone2 || settings?.adminPhone || '+62895325586281').trim(),
+        qrisAdminPhone: resolveAdminAlertPhone(settings),
       },
     }
   } catch (err) {
@@ -503,6 +504,8 @@ export async function createOrder(
         }
       })
 
+      const adminAlertPhone = resolveAdminAlertPhone(settings)
+
       if (isQris) {
         // QRIS: Admin menerima 1 tautan verifikasi dana masuk (Penjual & Kurir menunggu lunas)
         const adminQrisMsg = buildAdminQrisVerifyMessage({
@@ -511,23 +514,17 @@ export async function createOrder(
           baseMessage: baseOrderMessage,
           totalAmount: effectiveTotalAmount,
         })
-        const qrisAdminPhone = settings?.adminPhone2?.trim() || adminPhone
-        await sendWhatsAppNotification(qrisAdminPhone, adminQrisMsg)
-
-        import('@/lib/webPush')
-          .then((m) =>
-            m.sendWebPushToTarget({
-              role: 'admin',
-              subjectId: 'admin',
-              payload: {
-                title: 'Verifikasi QRIS Baru',
-                body: `${orderNumber} - Rp${effectiveTotalAmount.toLocaleString('id-ID')} (${formData.name})`,
-                url: '/admin',
-                tag: `admin-qris-${orderNumber}`,
-              },
+        await Promise.allSettled([
+          import('@/lib/webPush').then((m) =>
+            m.sendAdminWebPush({
+              title: 'Verifikasi QRIS Baru',
+              body: `${orderNumber} - Rp${effectiveTotalAmount.toLocaleString('id-ID')} (${formData.name})`,
+              url: '/admin',
+              tag: `admin-qris-${orderNumber}`,
             })
-          )
-          .catch(() => {})
+          ),
+          sendWhatsAppNotification(adminAlertPhone, adminQrisMsg),
+        ])
 
         const buyerQrisMsg = buildBuyerStatusMessage({
           baseUrl,
@@ -548,7 +545,7 @@ export async function createOrder(
           formData.name,
           queuedCourierName,
           enrichedItems,
-          adminPhone,
+          adminAlertPhone,
           false
         )
 
@@ -621,7 +618,17 @@ export async function createOrder(
             detail: `Pesanan COD Rp${effectiveTotalAmount.toLocaleString('id-ID')} (${formData.name}) belum ada kurir yang bisa menerima giliran otomatis. Tugaskan kurir via Dasbor Admin; sweep otomatis akan menugaskan kurir begitu tersedia.`,
             itemsSummary,
           })
-          await sendWhatsAppNotification(adminPhone, noCourierAlert)
+          await Promise.allSettled([
+            import('@/lib/webPush').then((m) =>
+              m.sendAdminWebPush({
+                title: 'Perlu Tugas Kurir Manual',
+                body: `${orderNumber} (${formData.name}) belum ada kurir otomatis tersedia.`,
+                url: '/admin',
+                tag: `admin-no-courier-${orderNumber}`,
+              })
+            ),
+            sendWhatsAppNotification(adminAlertPhone, noCourierAlert),
+          ])
         }
       }
     }
@@ -750,6 +757,13 @@ export async function updateOrderStatus(
       }
     }
 
+    if (newStatus === 'problem' && currentStatus === 'problem') {
+      return {
+        success: true,
+        message: 'Kendala pesanan ini sudah tercatat dan sedang ditangani Admin.',
+      }
+    }
+
     const baseUrl = await resolveRuntimeBaseUrl()
 
     // Penjual pada pesanan produk (tautan WA / Portal Lapak): wajib scope per toko
@@ -846,17 +860,27 @@ export async function updateOrderStatus(
         }
 
         if (cancelRes.wasPaidQris) {
-          const qrisRefundPhone = (settings?.adminPhone2 || adminPhone).trim()
-          await sendWhatsAppNotification(
-            qrisRefundPhone,
-            buildAdminRefundAlertMessage({
-              baseUrl,
-              orderNumber,
-              customerName: cancelRes.customerName || order.customerName,
-              totalAmount: totalRefund,
-              reason: cleanCancelReason,
-            })
-          )
+          const qrisRefundPhone = resolveAdminAlertPhone(settings)
+          await Promise.allSettled([
+            import('@/lib/webPush').then((m) =>
+              m.sendAdminWebPush({
+                title: 'Perlu Refund QRIS',
+                body: `${orderNumber} - Rp${Math.round(totalRefund).toLocaleString('id-ID')} (${cancelRes.customerName || order.customerName})`,
+                url: '/admin',
+                tag: `admin-refund-${orderNumber}`,
+              })
+            ),
+            sendWhatsAppNotification(
+              qrisRefundPhone,
+              buildAdminRefundAlertMessage({
+                baseUrl,
+                orderNumber,
+                customerName: cancelRes.customerName || order.customerName,
+                totalAmount: totalRefund,
+                reason: cleanCancelReason,
+              })
+            ),
+          ])
         } else {
           await sendAdminLogNotification(
             adminPhone,
@@ -1051,13 +1075,14 @@ export async function updateOrderStatus(
       await sendWhatsAppNotification(order.customerPhone, buyerMsg)
 
       // Notif Penjual per Toko
+      const adminAlertPhone = resolveAdminAlertPhone(settings)
       const sellerNames = await notifyVendorsGrouped(
         baseUrl,
         orderNumber,
         order.customerName,
         queuedCourierName,
         enrichedForSeller,
-        adminPhone,
+        adminAlertPhone,
         false
       )
 
@@ -1132,7 +1157,17 @@ export async function updateOrderStatus(
           detail: `Penjual: ${sellerNames.join(', ') || '-'}. Belum ada kurir aktif — sweep otomatis akan menugaskan begitu kurir tersedia; atau tugaskan manual via Dasbor Admin.`,
           itemsSummary: itemsText,
         })
-        await sendWhatsAppNotification(adminPhone, adminLog)
+        await Promise.allSettled([
+          import('@/lib/webPush').then((m) =>
+            m.sendAdminWebPush({
+              title: 'Perlu Tugas Kurir Manual',
+              body: `${orderNumber} (${order.customerName}) belum ada kurir aktif.`,
+              url: '/admin',
+              tag: `admin-no-courier-${orderNumber}`,
+            })
+          ),
+          sendWhatsAppNotification(adminAlertPhone, adminLog),
+        ])
       }
 
       return { success: true }
@@ -1242,8 +1277,20 @@ export async function updateOrderStatus(
           : `${prevCourierName} menolak tugas dan seluruh kurir aktif sudah mendapat penawaran. Silakan atur kurir melalui Pusat Kendali Admin.`,
         itemsSummary: itemsText,
       })
-      const qrisRejectAlertPhone = (settings?.adminPhone2 || adminPhone).trim()
-      await sendWhatsAppNotification(isPaidQrisReject ? qrisRejectAlertPhone : adminPhone, adminAlert)
+      const adminAlertPhone = resolveAdminAlertPhone(settings)
+      await Promise.allSettled([
+        import('@/lib/webPush').then((m) =>
+          m.sendAdminWebPush({
+            title: isPaidQrisReject
+              ? 'Butuh Kurir / Cek Refund QRIS'
+              : 'Butuh Penugasan Kurir Manual',
+            body: `${orderNumber} (${order.customerName}) ditolak semua kurir aktif.`,
+            url: '/admin',
+            tag: `admin-reject-all-${orderNumber}`,
+          })
+        ),
+        sendWhatsAppNotification(adminAlertPhone, adminAlert),
+      ])
 
       return {
         success: true,
@@ -1702,17 +1749,27 @@ export async function updateOrderStatus(
         )
       }
       if (isPaidQrisRefund) {
-        const qrisRefundPhone = (settings?.adminPhone2 || adminPhone).trim()
-        await sendWhatsAppNotification(
-          qrisRefundPhone,
-          buildAdminRefundAlertMessage({
-            baseUrl,
-            orderNumber,
-            customerName: order.customerName,
-            totalAmount: cumulativeRefundAmount,
-            reason: note || 'Pesanan QRIS dibatalkan setelah pembayaran diterima.',
-          })
-        )
+        const qrisRefundPhone = resolveAdminAlertPhone(settings)
+        await Promise.allSettled([
+          import('@/lib/webPush').then((m) =>
+            m.sendAdminWebPush({
+              title: 'Perlu Refund QRIS',
+              body: `${orderNumber} - Rp${Math.round(cumulativeRefundAmount).toLocaleString('id-ID')} (${order.customerName})`,
+              url: '/admin',
+              tag: `admin-refund-${orderNumber}`,
+            })
+          ),
+          sendWhatsAppNotification(
+            qrisRefundPhone,
+            buildAdminRefundAlertMessage({
+              baseUrl,
+              orderNumber,
+              customerName: order.customerName,
+              totalAmount: cumulativeRefundAmount,
+              reason: note || 'Pesanan QRIS dibatalkan setelah pembayaran diterima.',
+            })
+          ),
+        ])
       }
       const { logActivity } = await import('@/lib/activityLogger')
       await logActivity({
@@ -1736,17 +1793,51 @@ export async function updateOrderStatus(
       await atomicPatch(patchUpdates)
     }
 
-    await sendAdminLogNotification(
-      adminPhone,
-      buildAdminProgressLogMessage({
-        orderNumber,
-        customerName: order.customerName,
-        stageLabel: getStatusLabelId(newStatus),
-        detail: note || `Status pesanan diperbarui menjadi ${getStatusLabelId(newStatus)}.`,
-        itemsSummary: itemsText,
-      }),
-      settings?.isAdminWaLogEnabled === true
-    )
+    if (newStatus === 'problem') {
+      const adminAlertPhone = resolveAdminAlertPhone(settings)
+      const reporterLabel =
+        actionGuard?.role === 'courier'
+          ? `Kurir (${order.courier?.name || 'Kurir'})`
+          : actionGuard?.role === 'buyer'
+            ? `Pembeli (${order.customerName})`
+            : actionGuard?.role || 'Pengguna'
+      const problemDetail = note
+        ? `${reporterLabel} melaporkan kendala: ${note}`
+        : `${reporterLabel} melaporkan kendala pada pesanan ini. Mohon segera tindak lanjuti.`
+
+      await Promise.allSettled([
+        import('@/lib/webPush').then((m) =>
+          m.sendAdminWebPush({
+            title: 'Kendala Pesanan Dilaporkan',
+            body: `${orderNumber} - ${problemDetail}`,
+            url: '/admin',
+            tag: `admin-problem-${orderNumber}`,
+          })
+        ),
+        sendWhatsAppNotification(
+          adminAlertPhone,
+          buildAdminProgressLogMessage({
+            orderNumber,
+            customerName: order.customerName,
+            stageLabel: 'LAPORAN KENDALA PESANAN',
+            detail: problemDetail,
+            itemsSummary: itemsText,
+          })
+        ),
+      ])
+    } else {
+      await sendAdminLogNotification(
+        adminPhone,
+        buildAdminProgressLogMessage({
+          orderNumber,
+          customerName: order.customerName,
+          stageLabel: getStatusLabelId(newStatus),
+          detail: note || `Status pesanan diperbarui menjadi ${getStatusLabelId(newStatus)}.`,
+          itemsSummary: itemsText,
+        }),
+        settings?.isAdminWaLogEnabled === true
+      )
+    }
 
     return { success: true }
   } catch (error: any) {
@@ -1796,7 +1887,7 @@ export async function claimQrisPayment(orderNumber: string) {
     }
 
     const settings = await getAppSettings()
-    const targetAdminPhone = (settings?.adminPhone2 || settings?.adminPhone || '+62895325586281').trim()
+    const targetAdminPhone = resolveAdminAlertPhone(settings)
     const timeoutMinutes = Math.max(1, Number(settings?.sopQrisTimeoutMinutes) || 20)
     const remainingMinutes = res.order.createdAt
       ? Math.max(
@@ -1821,22 +1912,17 @@ export async function claimQrisPayment(orderNumber: string) {
       totalAmount: res.order.totalAmount,
     })
 
-    await sendWhatsAppNotification(targetAdminPhone, urgentMsg)
-
-    import('@/lib/webPush')
-      .then((m) =>
-        m.sendWebPushToTarget({
-          role: 'admin',
-          subjectId: 'admin',
-          payload: {
-            title: `Klaim Transfer QRIS (${res.order.qrisClaimCount}/3)`,
-            body: `${res.order.orderNumber} - Rp${Number(res.order.totalAmount).toLocaleString('id-ID')} (${res.order.customerName})`,
-            url: '/admin',
-            tag: `admin-qris-claim-${res.order.orderNumber}`,
-          },
+    await Promise.allSettled([
+      import('@/lib/webPush').then((m) =>
+        m.sendAdminWebPush({
+          title: `Klaim Transfer QRIS (${res.order.qrisClaimCount}/3)`,
+          body: `${res.order.orderNumber} - Rp${Number(res.order.totalAmount).toLocaleString('id-ID')} (${res.order.customerName})`,
+          url: '/admin',
+          tag: `admin-qris-claim-${res.order.orderNumber}`,
         })
-      )
-      .catch(() => {})
+      ),
+      sendWhatsAppNotification(targetAdminPhone, urgentMsg),
+    ])
 
     const { logActivity } = await import('@/lib/activityLogger')
     await logActivity({

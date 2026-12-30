@@ -4,6 +4,7 @@
 import {
   sendWhatsAppNotification,
   sendAdminLogNotification,
+  resolveAdminAlertPhone,
   buildSettlementNotificationMessage,
 } from '@/lib/whatsapp'
 import { getAppSettings } from '@/db/queries'
@@ -61,6 +62,7 @@ export async function syncDailyCourierSettlements(options?: {
 
   const config = resolveFinanceConfig(rawSettings)
   const adminPhone = config.adminPhone || '+62895325586281'
+  const adminAlertPhone = resolveAdminAlertPhone(rawSettings)
   const courierMap = new Map<string, any>()
   for (const c of couriers) {
     if (c?._id) courierMap.set(String(c._id), c)
@@ -255,22 +257,32 @@ export async function syncDailyCourierSettlements(options?: {
             ).catch(() => {})
           }
 
-          await sendWhatsAppNotification(
-            adminPhone,
-            buildSettlementNotificationMessage({
-              kind: 'admin_blocked_48h',
-              courierName: st.courierName,
-              periodKey: st.periodKey,
-              orderCount: st.orderCount || 0,
-              codOrderTotal: st.codOrderTotal || 0,
-              qrisOrderTotal: st.qrisOrderTotal || 0,
-              sellerCashPaid: st.sellerCashPaid || 0,
-              courierCommissionTotal: st.courierCommissionTotal || 0,
-              netContinueNextDay: st.netContinueNextDay || 0,
-              netFullClose: st.netFullClose || 0,
-              maxDelayHours: config.maxSettlementDelayHours,
-            })
-          ).catch(() => {})
+          await Promise.allSettled([
+            import('@/lib/webPush').then((m) =>
+              m.sendAdminWebPush({
+                title: `Kurir Dibekukan (${config.maxSettlementDelayHours} Jam)`,
+                body: `${st.courierName} melewati batas setoran kas periode ${st.periodKey}.`,
+                url: '/admin',
+                tag: `admin-blocked-${st.courierId || st.courierName}-${st.periodKey}`,
+              })
+            ),
+            sendWhatsAppNotification(
+              adminAlertPhone,
+              buildSettlementNotificationMessage({
+                kind: 'admin_blocked_48h',
+                courierName: st.courierName,
+                periodKey: st.periodKey,
+                orderCount: st.orderCount || 0,
+                codOrderTotal: st.codOrderTotal || 0,
+                qrisOrderTotal: st.qrisOrderTotal || 0,
+                sellerCashPaid: st.sellerCashPaid || 0,
+                courierCommissionTotal: st.courierCommissionTotal || 0,
+                netContinueNextDay: st.netContinueNextDay || 0,
+                netFullClose: st.netFullClose || 0,
+                maxDelayHours: config.maxSettlementDelayHours,
+              })
+            ),
+          ])
         }
         blockedCount++
       }

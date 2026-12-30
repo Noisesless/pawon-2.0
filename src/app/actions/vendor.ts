@@ -7,6 +7,7 @@ import { getAppSettings } from '@/db/queries'
 import { resolveDusunName } from '@/lib/shippingCalculator'
 import { optimizeUploadedImage } from '@/lib/imageOptimizer'
 import { sanitizeSlug } from '@/lib/slug'
+import { checkPublicRegistrationGuard } from '@/lib/registrationGuard'
 
 export async function registerVendor(formData: FormData) {
   try {
@@ -18,8 +19,14 @@ export async function registerVendor(formData: FormData) {
     const businessType = formData.get('businessType') as string
     const logoFile = formData.get('logo') as File | null
 
-    if (!name || !phone || !businessType) {
+    if (!name?.trim() || !phone?.trim() || !businessType) {
       return { success: false, error: 'Data wajib tidak lengkap.' }
+    }
+
+    // SECURITY FIX [AUD-SP-REG]: validasi format WA & tahan double-submit/spam kuota Fonnte
+    const guard = checkPublicRegistrationGuard('vendor', phone)
+    if (!guard.ok) {
+      return { success: false, error: guard.error }
     }
 
     const slug = sanitizeSlug(name, true)
@@ -50,15 +57,25 @@ export async function registerVendor(formData: FormData) {
       logo: logoPath,
     })
 
-    // Kirim notifikasi WA ke Admin Pusat bahwa ada pendaftaran UMKM baru
+    // Kirim notifikasi WA & Web Push ke Admin bahwa ada pendaftaran UMKM baru
     try {
-      const { sendWhatsAppNotification } = await import('@/lib/whatsapp')
+      const { sendWhatsAppNotification, resolveAdminAlertPhone } = await import('@/lib/whatsapp')
       const settings = await getAppSettings()
-      const adminPhone = settings?.adminPhone || '+62895325586281'
-      await sendWhatsAppNotification(
-        adminPhone,
-        `*PAWON PONDOKREJO - PENDAFTARAN UMKM BARU*\n--------------------------------\nNama Usaha : ${name}\nWhatsApp   : ${phone}\nJenis      : ${businessType === 'service' ? 'Jasa & Layanan' : 'Produk Barang'}\nAlamat     : ${address || '-'}\n\nSilakan buka menu Mitra & Warga pada Pusat Kendali Admin untuk verifikasi toko ini.`
-      )
+      const adminAlertPhone = resolveAdminAlertPhone(settings)
+      await Promise.allSettled([
+        import('@/lib/webPush').then((m) =>
+          m.sendAdminWebPush({
+            title: 'Pendaftaran UMKM Baru',
+            body: `${name} (${businessType === 'service' ? 'Jasa' : 'Produk'}) menunggu verifikasi.`,
+            url: '/admin',
+            tag: `admin-vendor-reg-${vendorId}`,
+          })
+        ),
+        sendWhatsAppNotification(
+          adminAlertPhone,
+          `*PAWON PONDOKREJO - PENDAFTARAN UMKM BARU*\n--------------------------------\nNama Usaha : ${name}\nWhatsApp   : ${phone}\nJenis      : ${businessType === 'service' ? 'Jasa & Layanan' : 'Produk Barang'}\nAlamat     : ${address || '-'}\n\nSilakan buka menu Mitra & Warga pada Pusat Kendali Admin untuk verifikasi toko ini.`
+        ),
+      ])
     } catch (waErr) {
       console.warn('WA notification for new vendor skipped:', waErr)
     }

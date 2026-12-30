@@ -1,7 +1,7 @@
 # Panduan & Strategi Deployment PAWON
 
 **Pasar Warga Pondokrejo — Target Server, Environment, Worker SOP & Prosedur Rollback**
-*Terakhir disinkronkan: 2026-12-25 (`ISS-060` + `ISS-061` + 6 fix audit — tambah tabel `push_subscriptions` & env VAPID Web Push PWA)*
+*Terakhir disinkronkan: 2026-12-30 (`ISS-064` — routing seluruh alert kritis WA ke `admin_phone_2`, Web Push admin paralel `TTL 3600`, timeout Fonnte 12s, & guard registrasi publik; 0 migrasi DB baru)*
 
 ---
 

@@ -1,7 +1,20 @@
 # Pelacak Isu & Catatan Teknis (Issues Tracker)
 
 **Pasar Warga Pondokrejo — Pelacakan Masalah, Bug, & Riwayat Penyelesaian**
-*Terakhir disinkronkan: 2026-12-25 (`ISS-063` perbaikan 5 temuan audit lanjutan alur multi-toko WA, `/lapak`, `orderSopEngine`, `PushNotifyToggle` iOS)*
+*Terakhir disinkronkan: 2026-12-30 (`ISS-064` routing seluruh alert kritis WA ke `admin_phone_2`, Web Push admin paralel `TTL 3600`, fix bug `problem`, timeout Fonnte 12s, & guard anti-spam registrasi mitra)*
+
+---
+
+### [ISS-064] Alert Kritis WA Admin 2, Web Push Admin Paralel, Fix `problem`, Timeout Fonnte, & Guard Registrasi Publik (2026-12-30)
+- **Status**: RESOLVED *(verifikasi lokal `25/25` file / `136/136` test, `tsc --noEmit` 0 error, `next build` 30/30 halaman; commit & deploy Nargaroth)*
+- **Komponen**: `src/lib/{whatsapp,webPush,registrationGuard,orderSopEngine,courierSettlementSync,paymentSettings}.ts`, `src/app/actions/{order,admin,vendor,courier,service-order,vendor-portal}.ts`, `src/app/api/push/subscribe/route.ts`, `src/db/adminRepository.ts`, `src/app/admin/_components/AdminSettingsQrisTab.tsx`, `src/__tests__/adminWaLog.test.ts`
+- **Akar Masalah**: `admin_phone` (`+62895325586281`) adalah nomor device Fonnte sekaligus dipegang Admin 1, sehingga WhatsApp membisukan pesan *self-chat*. Alert kritis non-QRIS (tanpa kurir, tolak/timeout semua kurir COD, kurir dibekukan 48 jam, pendaftaran mitra baru) masih dikirim ke `admin_phone`; laporan kendala (`problem`) hanya masuk log info OFF; Web Push admin baru aktif di 2 event QRIS & tertahan antrean Fonnte; `fetch` Fonnte tanpa timeout; `TTL` push terlalu pendek (`180s`); badge `/admin` belum menghitung `refund_pending`/`problem`/produk tanpa kurir; dan pendaftaran publik belum memiliki dedup/cooldown.
+- **Solusi**:
+  1. Tambah `resolveAdminAlertPhone(settings)` (`adminPhone2 || adminPhone || '+62895325586281'`) dan `AbortController` timeout `12s` pada `fetch` Fonnte (`src/lib/whatsapp.ts`) — parameter anti-ban (`delay: '2-5'`, `typing: 'true'`, `duration: '2'`, spacing `600ms`, dedup `60s`) tetap utuh.
+  2. Tambah `sendAdminWebPush()`, naikkan `TTL` ke `3600s` + `urgency: 'high'` (`src/lib/webPush.ts`), dan jalankan seluruh 12 titik alert kritis admin secara paralel via `Promise.allSettled([sendAdminWebPush(...), sendWhatsAppNotification(...)])`.
+  3. Perbaiki bug `newStatus === 'problem'` agar mengirim alert kritis (dengan guard idempoten `problem → problem`), tambah Web Push kurir di `runCourierReassignSweep`, dan tambah alert admin saat pesanan jasa tidak memiliki WA penyedia jasa.
+  4. Perbarui `saveAppSettings` memakai `normalizePhoneTo62()` (tolak `adminPhone2 === adminPhone` atau `< 8 digit`), perbarui fallback cookie valid di `/api/push/subscribe`, dan perluas `countAdminOrdersNeedingAction()` untuk `refund_pending`, `problem`, dan produk `processing`/`shipped` tanpa kurir (`orderCategory <> 'service'`).
+  5. Tambah `src/lib/registrationGuard.ts` (validasi format WA, cooldown `5 menit` per nomor per role, plafon burst `15/jam` per role) di `registerVendor` & `registerCourier` (`name`/`phone` wajib).
 
 ---
 

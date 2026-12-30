@@ -1,8 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
   sendAdminLogNotification,
+  sendWhatsAppNotification,
+  resolveAdminAlertPhone,
   __resetWhatsAppStateForTesting,
 } from '@/lib/whatsapp'
+import {
+  checkPublicRegistrationGuard,
+  __resetRegistrationGuardForTesting,
+} from '@/lib/registrationGuard'
 
 // Token gateway dibaca dari DB lebih dulu. Tanpa mock ini, tes ikut bergantung
 // pada isi `app_settings` di DB lokal dan gagal begitu token benar-benar
@@ -64,5 +70,55 @@ describe('sendAdminLogNotification (pengetatan kuota WA admin)', () => {
 
     expect(res).toEqual({ success: false, error: 'API Token tidak dikonfigurasi.' })
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('resolveAdminAlertPhone mengutamakan adminPhone2 dan fallback ke adminPhone', () => {
+    expect(
+      resolveAdminAlertPhone({ adminPhone: '+62895325586281', adminPhone2: '+6287742203602' })
+    ).toBe('+6287742203602')
+    expect(
+      resolveAdminAlertPhone({ adminPhone: '+62895325586281', adminPhone2: '   ' })
+    ).toBe('+62895325586281')
+    expect(resolveAdminAlertPhone({ adminPhone: '', adminPhone2: null })).toBe('+62895325586281')
+  })
+
+  it('mengembalikan error timeout Fonnte tanpa membekukan antrean pesan berikutnya', async () => {
+    process.env.FONNTE_TOKEN = 'dummy-token'
+    let callIdx = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        callIdx++
+        if (callIdx === 1) {
+          const err = new Error('aborted')
+          err.name = 'AbortError'
+          throw err
+        }
+        return { ok: true, json: async () => ({ status: true, id: ['2'] }) } as any
+      })
+    )
+
+    const first = await sendWhatsAppNotification('+6287742203602', 'ALERT 1')
+    expect(first).toEqual({ success: false, error: 'Timeout menghubungi server Fonnte.' })
+
+    const second = await sendWhatsAppNotification('+6287742203602', 'ALERT 2')
+    expect(second.success).toBe(true)
+    expect(callIdx).toBe(2)
+  })
+
+  it('checkPublicRegistrationGuard menolak nomor tidak valid, double-submit 5 menit, dan burst spam', () => {
+    __resetRegistrationGuardForTesting()
+    const t0 = 1_000_000
+    expect(checkPublicRegistrationGuard('vendor', '123', t0).ok).toBe(false)
+    expect(checkPublicRegistrationGuard('vendor', '081234567890', t0).ok).toBe(true)
+    expect(checkPublicRegistrationGuard('vendor', '6281234567890', t0 + 1000).ok).toBe(false)
+    expect(checkPublicRegistrationGuard('vendor', '081234567890', t0 + 5 * 60 * 1000 + 1).ok).toBe(true)
+
+    __resetRegistrationGuardForTesting()
+    for (let i = 0; i < 15; i++) {
+      const phone = `08120000${String(i).padStart(4, '0')}`
+      expect(checkPublicRegistrationGuard('courier', phone, t0 + i).ok).toBe(true)
+    }
+    expect(checkPublicRegistrationGuard('courier', '081299999999', t0 + 100).ok).toBe(false)
   })
 })

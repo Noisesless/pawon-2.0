@@ -1,6 +1,6 @@
 # Tech Stack & Dependency Security Inventory
 
-> **Last Scan:** 2026-12-25T22:00:20+07:00 | **OSV Source:** live OSV.dev | **Lockfile Fingerprint:** `e22e9d625b39`
+> **Last Scan:** 2026-12-30 (`ISS-064` — `npm audit --omit=dev` lokal: 0 celah runtime langsung; 6 transitif `@ducanh2912/next-pwa` non-runtime) | **Lockfile Fingerprint:** `e22e9d625b39`
 
 ## 1. Runtime & Core Stack
 | Layer / Manifest | Component / Package | Count / Version | Source |
@@ -10,8 +10,8 @@
 | Database (SSOT) | `drizzle-orm` / `mysql2` (MariaDB) | `^0.45.4` / `^3.26.6` (19 tabel) | `package.json` |
 | Styling | `tailwindcss` / `@tailwindcss/postcss` | `^4` (`--vibe-*`, `--bp-android-*`) | `package.json` |
 | UI, Peta, QR, Rich-Text, Push | `lucide-react`, `leaflet`, `qrcode.react`, `@portabletext/react`, `web-push` | `^1.16.0`, `^1.9.4`, `^4.2.0`, `^6.2.0`, `^4.0.0` | `package.json` |
-| PWA | `@ducanh2912/next-pwa` (`public/sw.js` `pawon-v5`) | `^10.2.9` | `package.json` |
-| Testing & Toolchain | `vitest`, `typescript`, `eslint`, `@testing-library/react`, `@types/web-push` | `^4.1.6` (25 berkas / 131 unit), `^5`, `^9`, `^16.3.2`, `^3.6.4` | `package.json` |
+| PWA | `@ducanh2912/next-pwa` (`public/sw.js` `pawon-v6`) | `^10.2.9` | `package.json` |
+| Testing & Toolchain | `vitest`, `typescript`, `eslint`, `@testing-library/react`, `@types/web-push` | `^4.1.6` (25 berkas / 136 unit), `^5`, `^9`, `^16.3.2`, `^3.6.4` | `package.json` |
 | Manifest Summary | `olshop` | 11 direct deps, 14 devDeps (`ignore-scripts=true` di `.npmrc`) | `package-lock.json` |
 | Lockfile SHA-256 | `package-lock.json` | `e22e9d625b399089133d66648907f232b46162788c7b06b557ad71c7bd12a8c6` | `sha256sum` |
 
@@ -20,7 +20,7 @@
 - `src/lib/actionToken.ts` (HMAC `?k=` & sesi portal 14 hari di `/admin`, `/lapak`, `/kurir`, `/track`, `customer.ts`).
 - `src/lib/shippingCalculator.ts` (multi-padukuhan + jarak pembeli, `shipping_road_factor` dinamis `1.30`, `LUAR_PONDOKREJO`, `detectOutsidePondokrejoAddress`, pembulatan `Rp500`).
 - `src/lib/partialCancel.ts` (`computePartialCancel`, `resolveRefundDue`), `src/lib/orderStatus.ts`, `src/lib/orderSopEngine.ts`, `src/lib/sopClassifier.ts`.
-- `src/lib/courierFinanceEngine.ts`, `src/lib/courierSettlementSync.ts`, `src/lib/courierAssigner.ts`, `src/lib/activityLogger.ts`, `src/lib/imageOptimizer.ts`, `src/lib/formatDisplay.ts`, `src/lib/incompletePartners.ts`, `src/lib/orderAlertSound.ts`, `src/lib/webPush.ts`, `src/lib/slug.ts`, `src/lib/dbRetry.ts`, `src/lib/chunkRecovery.ts`, `src/lib/pwaInstall.ts`.
+- `src/lib/courierFinanceEngine.ts`, `src/lib/courierSettlementSync.ts`, `src/lib/courierAssigner.ts`, `src/lib/activityLogger.ts`, `src/lib/imageOptimizer.ts`, `src/lib/formatDisplay.ts`, `src/lib/incompletePartners.ts`, `src/lib/orderAlertSound.ts`, `src/lib/webPush.ts`, `src/lib/registrationGuard.ts`, `src/lib/slug.ts`, `src/lib/dbRetry.ts`, `src/lib/chunkRecovery.ts`, `src/lib/pwaInstall.ts`.
 
 ## 2. Production Dependencies (`prod` = 1404, `dev` = 366)
 | Scope | Ecosystem | Package | Version | Lockfile |

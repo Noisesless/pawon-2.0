@@ -2,6 +2,21 @@
 
 | Parameter | Nilai |
 |---|---|
+| Tanggal Audit Terbaru | 2026-12-30 (`[ANTI-STALE]`, `ISS-064`) |
+| Stack | Next.js 16.5.1 (App Router/Turbopack) + React 19.2.4 + MariaDB/Drizzle (19 tabel) + Tailwind v4 |
+| Scan Mode | Fresh static grep SP-001..SP-040 + `npm audit --omit=dev` + secret regex scan |
+| Admin Action Auth (`SP-034`) | **36/36** action di `src/app/actions/admin.ts` memanggil `requireAdminSession()` |
+| Portal Auth (`SP-021`/`SP-034`) | `vendor-portal`, `vendor-products`, `vendor-services`, `courier-portal`, `buyer` menegakkan `verifyPortalSessionToken()` |
+| SQLi / XSS (`SP-001`/`SP-002`) | `sql.raw(col)` allowlist `PATCHABLE_COLUMNS`; JSON-LD `dangerouslySetInnerHTML` escape `<` → `\u003c` |
+| Prod Dependency Scan (`SP-016`) | `npm audit --omit=dev`: **0** celah runtime langsung; **6** transitif hanya di `@ducanh2912/next-pwa` / `workbox-build` (`[MITIGATED-IN-CODE]`, tidak dijalankan di runtime/Turbopack) |
+| Threat Watch Floor | `next 16.5.1` (`>=16.0.7`), `react 19.2.4` (`>=19.2.1`) — aman terhadap CVE-2025-55182 & CVE-2025-29927 |
+| Secret Hygiene (`SP-032`/`SP-033`) | **0** secret nyata di `README.md`, `.docs/*.md`, dan `src/` (1 match komentar placeholder `src/db/index.ts:24`) |
+| Temuan Baru 2026-12-30 | `[AUD-SP-REG]` MEDIUM — **FIXED**: `registerVendor` & `registerCourier` (Server Action publik) kini memakai `checkPublicRegistrationGuard` (validasi WA, cooldown `5 menit` per nomor/role, burst cap `15/jam` per role) |
+
+### Riwayat Audit Sebelumnya (2026-12-11)
+
+| Parameter | Nilai |
+|---|---|
 | Tanggal | 2026-12-11 23:45 |
 | Git Anchor | `70ee49b` (feat/sql-migration) |
 | Files Since Last Audit | First audit |

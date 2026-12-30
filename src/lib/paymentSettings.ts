@@ -1,6 +1,7 @@
 import { getAppSettings } from '@/db/queries'
 import { DEFAULT_PAWON_STATIC_QRIS, parseQRIS, validateCRC16 } from '@/lib/qrisEngine'
 import { getStoreOperatingStatus } from '@/lib/operatingHours'
+import { resolveAdminAlertPhone } from '@/lib/whatsapp'
 
 export interface PublicPaymentSettings {
   isQrisEnabled: boolean
@@ -58,7 +59,7 @@ export async function getPublicPaymentSettings(): Promise<{ success: boolean; da
         shippingExtraFeePerKm: settings.shippingExtraFeePerKm,
         shippingMaxFee: settings.shippingMaxFee,
         qrisTimeoutMinutes: Math.max(1, Number(settings.sopQrisTimeoutMinutes) || 20),
-        qrisAdminPhone: (settings.adminPhone2 || settings.adminPhone || '+62895325586281').trim(),
+        qrisAdminPhone: resolveAdminAlertPhone(settings),
         supportAdminPhone: (settings.adminPhone || settings.adminPhone2 || '+62895325586281').trim(),
       },
     }

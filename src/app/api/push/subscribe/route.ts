@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { cookies } from 'next/headers'
 import { and, eq } from 'drizzle-orm'
 import { db } from '@/db'
 import { orders, pushSubscriptions } from '@/db/schema'
@@ -23,8 +24,15 @@ async function authorizePushSubject(params: {
   if (!cleanSubject) return false
 
   if (params.role === 'admin') {
-    if (!params.sessionToken) return false
-    return verifyPortalSessionToken(params.sessionToken, 'admin', 'admin-root')
+    if (
+      params.sessionToken &&
+      verifyPortalSessionToken(params.sessionToken, 'admin', 'admin-root')
+    ) {
+      return true
+    }
+    const cookieToken = (await cookies()).get('pawon_admin_session')?.value || ''
+    if (!cookieToken) return false
+    return verifyPortalSessionToken(cookieToken, 'admin', 'admin-root')
   }
   if (params.role === 'vendor' || params.role === 'courier') {
     if (!params.sessionToken) return false
