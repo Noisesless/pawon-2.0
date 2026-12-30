@@ -44,7 +44,15 @@ async function getWebPushClient() {
   const privateKey = (process.env.VAPID_PRIVATE_KEY || '').trim()
   if (!publicKey || !privateKey) return null
 
-  const webpush = (await import('web-push')).default
+  // web-push v4 ESM/Turbopack exports named functions directly (no .default);
+  // keep .default fallback for CJS interop compatibility.
+  const mod = await import('web-push')
+  const candidate = (mod as unknown as { default?: typeof mod }).default
+  const webpush =
+    typeof candidate?.setVapidDetails === 'function' ? candidate : mod
+  if (typeof webpush?.setVapidDetails !== 'function') {
+    throw new Error('web-push module missing setVapidDetails export')
+  }
   if (!vapidConfigured) {
     const subject =
       (process.env.VAPID_SUBJECT || '').trim() || 'mailto:admin@pawon.pondokrejo.id'

@@ -15,6 +15,7 @@
   3. Perbaiki bug `newStatus === 'problem'` agar mengirim alert kritis (dengan guard idempoten `problem → problem`), tambah Web Push kurir di `runCourierReassignSweep`, dan tambah alert admin saat pesanan jasa tidak memiliki WA penyedia jasa.
   4. Perbarui `saveAppSettings` memakai `normalizePhoneTo62()` (tolak `adminPhone2 === adminPhone` atau `< 8 digit`), perbarui fallback cookie valid di `/api/push/subscribe`, dan perluas `countAdminOrdersNeedingAction()` untuk `refund_pending`, `problem`, dan produk `processing`/`shipped` tanpa kurir (`orderCategory <> 'service'`).
   5. Tambah `src/lib/registrationGuard.ts` (validasi format WA, cooldown `5 menit` per nomor per role, plafon burst `15/jam` per role) di `registerVendor` & `registerCourier` (`name`/`phone` wajib).
+  6. **Temuan log PM2 produksi (`web-push` v4)**: `import('web-push').default` bernilai `undefined` di Turbopack/ESM (`hasDefault: false`), sehingga seluruh Web Push di produksi gagal diam-diam (`Cannot read properties of undefined (reading 'setVapidDetails')`). Diperbaiki di `src/lib/webPush.ts` dengan resolusi namespace `mod` + fallback `mod.default`.
 
 ---
 
